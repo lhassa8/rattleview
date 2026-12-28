@@ -1,0 +1,174 @@
+//! What a Mac app in Rattle is made of. An app is plain data and four total
+//! functions; the shell (`rattlekit-mac`, not in Rattle) owns every AppKit
+//! object and calls them. Nothing here knows about AppKit.
+//!
+//! No method of `App` has a `requires`, so the shell can't call one wrongly:
+//! what an app relies on is an invariant of its own type.
+
+/// Something the user did. `id` is the one the view was given.
+#[derive(Clone, PartialEq, Drop)]
+pub enum Event {
+    Click { id: u32 },
+    Toggle { id: u32, on: bool },
+    /// A field's text, after each change.
+    Edit { id: u32, text: String },
+    /// The table's selected row, or none.
+    Select { id: u32, row: Option<usize> },
+}
+
+#[derive(Clone, PartialEq, Drop)]
+pub enum Node {
+    /// The next `count` views, one below the other.
+    Column { count: usize },
+    /// The next `count` views, side by side.
+    Row { count: usize },
+    Text { text: String },
+    Button { id: u32, title: String, enabled: bool },
+    Toggle { id: u32, title: String, on: bool },
+    Field { id: u32, text: String, hint: String },
+    /// A table asks the app for each cell it shows. It asks again when
+    /// `rows` or `version` changes.
+    Table { id: u32, titles: Vec<String>, rows: usize, version: u64 },
+}
+
+/// A tree of views, kept as a list: each container, then what it holds.
+#[derive(Clone, PartialEq, Drop)]
+pub struct View {
+    nodes: Vec<Node>,
+}
+
+pub trait App: Drop {
+    #[total]
+    fn new() -> Self;
+
+    #[total]
+    fn update(&mut self, event: Event);
+
+    #[total]
+    fn view(&self) -> View;
+
+    /// A table's text at a row and column. AppKit may ask for a row that has
+    /// just gone, so this has to answer for any.
+    #[total]
+    fn cell(&self, table: u32, row: usize, column: usize) -> String;
+}
+
+impl View {
+    #[total]
+    fn leaf(node: Node) -> View {
+        let mut nodes = Vec::new();
+        nodes.push(node);
+        View { nodes }
+    }
+
+    #[total]
+    fn container(node: Node, children: Vec<View>) -> View {
+        let mut nodes = Vec::new();
+        nodes.push(node);
+        for child in children {
+            let View { nodes: below } = child;
+            for node in below {
+                nodes.push(node);
+            }
+        }
+        View { nodes }
+    }
+
+    #[total]
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes
+    }
+}
+
+#[total]
+pub fn column(children: Vec<View>) -> View {
+    View::container(Node::Column { count: children.len() }, children)
+}
+
+#[total]
+pub fn row(children: Vec<View>) -> View {
+    View::container(Node::Row { count: children.len() }, children)
+}
+
+#[total]
+pub fn text(text: String) -> View {
+    View::leaf(Node::Text { text })
+}
+
+#[total]
+pub fn button(id: u32, title: String, enabled: bool) -> View {
+    View::leaf(Node::Button { id, title, enabled })
+}
+
+#[total]
+pub fn toggle(id: u32, title: String, on: bool) -> View {
+    View::leaf(Node::Toggle { id, title, on })
+}
+
+#[total]
+pub fn field(id: u32, text: String, hint: String) -> View {
+    View::leaf(Node::Field { id, text, hint })
+}
+
+#[total]
+pub fn table(id: u32, titles: Vec<String>, rows: usize, version: u64) -> View {
+    View::leaf(Node::Table { id, titles, rows, version })
+}
+
+/// What turns the views on screen into new ones.
+#[derive(Clone, PartialEq, Drop)]
+pub enum Difference {
+    /// The same views, in which these changed: each with its place in the list.
+    Changes(Vec<(usize, Node)>),
+    /// Other views, which have to be made.
+    Rebuild,
+}
+
+/// Whether the view made for `old` can show `new`.
+#[total]
+fn fits(old: &Node, new: &Node) -> bool {
+    match (old, new) {
+        (Node::Column { count: a }, Node::Column { count: b }) => *a == *b,
+        (Node::Row { count: a }, Node::Row { count: b }) => *a == *b,
+        (Node::Text { .. }, Node::Text { .. }) => true,
+        (Node::Button { id: a, .. }, Node::Button { id: b, .. }) => *a == *b,
+        (Node::Toggle { id: a, .. }, Node::Toggle { id: b, .. }) => *a == *b,
+        (Node::Field { id: a, .. }, Node::Field { id: b, .. }) => *a == *b,
+        (Node::Table { id: a, titles: s, .. }, Node::Table { id: b, titles: t, .. }) => *a == *b && *s == *t,
+        _ => false,
+    }
+}
+
+/// `model/src/Lib.antt` proves of this algorithm, on lists, that making the
+/// changes to `old` gives `new`. That this code is that algorithm isn't
+/// proved yet (DESIGN.md, phase 2).
+#[total]
+pub fn difference(old: &View, new: &View) -> Difference {
+    if old.nodes.len() != new.nodes.len() {
+        return Difference::Rebuild;
+    }
+    let mut changes = Vec::new();
+    let mut i = 0;
+    while i < new.nodes.len() {
+        if !fits(&old.nodes[i], &new.nodes[i]) {
+            return Difference::Rebuild;
+        }
+        if old.nodes[i] != new.nodes[i] {
+            changes.push((i, new.nodes[i].clone()));
+        }
+        i += 1;
+    }
+    Difference::Changes(changes)
+}
+
+/// The view after `changes`, which is how the shell reads them.
+#[total]
+pub fn apply(old: View, changes: Vec<(usize, Node)>) -> View {
+    let View { mut nodes } = old;
+    for (place, node) in changes {
+        if place < nodes.len() {
+            nodes[place] = node;
+        }
+    }
+    View { nodes }
+}

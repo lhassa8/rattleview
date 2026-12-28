@@ -1,0 +1,55 @@
+//! A counter that can't leave 0 to 1000. That is an invariant of `Counter`,
+//! so every function that changes one has to prove it.
+
+use rattlekit::{App, Event, View, button, column, row, text, toggle};
+
+const DOWN: u32 = 1;
+const UP: u32 = 2;
+const BY_TEN: u32 = 3;
+const LIMIT: u32 = 1000;
+
+#[derive(Drop)]
+pub struct Counter {
+    count: u32,
+    by_ten: bool,
+    ghost within: { count ≤ 1000 },
+}
+
+impl App for Counter {
+    #[total]
+    fn new() -> Counter {
+        Counter { count: 0, by_ten: false }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        let step = if self.by_ten { 10 } else { 1 };
+        match event {
+            Event::Click { id: DOWN } => {
+                self.count = if self.count < step { 0 } else { self.count - step };
+            }
+            Event::Click { id: UP } => {
+                self.count = if LIMIT - self.count < step { LIMIT } else { self.count + step };
+            }
+            Event::Toggle { id: BY_TEN, on } => self.by_ten = on,
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        column(vec![
+            text(format!("Count: {}", self.count)),
+            row(vec![
+                button(DOWN, "Less".to_string(), self.count > 0),
+                button(UP, "More".to_string(), self.count < LIMIT),
+                toggle(BY_TEN, "By ten".to_string(), self.by_ten),
+            ]),
+        ])
+    }
+
+    #[total]
+    fn cell(&self, _table: u32, _row: usize, _column: usize) -> String {
+        String::new()
+    }
+}

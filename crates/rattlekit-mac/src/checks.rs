@@ -1,0 +1,237 @@
+//! Lets an app check itself through its real controls, with nobody there.
+//!
+//! [`run`] opens the app's window, calls the checks, and exits with a failing
+//! status if any failed. A check acts as a user would (a click, typed text)
+//! and reads back what AppKit shows.
+
+use std::fmt::Display;
+use std::rc::Rc;
+use std::time::{Duration, Instant};
+
+use objc2::rc::Retained;
+use objc2_app_kit::{NSApplication, NSButton, NSEventMask, NSTableView, NSTextField};
+use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSIndexSet, NSNotification, NSPoint, NSString};
+use objc2_quartz_core::CATransaction;
+use rattlekit::App;
+
+use crate::views::Native;
+use crate::{Shell, Window, open};
+
+/// The open app, for checks to act on. Controls go by their text or their id.
+pub struct Driver {
+    app: Retained<NSApplication>,
+    shell: Rc<Shell>,
+    failed: usize,
+    /// How long the window took to open and draw.
+    pub opened_in: Duration,
+}
+
+/// Opens `A`, runs `checks`, and ends the process.
+pub fn run<A: App + 'static>(window: Window, checks: impl FnOnce(&mut Driver)) -> ! {
+    let start = Instant::now();
+    let (app, shell) = open::<A>(&window);
+    app.finishLaunching();
+    draw(&shell);
+    let mut driver = Driver { app, shell, failed: 0, opened_in: start.elapsed() };
+    driver.settle(50);
+    checks(&mut driver);
+    println!("[check] done, {} failed", driver.failed);
+    std::process::exit(i32::from(driver.failed > 0));
+}
+
+/// Lays out and draws now, instead of when the run loop next gets there.
+fn draw(shell: &Shell) {
+    if let Some(content) = shell.window.contentView() {
+        content.layoutSubtreeIfNeeded();
+    }
+    shell.window.displayIfNeeded();
+    CATransaction::flush();
+}
+
+/// How long this thread has run, without what it waited.
+fn work_time() -> Duration {
+    let mut time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
+    // SAFETY: fills in the time.
+    unsafe { libc::clock_gettime(libc::CLOCK_THREAD_CPUTIME_ID, &mut time) };
+    Duration::new(time.tv_sec as u64, time.tv_nsec as u32)
+}
+
+/// What each of a run of frames took of the main thread. A budget is on
+/// this, and not on the time that passed: frames made back to back wait for
+/// the display, so that time is at least its refresh however little they do.
+pub struct Times {
+    work: Vec<Duration>,
+    passed: Vec<Duration>,
+}
+
+fn percentile(times: &[Duration], percent: usize) -> Duration {
+    let mut sorted = times.to_vec();
+    sorted.sort_unstable();
+    sorted[(sorted.len() * percent / 100).min(sorted.len() - 1)]
+}
+
+impl Times {
+    /// The work that `percent` of the frames don't go over.
+    pub fn percentile(&self, percent: usize) -> Duration {
+        percentile(&self.work, percent)
+    }
+}
+
+impl Display for Times {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let (p50, p99, max) = (self.percentile(50), self.percentile(99), self.percentile(100));
+        write!(f, "p50 {p50:.2?}, p99 {p99:.2?}, max {max:.2?} of {} (with waiting: p99 {:.2?})", self.work.len(), percentile(&self.passed, 99))
+    }
+}
+
+impl Driver {
+    /// Reports a check. `seen` says what was there, for when it fails.
+    pub fn check(&mut self, name: &str, pass: bool, seen: impl Display) {
+        println!("[check] {name} {} {seen}", if pass { "PASS" } else { "FAIL" });
+        self.failed += usize::from(!pass);
+    }
+
+    /// Lets AppKit handle its events for a while.
+    pub fn settle(&self, ms: u64) {
+        let end = Instant::now() + Duration::from_millis(ms);
+        while Instant::now() < end {
+            let until = NSDate::dateWithTimeIntervalSinceNow(0.01);
+            // SAFETY: AppKit's own constant.
+            let mode = unsafe { NSDefaultRunLoopMode };
+            if let Some(event) = self.app.nextEventMatchingMask_untilDate_inMode_dequeue(NSEventMask::Any, Some(&until), mode, true) {
+                self.app.sendEvent(&event);
+            }
+        }
+        draw(&self.shell);
+    }
+
+    fn find<T>(&self, pick: impl Fn(&Native) -> Option<T>) -> Option<T> {
+        self.shell.natives.borrow().iter().find_map(pick)
+    }
+
+    /// The button or checkbox with this title, if it can be clicked.
+    fn button(&self, title: &str) -> Option<Retained<NSButton>> {
+        let button = self.find(|n| match n {
+            Native::Button(b) | Native::Toggle(b) if b.title().to_string() == title => Some(b.clone()),
+            _ => None,
+        });
+        button.filter(|b| b.isEnabled())
+    }
+
+    /// Clicks the button or checkbox with this title: whether there is one that can be clicked.
+    pub fn click(&self, title: &str) -> bool {
+        let button = self.button(title);
+        if let Some(button) = &button {
+            // SAFETY: no sender.
+            unsafe { button.performClick(None) };
+        }
+        button.is_some()
+    }
+
+    /// Sends a button's action as a click does, without showing it pressed
+    /// first, so that a time is of what the action does.
+    pub fn act(&self, title: &str) -> bool {
+        // SAFETY: the button's own action and target.
+        self.button(title).is_some_and(|b| unsafe { b.sendAction_to(b.action(), b.target().as_deref()) })
+    }
+
+    /// Whether a label shows exactly this.
+    pub fn shows(&self, text: &str) -> bool {
+        self.texts().iter().any(|t| t == text)
+    }
+
+    /// Every label's text, as shown.
+    pub fn texts(&self) -> Vec<String> {
+        let natives = self.shell.natives.borrow();
+        natives.iter().filter(|n| matches!(n, Native::Text(_))).filter_map(|n| n.control()).map(|c| c.stringValue().to_string()).collect()
+    }
+
+    /// Replaces the first field's text, as if typed.
+    pub fn type_text(&self, text: &str) -> bool {
+        let Some((field, target)) = self.find(|n| match n {
+            Native::Field(f, t) => Some((f.clone(), t.clone())),
+            _ => None,
+        }) else {
+            return false;
+        };
+        field.setStringValue(&NSString::from_str(text));
+        // What AppKit sends the field's delegate after each key.
+        // SAFETY: the method takes a notification whose object is the field.
+        unsafe {
+            let sent = NSNotification::notificationWithName_object(&NSString::from_str("NSControlTextDidChangeNotification"), Some(&field));
+            let () = objc2::msg_send![&*target, controlTextDidChange: &*sent];
+        }
+        true
+    }
+
+    fn table(&self) -> Option<Retained<NSTableView>> {
+        self.find(|n| match n {
+            Native::Table(t, _) => Some(t.clone()),
+            _ => None,
+        })
+    }
+
+    /// The first table's number of rows, as AppKit has it.
+    pub fn rows(&self) -> usize {
+        self.table().map_or(0, |t| t.numberOfRows().try_into().unwrap_or(0))
+    }
+
+    /// The text that the first table shows in a cell, scrolling to it.
+    pub fn cell(&self, row: usize, column: usize) -> Option<String> {
+        let table = self.table()?;
+        table.scrollRowToVisible(row as isize);
+        draw(&self.shell);
+        let view = table.viewAtColumn_row_makeIfNecessary(column as isize, row as isize, false)?;
+        Some(view.downcast::<NSTextField>().ok()?.stringValue().to_string())
+    }
+
+    /// Selects a row of the first table.
+    pub fn select(&self, row: usize) {
+        if let Some(table) = self.table() {
+            table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
+        }
+    }
+
+    /// How often every view was made anew.
+    pub fn rebuilds(&self) -> usize {
+        self.shell.rebuilds.get()
+    }
+
+    /// Runs `act` this often, and times each until it's drawn.
+    pub fn time(&self, times: usize, mut act: impl FnMut(&Driver, usize)) -> Times {
+        let mut all = Times { work: Vec::new(), passed: Vec::new() };
+        for i in 0..times {
+            let (start, worked) = (Instant::now(), work_time());
+            act(self, i);
+            draw(&self.shell);
+            all.work.push(work_time() - worked);
+            all.passed.push(start.elapsed());
+        }
+        all
+    }
+
+    /// Counts up each label that shows a number, straight in AppKit, with no
+    /// app or toolkit: what changing them costs at least. Every label has to
+    /// change again before the app's own text is back.
+    pub fn count_labels_in_appkit(&self, limit: u32) {
+        for native in self.shell.natives.borrow().iter() {
+            if let Native::Text(label) = native
+                && let Ok(number) = label.stringValue().to_string().parse::<u32>()
+            {
+                label.setStringValue(&NSString::from_str(&((number + 1) % limit).to_string()));
+            }
+        }
+    }
+
+    /// Scrolls the first table by `step` points at a time, and times each frame.
+    pub fn scroll(&self, frames: usize, step: f64) -> Times {
+        let Some(clip) = self.table().and_then(|t| t.enclosingScrollView()).map(|s| (s.contentView(), s)) else {
+            return Times { work: vec![Duration::MAX], passed: vec![Duration::MAX] };
+        };
+        let (clip, scroll) = clip;
+        self.time(frames, |_, i| {
+            clip.scrollToPoint(NSPoint::new(0.0, i as f64 * step));
+            scroll.reflectScrolledClipView(&clip);
+        })
+    }
+}

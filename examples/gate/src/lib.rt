@@ -1,0 +1,89 @@
+//! What phase 0 measures: a table of a million rows, whose every cell is
+//! Rattle's, and 200 labels that all change at once.
+
+use rattlekit::{App, Event, View, button, column, field, row, table, text};
+
+const REVERSE: u32 = 1;
+const TICK: u32 = 2;
+const FIND: u32 = 3;
+const ORDERS: u32 = 4;
+const ROWS: usize = 1_000_000;
+
+#[derive(Drop)]
+pub struct Gate {
+    reversed: bool,
+    ticks: u32,
+    version: u64,
+    chosen: Option<usize>,
+    found: String,
+}
+
+impl Gate {
+    /// The order at a row. A row past the end gives one that isn't there.
+    #[total]
+    fn order(&self, row: usize) -> usize {
+        if self.reversed && row < ROWS { ROWS - 1 - row } else { row }
+    }
+}
+
+impl App for Gate {
+    #[total]
+    fn new() -> Gate {
+        Gate { reversed: false, ticks: 0, version: 0, chosen: None, found: String::new() }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Click { id: REVERSE } => {
+                self.reversed = !self.reversed;
+                self.version = self.version.wrapping_add(1);
+            }
+            Event::Click { id: TICK } => self.ticks = self.ticks.wrapping_add(1),
+            Event::Select { id: ORDERS, row } => self.chosen = row,
+            Event::Edit { id: FIND, text } => self.found = text,
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let chosen = match self.chosen {
+            Some(row) => format!("Order {}", self.order(row)),
+            None => "No order".to_string(),
+        };
+        let mut lines = Vec::new();
+        for line in 0..10u32 {
+            let mut labels = Vec::new();
+            for place in 0..20u32 {
+                labels.push(text(format!("{}", self.ticks.wrapping_add(line * 20 + place) % 100)));
+            }
+            lines.push(row(labels));
+        }
+        column(vec![
+            row(vec![
+                button(REVERSE, "Reverse".to_string(), true),
+                button(TICK, "Tick".to_string(), true),
+                field(FIND, self.found.clone(), "Find".to_string()),
+                text(chosen),
+                text(format!("Finding: {}", self.found)),
+            ]),
+            table(ORDERS, vec!["Order".to_string(), "Customer".to_string(), "Total".to_string()], ROWS, self.version),
+            column(lines),
+        ])
+    }
+
+    #[total]
+    fn cell(&self, _table: u32, row: usize, column: usize) -> String {
+        if row >= ROWS {
+            return String::new();
+        }
+        let order = self.order(row);
+        match column {
+            0 => format!("{order}"),
+            1 => format!("Customer {}", order % 977),
+            2 => format!("{}.{:02}", order % 10_000, order % 100),
+            _ => String::new(),
+        }
+    }
+}

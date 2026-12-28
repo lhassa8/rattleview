@@ -1,0 +1,20 @@
+[workspace]
+resolver = "3"
+members = ["crates/*", "examples/*"]
+
+[workspace.package]
+version = "0.0.1"
+edition = "2024"
+publish = false
+
+# Rattle proves its operators in range and checks nothing at run time. Until
+# (and even after) those proofs are run, a build here checks them all.
+[profile.dev]
+overflow-checks = true
+# As in Rattle, a panic ends the process: it never unwinds into AppKit.
+panic = "abort"
+
+[profile.release]
+overflow-checks = true
+panic = "abort"
+debug = "line-tables-only"

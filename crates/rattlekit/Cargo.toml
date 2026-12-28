@@ -1,0 +1,12 @@
+[package]
+name = "rattlekit"
+description = "Views, events and their difference, written in Rattle: what an app is made of"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[build-dependencies]
+rattle-erase = { path = "../rattle-erase" }
+
+[lib]
+path = "src/mac.rs"

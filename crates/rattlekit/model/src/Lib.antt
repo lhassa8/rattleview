@@ -1,0 +1,71 @@
+-- The algorithm of `difference` and `apply` (src/lib.rt), on lists of any type.
+-- `changes_give_new` is what makes updating views in place right: after the
+-- changes, the views on screen are the new ones. Check it with scripts/prove-model.sh.
+--
+-- This is about the algorithm. That the Rattle code computes it takes the
+-- Rattle compiler's own proof (DESIGN.md, phase 2).
+
+from Prim.Native.Nat use suc, zero, ℕ
+from native.List use length
+from native.Nat use suc_inj
+from std.Bool use Bool, cond, false, true
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+
+-- `nodes[place] = node`, which does nothing past the end.
+abbrev pub put {ℓ} : {A : Type ℓ} → ℕ → A → List A → List A
+put _ _ [] = []
+put zero a (_ ∷ xs) = a ∷ xs
+put (suc n) a (x ∷ xs) = x ∷ put n a xs
+
+-- The changes from `old` to `new`, whose first elements are at `place`.
+abbrev pub changes {ℓ} : {A : Type ℓ} → (A → A → Bool) → ℕ → List A → List A → List (ℕ × A)
+changes same place (x ∷ xs) (y ∷ ys) =
+  cond (same x y) (changes same (suc place) xs ys) ((place, y) ∷ changes same (suc place) xs ys)
+changes _ _ _ _ = []
+
+abbrev pub apply {ℓ} : {A : Type ℓ} → List (ℕ × A) → List A → List A
+apply [] xs = xs
+apply (c ∷ cs) xs = apply cs (put c.0 c.1 xs)
+
+snoc-append {ℓ} : {A : Type ℓ} (pre : List A) (y : A) (ys : List A) → (pre ++ (y ∷ [])) ++ ys ≡ pre ++ (y ∷ ys)
+snoc-append [] y ys = refl
+snoc-append (p ∷ pre) y ys = ap (λ l. p ∷ l) (snoc-append pre y ys)
+
+length-snoc {ℓ} : {A : Type ℓ} (pre : List A) (y : A) → length (pre ++ (y ∷ [])) ≡ suc (length pre)
+length-snoc [] y = refl
+length-snoc (p ∷ pre) y = ap suc (length-snoc pre y)
+
+put-after {ℓ} : {A : Type ℓ} (pre : List A) (a x : A) (xs : List A)
+    → put (length pre) a (pre ++ (x ∷ xs)) ≡ pre ++ (a ∷ xs)
+put-after [] a x xs = refl
+put-after (p ∷ pre) a x xs = ap (λ l. p ∷ l) (put-after pre a x xs)
+
+-- One step, given that the rest comes out right: either the elements are the
+-- same, or the change puts the new one in.
+one-step {ℓ} : {A : Type ℓ} (b : Bool) (pre : List A) (x y : A) (xs ys : List A) (rest : List (ℕ × A))
+    → (b ≡ true → x ≡ y)
+    → apply rest ((pre ++ (y ∷ [])) ++ xs) ≡ (pre ++ (y ∷ [])) ++ ys
+    → apply (cond b rest ((length pre, y) ∷ rest)) (pre ++ (x ∷ xs)) ≡ pre ++ (y ∷ ys)
+one-step true pre x y xs ys rest sound right =
+  ap (λ a. apply rest (pre ++ (a ∷ xs))) (sound refl)
+    ∙ ap (apply rest) (sym (snoc-append pre y xs)) ∙ right ∙ snoc-append pre y ys
+one-step false pre x y xs ys rest sound right =
+  ap (apply rest) (put-after pre y x xs)
+    ∙ ap (apply rest) (sym (snoc-append pre y xs)) ∙ right ∙ snoc-append pre y ys
+
+changes-after {ℓ} : {A : Type ℓ} (same : A → A → Bool) → ((x y : A) → same x y ≡ true → x ≡ y)
+    → (xs ys pre : List A) → length xs ≡ length ys
+    → apply (changes same (length pre) xs ys) (pre ++ xs) ≡ pre ++ ys
+changes-after same sound [] [] pre _ = refl
+changes-after same sound [] (y ∷ ys) pre lengths = absurd omega
+changes-after same sound (x ∷ xs) [] pre lengths = absurd omega
+changes-after same sound (x ∷ xs) (y ∷ ys) pre lengths =
+  one-step (same x y) pre x y xs ys (changes same (suc (length pre)) xs ys) (sound x y)
+    (ap (λ n. apply (changes same n xs ys) ((pre ++ (y ∷ [])) ++ xs)) (sym (length-snoc pre y))
+      ∙ changes-after same sound xs ys (pre ++ (y ∷ [])) (suc_inj lengths))
+
+-- For lists of one length, making the changes to `old` gives `new`.
+pub changes_give_new {ℓ} : {A : Type ℓ} (same : A → A → Bool) → ((x y : A) → same x y ≡ true → x ≡ y)
+    → (old new : List A) → length old ≡ length new → apply (changes same zero old new) old ≡ new
+changes_give_new same sound old new lengths = changes-after same sound old new [] lengths

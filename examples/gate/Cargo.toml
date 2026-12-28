@@ -1,0 +1,12 @@
+[package]
+name = "gate"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+rattlekit = { path = "../../crates/rattlekit" }
+rattlekit-mac = { path = "../../crates/rattlekit-mac" }
+
+[build-dependencies]
+rattle-erase = { path = "../../crates/rattle-erase" }
