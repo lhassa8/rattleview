@@ -7,18 +7,18 @@ mod erased {
 }
 use erased::*;
 
-use rattlekit_mac::{Window, checks};
+use rattlekit_mac::checks;
 use std::time::Duration;
 
 fn main() {
-    let window = Window { title: "Gate", width: 900.0, height: 800.0 };
     if std::env::var_os("CHECK").is_none() {
-        return rattlekit_mac::run::<Gate>(window);
+        return rattlekit_mac::run::<Gate>();
     }
-    checks::run::<Gate>(window, |d| {
+    checks::run::<Gate>(|d| {
         let ms = Duration::from_millis;
         // A 120 Hz display draws a frame every 8.3 ms.
         let frame = Duration::from_micros(8_300);
+        let made = d.made();
         d.check("a million rows", d.rows() == 1_000_000, d.rows());
         d.check("opens in 500 ms", d.opened_in < ms(500), format!("{:.0?}", d.opened_in));
         let scrolled = d.scroll(600, 700.0);
@@ -47,6 +47,6 @@ fn main() {
         d.check("the selected row stays", d.shows("Order 999996"), format!("{:?}", &d.texts()[..2]));
         d.type_text("naïve 漢字 🎉");
         d.check("typed text reaches the app", d.shows("Finding: naïve 漢字 🎉"), format!("{:?}", &d.texts()[..2]));
-        d.check("nothing was made twice", d.rebuilds() == 1, d.rebuilds());
+        d.check("nothing was made twice", d.made() == made, d.made() - made);
     });
 }

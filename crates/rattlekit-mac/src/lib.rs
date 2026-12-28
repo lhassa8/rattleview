@@ -9,30 +9,33 @@ use std::collections::VecDeque;
 use std::rc::Rc;
 
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly, sel};
+use objc2::runtime::ProtocolObject;
+use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
-    NSApplication, NSApplicationActivationPolicy, NSBackingStoreType, NSMenu, NSMenuItem, NSWindow, NSWindowStyleMask,
+    NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSBackingStoreType, NSView, NSWindow, NSWindowOrderingMode, NSWindowStyleMask,
 };
-use objc2_foundation::{NSPoint, NSProcessInfo, NSRect, NSSize, NSString};
-use rattlekit::{App, Difference, Event, Node, View, difference};
+use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
+use rattlekit::{App, Dialog, Difference, Event, Menu, Show, Size, View, Window, difference, place};
 
 pub mod checks;
+mod dialogs;
+mod menus;
+mod outline;
+mod steps;
 mod views;
 
-use views::Native;
+use views::{Content, Native};
 
-/// A window's title and first size, in points.
-pub struct Window<'a> {
-    pub title: &'a str,
-    pub width: f64,
-    pub height: f64,
-}
+/// Free space around everything in the window.
+const EDGE: f64 = 20.0;
 
 /// The app behind its boundary, whatever its type.
 trait Core {
     fn update(&mut self, event: Event);
     fn view(&self) -> View;
     fn cell(&self, table: u32, row: usize, column: usize) -> String;
+    fn menus(&self) -> Vec<Menu>;
+    fn dialog(&self) -> Option<Dialog>;
 }
 
 impl<A: App> Core for A {
@@ -47,17 +50,33 @@ impl<A: App> Core for A {
     fn cell(&self, table: u32, row: usize, column: usize) -> String {
         App::cell(self, table, row, column)
     }
+
+    fn menus(&self) -> Vec<Menu> {
+        App::menus(self)
+    }
+
+    fn dialog(&self) -> Option<Dialog> {
+        App::dialog(self)
+    }
 }
 
 /// One window showing one app.
 pub(crate) struct Shell {
     core: RefCell<Box<dyn Core>>,
     window: Retained<NSWindow>,
+    content: Retained<Content>,
     shown: RefCell<View>,
-    natives: RefCell<Vec<Native>>,
+    /// The control for each node of `shown`. Shared, so that none is
+    /// borrowed while AppKit runs, which may call back.
+    natives: RefCell<Rc<Vec<Native>>>,
+    /// The size that AppKit says each control is.
+    sizes: RefCell<Vec<Size>>,
+    menus: RefCell<Vec<Menu>>,
+    dialogs: dialogs::Dialogs,
     waiting: RefCell<VecDeque<Event>>,
     draining: Cell<bool>,
-    rebuilds: Cell<usize>,
+    /// How many controls were made so far.
+    made: Cell<usize>,
 }
 
 thread_local! {
@@ -93,92 +112,241 @@ impl Shell {
     fn show(&self) {
         let new = self.core.borrow().view();
         let difference = difference(&self.shown.borrow(), &new);
-        self.shown.replace(new);
         match difference {
             Difference::Changes(changes) => {
-                for (place, node) in changes {
-                    let native = self.natives.borrow()[place].clone();
-                    native.show(&node);
+                self.shown.replace(new);
+                let natives = self.natives.borrow().clone();
+                let mut moved = false;
+                for (at, node) in changes {
+                    natives[at].show(&node);
+                    let size = natives[at].size();
+                    moved |= std::mem::replace(&mut self.sizes.borrow_mut()[at], size) != size;
+                }
+                if moved {
+                    self.lay_out();
                 }
             }
-            Difference::Rebuild => self.build(),
+            Difference::Rearrange(plan) => self.rearrange(new, plan),
+        }
+        self.show_menus();
+        self.show_dialog();
+    }
+
+    /// Shows a view of another shape. A control that the plan keeps stays in
+    /// the window all the while, so it keeps the focus, the caret and its scroll.
+    fn rearrange(&self, new: View, plan: Vec<Option<usize>>) {
+        let old = self.natives.borrow().clone();
+        let mut kept = vec![false; old.len()];
+        let (mut natives, mut sizes) = (Vec::with_capacity(plan.len()), Vec::with_capacity(plan.len()));
+        for (node, from) in new.nodes().iter().zip(plan) {
+            let from = from.filter(|&at| !std::mem::replace(&mut kept[at], true));
+            let native = match from {
+                Some(at) => {
+                    if self.shown.borrow().nodes()[at] == *node {
+                        // Nor has its size changed, which is slow to ask for.
+                        natives.push(old[at].clone());
+                        sizes.push(self.sizes.borrow()[at]);
+                        continue;
+                    }
+                    old[at].show(node);
+                    old[at].clone()
+                }
+                None => {
+                    self.made.set(self.made.get() + 1);
+                    Native::new(node, self.window.mtm())
+                }
+            };
+            sizes.push(native.size());
+            natives.push(native);
+        }
+        let natives = Rc::new(natives);
+        self.shown.replace(new);
+        self.sizes.replace(sizes);
+        self.natives.replace(natives.clone());
+
+        for (native, _) in old.iter().zip(&kept).filter(|(_, kept)| !**kept) {
+            if let Some(view) = native.outer() {
+                view.removeFromSuperview();
+            }
+        }
+        self.nest(&natives);
+        self.lay_out();
+    }
+
+    /// Puts each control in the scroll that holds it, or else in the window.
+    /// Rows and columns are only places, not views: a control that goes from
+    /// one to another isn't touched.
+    fn nest(&self, natives: &[Native]) {
+        let layout = place(&self.shown.borrow(), &self.sizes.borrow(), Size { width: 0, height: 0 });
+        // The control before, in the same parent: new ones go in after it,
+        // since VoiceOver reads them in this order.
+        let mut before: Vec<(Option<usize>, Retained<NSView>)> = Vec::new();
+        for (native, at) in natives.iter().zip(&layout.places) {
+            let Some(view) = native.outer() else { continue };
+            let parent = self.parent(natives, at.inside);
+            let last = before.iter_mut().find(|(inside, _)| *inside == at.inside);
+            // SAFETY: reads the view's parent, on the main thread.
+            let is_there = unsafe { view.superview() }.is_some_and(|now| now == parent);
+            if !is_there {
+                parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Above, last.as_ref().map(|(_, view)| &**view));
+            }
+            match last {
+                Some(last) => last.1 = view,
+                None => before.push((at.inside, view)),
+            }
         }
     }
 
-    fn build(&self) {
-        self.rebuilds.set(self.rebuilds.get() + 1);
-        let nodes: Vec<Node> = self.shown.borrow().nodes().to_vec();
-        let (content, natives) = views::build(&nodes, self.window.mtm());
-        // The old views stay alive until the new ones are in place.
-        let _old = self.natives.replace(natives);
-        self.window.setContentView(Some(&content));
+    fn parent(&self, natives: &[Native], inside: Option<usize>) -> Retained<NSView> {
+        match inside.and_then(|at| natives.get(at)) {
+            Some(Native::Scroll(_, document)) => Retained::into_super(document.clone()),
+            _ => Retained::into_super(self.content.clone()),
+        }
+    }
+
+    /// Gives every control its place, as the kit works it out.
+    pub(crate) fn lay_out(&self) {
+        let natives = self.natives.borrow().clone();
+        let points = |length: f64| (length - 2.0 * EDGE).max(0.0) as u32;
+        let find = || {
+            let room = self.content.frame().size;
+            place(&self.shown.borrow(), &self.sizes.borrow(), Size { width: points(room.width), height: points(room.height) })
+        };
+        let mut layout = find();
+
+        let least = NSSize::new(f64::from(layout.least.width) + 2.0 * EDGE, f64::from(layout.least.height) + 2.0 * EDGE);
+        if self.window.contentMinSize() != least {
+            self.window.setContentMinSize(least);
+        }
+        let now = self.content.frame().size;
+        if now.width < least.width || now.height < least.height {
+            // This lays out too, from the content's new size.
+            self.window.setContentSize(NSSize::new(now.width.max(least.width), now.height.max(least.height)));
+            layout = find();
+        }
+
+        for (native, at) in natives.iter().zip(&layout.places) {
+            let edge = if at.inside.is_some() { 0.0 } else { EDGE };
+            let frame = NSRect::new(NSPoint::new(f64::from(at.x) + edge, f64::from(at.y) + edge), NSSize::new(f64::from(at.width), f64::from(at.height)));
+            native.place(frame);
+        }
+        // What scrolls is as large as the view in it.
+        for (at, native) in natives.iter().enumerate() {
+            if let (Native::Scroll(_, document), Some(inner)) = (native, layout.places.get(at + 1)) {
+                let size = NSSize::new(f64::from(inner.width), f64::from(inner.height));
+                if document.frame().size != size {
+                    document.setFrameSize(size);
+                }
+            }
+        }
+    }
+
+    fn show_menus(&self) {
+        let menus = self.core.borrow().menus();
+        if *self.menus.borrow() != menus {
+            menus::show(&menus, self.window.mtm());
+            self.menus.replace(menus);
+        }
+    }
+
+    fn show_dialog(&self) {
+        let dialog = self.core.borrow().dialog();
+        self.dialogs.show(dialog, &self.window);
     }
 
     pub(crate) fn cell(&self, table: u32, row: usize, column: usize) -> String {
         self.core.borrow().cell(table, row, column)
     }
+
+    /// The control for a view, unless there is none.
+    fn native(&self, id: u32, item: u32) -> Option<Native> {
+        let shown = self.shown.borrow();
+        let is_control = |show: &Show| !matches!(show, Show::Column { .. } | Show::Row { .. } | Show::Space);
+        let at = shown.nodes().iter().position(|n| n.id == id && n.item == item && is_control(&n.show))?;
+        self.natives.borrow().get(at).cloned()
+    }
 }
 
-fn open<A: App + 'static>(window: &Window) -> (Retained<NSApplication>, Rc<Shell>) {
+define_class!(
+    // SAFETY: NSObject has no rules for subclasses, and this has no Drop.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "RattlekitAppDelegate"]
+    struct AppDelegate;
+
+    unsafe impl NSObjectProtocol for AppDelegate {}
+
+    unsafe impl NSApplicationDelegate for AppDelegate {
+        /// The app is its one window.
+        #[unsafe(method(applicationShouldTerminateAfterLastWindowClosed:))]
+        fn quits_with_its_window(&self, _app: &NSApplication) -> bool {
+            true
+        }
+    }
+);
+
+fn open<A: App + 'static>() -> (Retained<NSApplication>, Rc<Shell>) {
     let mtm = MainThreadMarker::new().expect("rattlekit-mac runs on the main thread");
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
-    app.setMainMenu(Some(&menu(mtm)));
+    // SAFETY: NSObject's init.
+    let delegate: Retained<AppDelegate> = unsafe { msg_send![AppDelegate::alloc(mtm), init] };
+    app.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
+    // The app's reference is weak, and it's there until the process ends.
+    std::mem::forget(delegate);
 
+    let Window { title, width, height } = A::window();
     let style = NSWindowStyleMask::Titled | NSWindowStyleMask::Closable | NSWindowStyleMask::Miniaturizable | NSWindowStyleMask::Resizable;
-    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(window.width, window.height));
+    let frame = NSRect::new(NSPoint::new(0.0, 0.0), NSSize::new(f64::from(width), f64::from(height)));
     // SAFETY: a plain window; `Retained` owns it, so closing mustn't free it.
-    let native = unsafe {
-        let native = NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(mtm), frame, style, NSBackingStoreType::Buffered, false);
-        native.setReleasedWhenClosed(false);
-        native
+    let window = unsafe {
+        let window = NSWindow::initWithContentRect_styleMask_backing_defer(NSWindow::alloc(mtm), frame, style, NSBackingStoreType::Buffered, false);
+        window.setReleasedWhenClosed(false);
+        window
     };
-    native.setTitle(&NSString::from_str(window.title));
+    window.setTitle(&NSString::from_str(&title));
+    // Tab goes through the controls by where they are.
+    window.setAutorecalculatesKeyViewLoop(true);
+    let content = Content::new(mtm);
+    window.setContentView(Some(&content));
 
     let core = A::new();
-    let shown = App::view(&core);
+    let menus = App::menus(&core);
+    menus::show(&menus, mtm);
     let shell = Rc::new(Shell {
         core: RefCell::new(Box::new(core)),
-        window: native,
-        shown: RefCell::new(shown),
-        natives: RefCell::default(),
+        window,
+        content,
+        shown: RefCell::new(rattlekit::column(vec![])),
+        natives: RefCell::new(Rc::new(vec![Native::Nothing])),
+        sizes: RefCell::new(vec![Size { width: 0, height: 0 }]),
+        menus: RefCell::new(menus),
+        dialogs: dialogs::Dialogs::default(),
         waiting: RefCell::default(),
         draining: Cell::new(false),
-        rebuilds: Cell::new(0),
+        made: Cell::new(0),
     });
     SHELL.set(Some(shell.clone()));
-    shell.build();
-    // Building may resize the window to fit; the app asked for a size.
-    shell.window.setContentSize(frame.size);
+    // An event that AppKit sends meanwhile waits for the first one after.
+    shell.draining.set(true);
+    shell.show();
+    shell.draining.set(false);
     shell.window.center();
     shell.window.makeKeyAndOrderFront(None);
     (app, shell)
 }
 
 /// Shows `A` in a window, and runs until the user quits.
-pub fn run<A: App + 'static>(window: Window) {
-    let (app, _shell) = open::<A>(&window);
+pub fn run<A: App + 'static>() {
+    let (app, _shell) = open::<A>();
     app.activate();
     app.run();
 }
 
-/// The app menu with Quit, and an Edit menu: without one, ⌘C and ⌘V do
-/// nothing in a text field.
-fn menu(mtm: MainThreadMarker) -> Retained<NSMenu> {
-    let submenu = |bar: &NSMenu, title: &str, items: &[(&str, objc2::runtime::Sel, &str)]| {
-        let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(title));
-        for (title, action, key) in items {
-            // SAFETY: standard actions, which AppKit sends along the responder chain.
-            unsafe { menu.addItemWithTitle_action_keyEquivalent(&NSString::from_str(title), Some(*action), &NSString::from_str(key)) };
-        }
-        let item = NSMenuItem::new(mtm);
-        item.setSubmenu(Some(&menu));
-        bar.addItem(&item);
-    };
-    let bar = NSMenu::new(mtm);
-    let name = NSProcessInfo::processInfo().processName().to_string();
-    submenu(&bar, &name, &[(&format!("Quit {name}"), sel!(terminate:), "q")]);
-    submenu(&bar, "Edit", &[("Undo", sel!(undo:), "z"), ("Redo", sel!(redo:), "Z"), ("Cut", sel!(cut:), "x"), ("Copy", sel!(copy:), "c"), ("Paste", sel!(paste:), "v"), ("Select All", sel!(selectAll:), "a")]);
-    submenu(&bar, "Window", &[("Close", sel!(performClose:), "w"), ("Minimize", sel!(performMiniaturize:), "m")]);
-    bar
+/// What an app's `main` is: [`run`], or with `CHECK` set, the app's own checks.
+pub fn main<A: App + 'static>() {
+    if std::env::var_os("CHECK").is_some() {
+        checks::run::<A>(|driver| driver.steps(A::checks()));
+    }
+    run::<A>();
 }

@@ -1,0 +1,124 @@
+//! An app, what happens to it, and what it asks for besides its views.
+
+use crate::check::Step;
+use crate::view::View;
+
+/// Something the user did. `id` and `item` are the ones the view was given
+/// (`item` is 0 for a view that isn't `of` one).
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub enum Event {
+    /// A button, or a menu's item, whose `item` is 0.
+    Click { id: u32, item: u32 },
+    Toggle { id: u32, item: u32, on: bool },
+    /// A field's or an editor's text, after each change.
+    Edit { id: u32, item: u32, text: String },
+    /// Return, in a field.
+    Submit { id: u32, item: u32 },
+    /// The table's selected row, or none.
+    Select { id: u32, item: u32, row: Option<usize> },
+    /// The outline's selected line, or none.
+    Pick { id: u32, item: u32, line: Option<u32> },
+    /// The answer to `Dialog::Ask`: the place of the choice.
+    Answer { id: u32, choice: usize },
+    /// The file that the user opened, and what it holds.
+    Opened { id: u32, name: String, text: String },
+    /// The file is written.
+    Saved { id: u32, name: String },
+    /// The user chose no file.
+    Canceled { id: u32 },
+    /// The file can't be read or written.
+    Failed { id: u32, message: String },
+}
+
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Window {
+    pub title: String,
+    /// The first size, in points.
+    pub width: u32,
+    pub height: u32,
+}
+
+/// One of the menu bar's menus. The Mac's own (the app's, Edit and Window) are there anyway.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Menu {
+    pub title: String,
+    pub items: Vec<Item>,
+}
+
+/// Choosing it is an `Event::Click` with its `id`.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Item {
+    pub id: u32,
+    /// Empty for a line between items.
+    pub title: String,
+    /// With ⌘, or empty for none. A capital needs ⇧ too.
+    pub key: String,
+    pub enabled: bool,
+}
+
+/// A question that the window waits for.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub enum Dialog {
+    /// The first choice is the default, which Return takes.
+    Ask { id: u32, title: String, message: String, choices: Vec<String> },
+    /// Has the user choose a text file, and reads it.
+    Open { id: u32 },
+    /// Has the user choose where to write `text`, and writes it.
+    Save { id: u32, name: String, text: String },
+}
+
+/// No method has a `requires`, so the shell can't call one wrongly: what an
+/// app relies on is an invariant of its own type.
+pub trait App: Drop {
+    #[total]
+    fn window() -> Window;
+
+    #[total]
+    fn new() -> Self;
+
+    #[total]
+    fn update(&mut self, event: Event);
+
+    #[total]
+    fn view(&self) -> View;
+
+    /// A table's text at a row and column. AppKit may ask for a row that has
+    /// just gone, so this has to answer for any.
+    #[total]
+    fn cell(&self, _table: u32, _row: usize, _column: usize) -> String {
+        String::new()
+    }
+
+    #[total]
+    fn menus(&self) -> Vec<Menu> {
+        Vec::new()
+    }
+
+    /// The question to show now. It stays until it's answered or this is
+    /// `None`; an app that still asks after the answer is asking again.
+    #[total]
+    fn dialog(&self) -> Option<Dialog> {
+        None
+    }
+
+    /// What `rk check` does to the app, and what it has to see.
+    #[total]
+    fn checks() -> Vec<Step> {
+        Vec::new()
+    }
+}
+
+#[total]
+pub fn menu(title: &str, items: Vec<Item>) -> Menu {
+    Menu { title: title.to_string(), items }
+}
+
+#[total]
+pub fn item(id: u32, title: &str, key: &str, enabled: bool) -> Item {
+    Item { id, title: title.to_string(), key: key.to_string(), enabled }
+}
+
+#[total]
+pub fn separator() -> Item {
+    Item { id: 0, title: String::new(), key: String::new(), enabled: false }
+}

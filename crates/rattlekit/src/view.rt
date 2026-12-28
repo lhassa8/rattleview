@@ -1,0 +1,156 @@
+//! Views as plain data.
+
+/// One view. The shell keeps a control for as long as there is a node of its
+/// kind with its `id` and `item`, wherever that moves to.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Node {
+    pub id: u32,
+    /// Which of many like it this is, or 0.
+    pub item: u32,
+    pub show: Show,
+}
+
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub enum Show {
+    /// The next `count` views, one below the other.
+    Column { count: usize },
+    /// The next `count` views, side by side.
+    Row { count: usize },
+    /// The next view, which may be taller than there is room for.
+    Scroll,
+    /// Nothing, as large as there is room for.
+    Space,
+    Text { text: String },
+    Button { title: String, enabled: bool },
+    Toggle { title: String, on: bool },
+    Field { text: String, hint: String },
+    /// Text of many lines.
+    Editor { text: String },
+    /// A table asks the app for each cell it shows. It asks again when
+    /// `rows` or `version` changes.
+    Table { titles: Vec<String>, rows: usize, version: u64 },
+    /// Lines that open and close.
+    Outline { lines: Vec<Line> },
+}
+
+/// A line of an outline. It's in the closest line above it of a lower `level`.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Line {
+    /// Its own among the outline's lines.
+    pub line: u32,
+    pub level: u32,
+    pub title: String,
+}
+
+/// A tree of views, kept as a list: each container, then what it holds.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct View {
+    nodes: Vec<Node>,
+}
+
+impl View {
+    #[total]
+    fn leaf(id: u32, show: Show) -> View {
+        let mut nodes = Vec::new();
+        nodes.push(Node { id, item: 0, show });
+        View { nodes }
+    }
+
+    #[total]
+    fn container(show: Show, children: Vec<View>) -> View {
+        let mut nodes = Vec::new();
+        nodes.push(Node { id: 0, item: 0, show });
+        for child in children {
+            let View { nodes: below } = child;
+            for node in below {
+                nodes.push(node);
+            }
+        }
+        View { nodes }
+    }
+
+    /// Says that these views are of one of many items, such as a row of a
+    /// list. Their events have it, and their controls follow it. A view that
+    /// already is of an item stays so.
+    #[total]
+    pub fn of(self, item: u32) -> View {
+        let View { mut nodes } = self;
+        for node in nodes.iter_mut() {
+            if node.item == 0 {
+                node.item = item;
+            }
+        }
+        View { nodes }
+    }
+
+    #[total]
+    pub fn nodes(&self) -> &[Node] {
+        &self.nodes
+    }
+}
+
+#[total]
+pub fn column(children: Vec<View>) -> View {
+    View::container(Show::Column { count: children.len() }, children)
+}
+
+#[total]
+pub fn row(children: Vec<View>) -> View {
+    View::container(Show::Row { count: children.len() }, children)
+}
+
+#[total]
+pub fn scroll(id: u32, child: View) -> View {
+    let mut nodes = Vec::new();
+    nodes.push(Node { id, item: 0, show: Show::Scroll });
+    let View { nodes: below } = child;
+    for node in below {
+        nodes.push(node);
+    }
+    View { nodes }
+}
+
+#[total]
+pub fn space() -> View {
+    View::leaf(0, Show::Space)
+}
+
+#[total]
+pub fn text(text: String) -> View {
+    View::leaf(0, Show::Text { text })
+}
+
+#[total]
+pub fn button(id: u32, title: &str, enabled: bool) -> View {
+    View::leaf(id, Show::Button { title: title.to_string(), enabled })
+}
+
+#[total]
+pub fn toggle(id: u32, title: &str, on: bool) -> View {
+    View::leaf(id, Show::Toggle { title: title.to_string(), on })
+}
+
+#[total]
+pub fn field(id: u32, text: &str, hint: &str) -> View {
+    View::leaf(id, Show::Field { text: text.to_string(), hint: hint.to_string() })
+}
+
+#[total]
+pub fn editor(id: u32, text: &str) -> View {
+    View::leaf(id, Show::Editor { text: text.to_string() })
+}
+
+#[total]
+pub fn table(id: u32, titles: Vec<String>, rows: usize, version: u64) -> View {
+    View::leaf(id, Show::Table { titles, rows, version })
+}
+
+#[total]
+pub fn outline(id: u32, lines: Vec<Line>) -> View {
+    View::leaf(id, Show::Outline { lines })
+}
+
+#[total]
+pub fn line(line: u32, level: u32, title: &str) -> Line {
+    Line { line, level, title: title.to_string() }
+}

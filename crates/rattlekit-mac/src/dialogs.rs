@@ -1,0 +1,149 @@
+//! The question that an app has for the user, as a sheet on its window.
+
+use std::cell::{Cell, RefCell};
+use std::path::Path;
+
+use block2::RcBlock;
+use objc2::MainThreadOnly;
+use objc2::rc::Retained;
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSSavePanel, NSWindow};
+use objc2_foundation::{NSString, NSStringEncoding};
+use rattlekit::{Dialog, Event};
+
+use crate::{send, shell};
+
+/// UTF-8, as Foundation calls it.
+const UTF8: NSStringEncoding = 4;
+
+enum Sheet {
+    Alert(Retained<NSAlert>),
+    Panel(Retained<NSSavePanel>),
+}
+
+impl Sheet {
+    fn window(&self) -> Retained<NSWindow> {
+        match self {
+            Sheet::Alert(alert) => alert.window(),
+            Sheet::Panel(panel) => Retained::into_super(Retained::into_super(panel.clone())),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Dialogs {
+    /// What shows, until it's answered.
+    shown: RefCell<Option<(Dialog, Sheet)>>,
+    /// The number of the last question: an answer to an earlier one is late.
+    number: Cell<u64>,
+}
+
+impl Dialogs {
+    pub(crate) fn show(&self, dialog: Option<Dialog>, window: &NSWindow) {
+        if self.shown.borrow().as_ref().map(|(d, _)| d) == dialog.as_ref() {
+            return;
+        }
+        self.number.set(self.number.get() + 1);
+        // Taken out first: ending it calls back.
+        let before = self.shown.take();
+        if let Some((_, sheet)) = before {
+            window.endSheet(&sheet.window());
+            sheet.window().orderOut(None);
+        }
+        let Some(dialog) = dialog else { return };
+        let number = self.number.get();
+        let answered = RcBlock::new(move |response: NSModalResponse| {
+            if let Some(shell) = shell() {
+                shell.dialogs.answered(number, response);
+            }
+        });
+        let mtm = window.mtm();
+        let sheet = match &dialog {
+            Dialog::Ask { title, message, choices, .. } => {
+                let alert = NSAlert::new(mtm);
+                alert.setMessageText(&NSString::from_str(title));
+                alert.setInformativeText(&NSString::from_str(message));
+                for choice in choices {
+                    alert.addButtonWithTitle(&NSString::from_str(choice));
+                }
+                Sheet::Alert(alert)
+            }
+            Dialog::Open { .. } => Sheet::Panel(Retained::into_super(NSOpenPanel::openPanel(mtm))),
+            Dialog::Save { name, .. } => {
+                let panel = NSSavePanel::savePanel(mtm);
+                panel.setNameFieldStringValue(&NSString::from_str(name));
+                Sheet::Panel(panel)
+            }
+        };
+        match &sheet {
+            Sheet::Alert(alert) => alert.beginSheetModalForWindow_completionHandler(window, Some(&answered)),
+            Sheet::Panel(panel) => panel.beginSheetModalForWindow_completionHandler(window, &answered),
+        }
+        self.shown.replace(Some((dialog, sheet)));
+    }
+
+    fn answered(&self, number: u64, response: NSModalResponse) {
+        if number != self.number.get() {
+            return;
+        }
+        let Some((dialog, sheet)) = self.shown.take() else { return };
+        match (dialog, sheet) {
+            (Dialog::Ask { id, choices, .. }, _) => {
+                let choice = usize::try_from(response - NSAlertFirstButtonReturn).unwrap_or(0);
+                // With no choices, AppKit has its own OK button.
+                send(Event::Answer { id, choice: choice.min(choices.len().saturating_sub(1)) });
+            }
+            (dialog, Sheet::Panel(panel)) => {
+                let path = panel.URL().filter(|_| response == NSModalResponseOK).and_then(|url| url.path());
+                finish(dialog, path.map(|p| p.to_string()));
+            }
+            _ => {}
+        }
+    }
+
+    /// Answers a file question as if the user chose `path` in its panel.
+    pub(crate) fn choose_file(&self, path: &Path, window: &NSWindow) -> bool {
+        if !matches!(&*self.shown.borrow(), Some((Dialog::Open { .. } | Dialog::Save { .. }, _))) {
+            return false;
+        }
+        self.number.set(self.number.get() + 1);
+        let Some((dialog, sheet)) = self.shown.take() else { return false };
+        window.endSheet(&sheet.window());
+        sheet.window().orderOut(None);
+        finish(dialog, Some(path.display().to_string()));
+        true
+    }
+
+    /// Clicks a choice of the question that shows: whether there is one.
+    pub(crate) fn answer(&self, title: &str) -> bool {
+        let button = match &*self.shown.borrow() {
+            Some((_, Sheet::Alert(alert))) => alert.buttons().iter().find(|b| b.title().to_string() == title),
+            _ => None,
+        };
+        if let Some(button) = &button {
+            // SAFETY: no sender.
+            unsafe { button.performClick(None) };
+        }
+        button.is_some()
+    }
+}
+
+/// Reads or writes the chosen file, and tells the app.
+fn finish(dialog: Dialog, path: Option<String>) {
+    let name = |path: &str| Path::new(path).file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
+    send(match (dialog, path) {
+        (Dialog::Ask { .. }, _) => return,
+        (Dialog::Open { id } | Dialog::Save { id, .. }, None) => Event::Canceled { id },
+        (Dialog::Open { id }, Some(path)) => match std::fs::read_to_string(&path) {
+            Ok(text) => Event::Opened { id, name: name(&path), text },
+            Err(e) => Event::Failed { id, message: e.to_string() },
+        },
+        (Dialog::Save { id, text, .. }, Some(path)) => {
+            // Atomically: a failure leaves the old file as it was.
+            let written = NSString::from_str(&text).writeToFile_atomically_encoding_error(&NSString::from_str(&path), true, UTF8);
+            match written {
+                Ok(()) => Event::Saved { id, name: name(&path) },
+                Err(e) => Event::Failed { id, message: e.localizedDescription().to_string() },
+            }
+        }
+    });
+}

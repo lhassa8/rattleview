@@ -1,0 +1,223 @@
+//! Where each view goes. Whole points, and sums that stop at the largest
+//! number, so that no view can make this panic.
+//!
+//! Every view has a least and a natural size, and may grow. Along a row or
+//! column, what is left over goes in equal parts to the views that grow; if
+//! there isn't enough, the first views get theirs first. Across it, a view
+//! that grows fills it.
+
+use crate::view::{Show, View};
+
+const GAP: u32 = 8;
+/// Kept free beside what scrolls, for the scroller.
+const SCROLLER: u32 = 16;
+
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+pub struct Size {
+    pub width: u32,
+    pub height: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+pub struct Place {
+    pub x: u32,
+    pub y: u32,
+    pub width: u32,
+    pub height: u32,
+    /// The scroll that this is in, whose corner `x` and `y` are from. A
+    /// scroll's own place is in the one around it.
+    pub inside: Option<usize>,
+}
+
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Layout {
+    /// For each node.
+    pub places: Vec<Place>,
+    /// What the window has to have room for.
+    pub least: Size,
+}
+
+/// What a view and all it holds need.
+#[derive(Clone, Copy, Drop)]
+struct Need {
+    least: Size,
+    natural: Size,
+    wider: bool,
+    taller: bool,
+    /// Grows only along what it's in.
+    space: bool,
+    /// How many nodes it is, with all it holds.
+    span: usize,
+}
+
+#[total]
+fn size(width: u32, height: u32) -> Size {
+    Size { width, height }
+}
+
+/// One control's need, given the size that AppKit says it is.
+#[total]
+fn control(show: &Show, own: Size) -> Need {
+    let (least, natural, wider, taller) = match show {
+        // Long text is cut short, with an ellipsis.
+        Show::Text { .. } | Show::Toggle { .. } => (size(own.width.min(40), own.height), own, false, false),
+        Show::Field { .. } => (size(80, own.height), size(200, own.height), true, false),
+        Show::Editor { .. } => (size(120, 60), size(320, 160), true, true),
+        Show::Table { .. } => (size(160, 80), size(320, 160), true, true),
+        Show::Outline { .. } => (size(120, 80), size(200, 160), true, true),
+        Show::Space => (size(0, 0), size(0, 0), true, true),
+        _ => (own, own, false, false),
+    };
+    Need { least, natural, wider, taller, space: matches!(show, Show::Space), span: 1 }
+}
+
+#[total]
+fn scrolled(child: Need) -> Need {
+    Need {
+        least: size(child.least.width.saturating_add(SCROLLER), 60),
+        natural: size(child.natural.width.saturating_add(SCROLLER), child.natural.height.min(200)),
+        wider: true,
+        taller: true,
+        space: false,
+        span: child.span.saturating_add(1),
+    }
+}
+
+/// The need of a row, or of a column, that holds the last `count` of `below`,
+/// the first of them last. Takes them off.
+#[total]
+fn stacked(is_row: bool, count: usize, below: &mut Vec<Need>) -> Need {
+    let gaps = GAP.saturating_mul(count.saturating_sub(1).min(1_000_000) as u32);
+    let first = if is_row { size(gaps, 0) } else { size(0, gaps) };
+    let mut all = Need { least: first, natural: first, wider: false, taller: false, space: false, span: 1 };
+    let mut left = count;
+    while left > 0 {
+        left -= 1;
+        let Some(next) = below.pop() else { break };
+        all.least = beside(is_row, all.least, next.least);
+        all.natural = beside(is_row, all.natural, next.natural);
+        all.wider = all.wider || (next.wider && (is_row || !next.space));
+        all.taller = all.taller || (next.taller && (!is_row || !next.space));
+        all.span = all.span.saturating_add(next.span);
+    }
+    all
+}
+
+#[total]
+fn beside(is_row: bool, a: Size, b: Size) -> Size {
+    if is_row {
+        size(a.width.saturating_add(b.width), a.height.max(b.height))
+    } else {
+        size(a.width.max(b.width), a.height.saturating_add(b.height))
+    }
+}
+
+/// Every node's need. `sizes` has a size for each control, and anything for others.
+#[total]
+fn needs(view: &View, sizes: &[Size]) -> Vec<Need> {
+    let nodes = view.nodes();
+    // Each view that isn't in one yet; the first in the list is the last here.
+    let mut open: Vec<Need> = Vec::new();
+    let mut backwards = Vec::new();
+    let mut i = nodes.len();
+    while i > 0 {
+        i -= 1;
+        let need = match &nodes[i].show {
+            Show::Column { count } => stacked(false, *count, &mut open),
+            Show::Row { count } => stacked(true, *count, &mut open),
+            Show::Scroll => match open.pop() {
+                Some(child) => scrolled(child),
+                None => control(&nodes[i].show, size(0, 0)),
+            },
+            show => control(show, if i < sizes.len() { sizes[i] } else { size(0, 0) }),
+        };
+        open.push(need);
+        backwards.push(need);
+    }
+    backwards.reverse();
+    backwards
+}
+
+/// Places every node in a window of this size.
+#[total]
+pub fn place(view: &View, sizes: &[Size], window: Size) -> Layout {
+    let needs = needs(view, sizes);
+    let nodes = view.nodes();
+    let nowhere = Place { x: 0, y: 0, width: window.width, height: window.height, inside: None };
+    let mut places = vec![nowhere; nodes.len()];
+    let mut i = 0;
+    while i < nodes.len() {
+        // What it's in has a place already, since it's before it in the list.
+        match &nodes[i].show {
+            Show::Column { count } => share(false, i, *count, &needs, &mut places),
+            Show::Row { count } => share(true, i, *count, &needs, &mut places),
+            Show::Scroll if i + 1 < nodes.len() => {
+                let (outer, child) = (places[i], needs[i + 1]);
+                places[i + 1] = Place {
+                    x: 0,
+                    y: 0,
+                    width: outer.width.saturating_sub(SCROLLER).max(child.least.width),
+                    height: outer.height.max(child.natural.height),
+                    inside: Some(i),
+                };
+            }
+            _ => {}
+        }
+        i += 1;
+    }
+    Layout { places, least: if needs.is_empty() { size(0, 0) } else { needs[0].least } }
+}
+
+/// Places what the row or column at `at` holds.
+#[total]
+fn share(is_row: bool, at: usize, count: usize, needs: &[Need], places: &mut [Place]) {
+    let outer = places[at];
+    let (mut natural, mut least, mut growing) = (0u32, 0u32, 0u32);
+    let mut child = at + 1;
+    let mut left = count;
+    while left > 0 && child < needs.len() {
+        let need = needs[child];
+        natural = natural.saturating_add(if is_row { need.natural.width } else { need.natural.height });
+        least = least.saturating_add(if is_row { need.least.width } else { need.least.height });
+        if if is_row { need.wider } else { need.taller } {
+            growing = growing.saturating_add(1);
+        }
+        child = child.saturating_add(need.span);
+        left -= 1;
+    }
+    let gaps = GAP.saturating_mul(count.saturating_sub(1).min(1_000_000) as u32);
+    let room = (if is_row { outer.width } else { outer.height }).saturating_sub(gaps);
+    let enough = room >= natural;
+    // To share out: beyond the natural sizes, or else beyond the least ones.
+    let mut spare = room.saturating_sub(if enough { natural } else { least });
+
+    let mut along = if is_row { outer.x } else { outer.y };
+    child = at + 1;
+    left = count;
+    while left > 0 && child < needs.len() {
+        let need = needs[child];
+        let (small, usual, grows) = if is_row { (need.least.width, need.natural.width, need.wider) } else { (need.least.height, need.natural.height, need.taller) };
+        let more = if !enough {
+            usual.saturating_sub(small).min(spare)
+        } else if grows && growing > 0 {
+            // The rest, over those still to come: the parts add up to all of it.
+            let part = spare / growing;
+            growing -= 1;
+            part
+        } else {
+            0
+        };
+        spare = spare.saturating_sub(more);
+        let length = (if enough { usual } else { small }).saturating_add(more);
+        places[child] = if is_row {
+            let height = if need.taller && !need.space { outer.height } else { need.natural.height.min(outer.height) };
+            Place { x: along, y: outer.y.saturating_add((outer.height - height) / 2), width: length, height, inside: outer.inside }
+        } else {
+            let width = if need.wider && !need.space { outer.width } else { need.natural.width.min(outer.width) };
+            Place { x: outer.x, y: along, width, height: length, inside: outer.inside }
+        };
+        along = along.saturating_add(length).saturating_add(GAP);
+        child = child.saturating_add(need.span);
+        left -= 1;
+    }
+}

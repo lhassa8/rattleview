@@ -1,5 +1,5 @@
 #!/bin/bash
-# Phase 0's gate: every check that passes or fails on this Mac.
+# Every check that passes or fails on this Mac.
 #
 #   scripts/gate.sh [RATTLE_CHECKOUT [ANTT_BINARY]]
 #
@@ -28,12 +28,33 @@ for i in "${!pids[@]}"; do
   grep -hE '^(programs|files erased)' "$logs/${names[$i]}" | sed 's/^/      /'
 done
 
-# The windows go one at a time, once the machine is quiet: they are timed.
-for app in counter gate; do
-  CHECK=1 target/release/$app > "$logs/$app" 2>&1; status=$?
-  finish "$app" $status
-  sed 's/^/      /' "$logs/$app" | cut -c1-170
+# The apps check themselves, one window at a time: the caret is in one of them.
+# They share a target folder, so that the kit is built once for all.
+export CARGO_TARGET_DIR=$PWD/target/apps
+rk=target/release/rk
+fresh=$logs/fresh
+"$rk" new "$fresh" > /dev/null || failed=1
+for app in examples/counter examples/todo examples/notes "$fresh"; do
+  name=rk-$(basename "$app")
+  "$rk" check "$app" > "$logs/$name" 2>&1; status=$?
+  finish "$name" $status
+  grep -c ' PASS ' "$logs/$name" | sed 's/$/ steps passed/; s/^/      /'
+  [ $status = 0 ] || grep -v ' PASS ' "$logs/$name" | tail -30 | cut -c1-200
 done
+
+# The bundle is optimized, which is another build.
+bundle() {
+  "$rk" bundle examples/todo && plutil -lint "examples/todo/target/To Do.app/Contents/Info.plist" &&
+    CHECK=1 "examples/todo/target/To Do.app/Contents/MacOS/To Do"
+}
+bundle > "$logs/bundle" 2>&1; status=$?
+finish bundle $status
+[ $status = 0 ] || grep -v ' PASS ' "$logs/bundle" | tail -30 | cut -c1-200
+
+# Last, once the machine is quiet: this one is timed.
+CHECK=1 target/release/gate > "$logs/gate" 2>&1; status=$?
+finish speed $status
+sed 's/^/      /' "$logs/gate" | cut -c1-170
 [ "${1:-}" ] || echo "SKIP  corpus (no Rattle checkout given)"
 [ "${2:-}" ] || echo "SKIP  model (no antt given)"
 exit $failed

@@ -1,0 +1,42 @@
+//! How an app checks itself: as a user would act, and with what it then has
+//! to show. The shell does each step on the real controls, in order.
+
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub enum Step {
+    /// Clicks a button or a checkbox, which has to be enabled.
+    Click { id: u32, item: u32 },
+    /// Chooses a menu's item, which has to be enabled.
+    Choose { title: String },
+    /// Puts the caret at the end of a field or an editor.
+    Focus { id: u32, item: u32 },
+    /// Types where the caret is.
+    Type { text: String },
+    /// Return, where the caret is.
+    Return,
+    SelectRow { id: u32, item: u32, row: usize },
+    PickLine { id: u32, item: u32, line: u32 },
+    /// Clicks a choice of the question that shows.
+    Answer { title: String },
+    /// Chooses this file, in a folder that is new for these checks. It goes
+    /// around AppKit's own file panel, which can't be worked from here.
+    File { name: String },
+
+    /// A label or a button shows exactly this.
+    Shows { text: String },
+    /// None does.
+    Hides { text: String },
+    /// A field or an editor has this text.
+    Holds { id: u32, item: u32, text: String },
+    /// There is no such view.
+    Gone { id: u32, item: u32 },
+    /// A checkbox is on, or off.
+    On { id: u32, item: u32, on: bool },
+    /// A button can be clicked, or not.
+    Enabled { id: u32, item: u32, enabled: bool },
+    /// The caret is in this field or editor, after this many characters.
+    Caret { id: u32, item: u32, after: usize },
+    /// A table's or an outline's number of rows, as AppKit has it.
+    Rows { id: u32, item: u32, rows: usize },
+    /// Neither view covers any of the other, and both are inside the window.
+    Apart { id: u32, item: u32, other: u32, other_item: u32 },
+}

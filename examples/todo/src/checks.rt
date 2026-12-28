@@ -1,0 +1,93 @@
+//! What `rk check` does.
+
+use rattlekit::Step;
+
+use crate::{ADD, CLEAR, DELETE, DONE, DRAFT, TITLE};
+
+#[total]
+fn typed(text: &str) -> Step {
+    Step::Type { text: text.to_string() }
+}
+
+#[total]
+fn choose(title: &str) -> Step {
+    Step::Choose { title: title.to_string() }
+}
+
+#[total]
+fn shows(text: &str) -> Step {
+    Step::Shows { text: text.to_string() }
+}
+
+#[total]
+fn title(item: u32, text: &str) -> Step {
+    Step::Holds { id: TITLE, item, text: text.to_string() }
+}
+
+#[total]
+pub fn steps() -> Vec<Step> {
+    vec![
+        // Nothing to add yet.
+        shows("0 left"),
+        Step::Enabled { id: ADD, item: 0, enabled: false },
+        // Return adds, and the field is ready for the next one.
+        Step::Focus { id: DRAFT, item: 0 },
+        typed("Milk"),
+        Step::Enabled { id: ADD, item: 0, enabled: true },
+        Step::Return,
+        title(1, "Milk"),
+        Step::Holds { id: DRAFT, item: 0, text: String::new() },
+        typed("Bread"),
+        Step::Click { id: ADD, item: 0 },
+        title(2, "Bread"),
+        shows("2 left"),
+        Step::Apart { id: TITLE, item: 1, other: TITLE, other_item: 2 },
+        Step::Apart { id: TITLE, item: 1, other: DELETE, other_item: 1 },
+
+        // Phase 1's check: a row comes in above the one being typed in.
+        Step::Focus { id: TITLE, item: 2 },
+        typed(", ry"),
+        Step::Caret { id: TITLE, item: 2, after: 9 },
+        choose("New at Top"),
+        title(3, ""),
+        Step::Caret { id: TITLE, item: 2, after: 9 },
+        typed("e 漢🎉"),
+        title(2, "Bread, rye 漢🎉"),
+        Step::Caret { id: TITLE, item: 2, after: 13 },
+        // And one above it goes.
+        Step::Click { id: DELETE, item: 1 },
+        Step::Gone { id: TITLE, item: 1 },
+        Step::Caret { id: TITLE, item: 2, after: 13 },
+        typed("!"),
+        title(2, "Bread, rye 漢🎉!"),
+        title(3, ""),
+
+        // A question, answered both ways.
+        Step::Enabled { id: CLEAR, item: 0, enabled: false },
+        Step::Click { id: DONE, item: 2 },
+        Step::On { id: DONE, item: 2, on: true },
+        Step::On { id: DONE, item: 3, on: false },
+        shows("1 left"),
+        choose("Save As…"),
+        Step::File { name: "list.txt".to_string() },
+        Step::Click { id: CLEAR, item: 0 },
+        Step::Answer { title: "Cancel".to_string() },
+        title(2, "Bread, rye 漢🎉!"),
+        choose("Clear Done…"),
+        Step::Answer { title: "Delete".to_string() },
+        Step::Gone { id: TITLE, item: 2 },
+
+        // The file still has both, with new keys.
+        choose("Open…"),
+        Step::File { name: "list.txt".to_string() },
+        Step::Gone { id: TITLE, item: 3 },
+        title(4, ""),
+        title(5, "Bread, rye 漢🎉!"),
+        Step::On { id: DONE, item: 5, on: true },
+        // A file that isn't there says so, and changes nothing.
+        choose("Open…"),
+        Step::File { name: "not there.txt".to_string() },
+        Step::Answer { title: "OK".to_string() },
+        title(5, "Bread, rye 漢🎉!"),
+    ]
+}

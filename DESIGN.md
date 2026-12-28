@@ -23,27 +23,40 @@ Written 2026-12-28 against Rattle commit `3237c14`, a research preview that says
           └── rattle (x86-64 Linux) ──────► proofs (phase 2)
 ```
 
-**AppKit stays outside.** An app is data and four functions, and the shell calls them:
+**AppKit stays outside.** An app is data and total functions, and the shell calls them:
 
 ```rattle
 pub trait App: Drop {
+    #[total] fn window() -> Window;
     #[total] fn new() -> Self;
     #[total] fn update(&mut self, event: Event);
     #[total] fn view(&self) -> View;
+    // An app has these if it needs them:
     #[total] fn cell(&self, table: u32, row: usize, column: usize) -> String;
+    #[total] fn menus(&self) -> Vec<Menu>;
+    #[total] fn dialog(&self) -> Option<Dialog>;
+    #[total] fn checks() -> Vec<Step>;
 }
 ```
 
 - **None has a `requires`,** so the shell can't call one wrongly. What an app relies on is an invariant of its own type (`ghost within: { count ≤ 1000 }`).
 - **All are `#[total]`.** Once proved, app logic can't panic or hang the window, other than by running out of stack or memory.
+- **Menus, questions and self-checks are data too,** so an app has no Rust in it at all. An app touches files only through a dialog: the shell reads or writes the one that the user chose.
 
 | Part | In | What it does |
 |---|---|---|
-| `crates/rattle-erase` | Rust | `.rt` to Rust, keeping each line and column, so rustc's errors point into the `.rt` file |
-| `crates/rattlekit` | **Rattle** | Views, events, and the difference between two views |
-| `crates/rattlekit/model` | **AnTT** | The proof about that difference |
-| `crates/rattlekit-mac` | Rust | The shell: windows, controls, tables, and self-checks |
-| `examples/` | **Rattle**, with a short `main.rs` | `counter`, and `gate`, which measures |
+| `crates/rattle-erase` | Rust | `.rt` to Rust, keeping each line and column |
+| `crates/rattlekit` | **Rattle** | Views, events, the difference between two views, and the layout |
+| `crates/rattlekit/model` | **AnTT** | The proofs about that difference |
+| `crates/rattlekit-mac` | Rust | The shell: windows, controls, menus, dialogs, and doing an app's checks |
+| `crates/rk` | Rust | The command that makes, runs, checks and bundles apps |
+| `examples/` | **Rattle** | `counter`, `todo` and `notes`; and `gate`, which measures, with a `main.rs` |
+
+### How the window follows the view
+
+- **A view's `id`, and the `item` it is `of`, say which control is whose.** After an update, a node takes over the control of an old node with the same kind and key, wherever it was. Only what is new is made, and only what is gone is removed.
+- **Rows and columns aren't AppKit views.** The kit works out every place, and the shell sets it. So a control that goes from one row to another stays where it is in AppKit, with its focus, caret and undo.
+- **A view under another `item` is another control.** That is how `notes` gives each note an editor of its own.
 
 ### Considered and not chosen
 
@@ -55,8 +68,10 @@ pub trait App: Drop {
 
 | Claim | Status |
 |---|---|
-| Making the computed changes to the old view gives the new one, for any two lists of the same length (`changes_give_new`) | **Proved** in AnTT, with no axioms and no holes. It is about the algorithm. |
-| The Rattle code of `difference` is that algorithm | Not proved. 200,000 random pairs of views agree. Needs the Rattle compiler. |
+| Making the computed changes to the old view gives the new one, for any two lists of the same length (`changes_give_new`) | **Proved** in AnTT, with no holes. It is about the algorithm. |
+| When views come, go or move, no old control is used twice, and each one used is of the right kind and key (`plan_is_sound`) | **Proved** in AnTT, likewise about the algorithm |
+| The Rattle code of `difference` is those algorithms | Not proved. 200,000 random pairs of views agree. Needs the Rattle compiler. |
+| Views in a row or column are inside it, and don't cover each other | Not proved. 50,000 random views agree, each in a window with room for it. |
 | Contracts, `#[total]` and invariants in the `.rt` files | **Not proved.** They are claims so far. No `.rt` file here has been through the Rattle compiler, which may ask for changes. |
 | The arm64 program does what the Rattle source means | Trusted, and tested on Rattle's own programs |
 | The shell, objc2, AppKit | Trusted. Ordinary Rust. |
@@ -75,7 +90,7 @@ The eraser leaves what it doesn't know for rustc to refuse. These are the ways l
 
 ## What Ferrokit taught
 
-- **Real controls, updated in place.** The list of nodes maps one to one to controls, so a change touches only its own.
+- **Real controls, updated in place.** A change touches only its own control.
 - **AppKit calls back at any time,** also while a view changes. So no borrow of the app is held while AppKit runs, and an event that arrives meanwhile waits its turn.
 - **AppKit may ask for a row that has gone.** `cell` answers for any row.
 - **A table pulls its text.** Rows aren't copied, and one fixed row height keeps AppKit from measuring a million.
@@ -84,10 +99,15 @@ The eraser leaves what it doesn't know for rustc to refuse. These are the ways l
 
 ## Working on an app
 
-1. Write `src/lib.rt`. `build.rs` calls `rattle_erase::build()`, and `main.rs` includes the result and calls `rattlekit_mac::run`.
-2. `cargo run`. Errors have the `.rt` file's lines.
-3. `CHECK=1 cargo run` runs the app's checks through its real window.
-4. From phase 2: `rk prove`. Until then, a green build means *built and tested*, not proved.
+An app is a folder with `rk.toml` and `src/lib.rt`, which says `pub type Main = MyApp;`.
+
+1. `rk new FOLDER` makes one to start from.
+2. `rk run` builds it and opens it. Errors name the `.rt` file and line.
+3. `rk check` does the app's `checks` on its real window: clicks, typing, menus, and what has to show then.
+4. `rk bundle` makes an optimized `.app`, not signed.
+5. From phase 2: `rk prove`. Until then, a green build means *built and tested*, not proved.
+
+`rk` uses the kit in the checkout it was built from.
 
 ## Phases
 
@@ -95,27 +115,35 @@ Each ends with a check that passes or fails.
 
 ### Phase 0: is it possible, and fast enough? Done, 2026-12-28
 
-`scripts/gate.sh RATTLE_CHECKOUT ANTT` runs all of this. Times are an M2's main-thread work per frame, p99.
+`scripts/gate.sh RATTLE_CHECKOUT ANTT` runs all of this, and phase 1's checks. Times are an M2's main-thread work per frame, p99.
 
 | Check | Budget | Result |
 |---|---|---|
 | Rattle's own programs that build here print what Rattle's tests expect | none wrong | **86 the same, 0 wrong.** 24 of the 110 don't build, and say so. |
 | Rattle's `.rt` files that erase without an error | all | 1,616 of 1,616 |
 | The model's proof, and a broken algorithm is refused | accepted, refused | Both |
-| A window with a million rows opens | 500 ms | about 230 ms |
+| A window with a million rows opens | 500 ms | about 175 ms |
 | Scrolling the table by a page | 8.3 ms | 6.5 to 7.4 ms |
 | Reloading a million rows | 8.3 ms | 5.8 ms |
-| What the toolkit adds to changing 200 labels at once | 1 ms | 0 to 0.2 ms |
+| What the toolkit adds to changing 200 labels at once | 1 ms | 0 to 0.6 ms |
 
 **Known miss:** changing 200 labels at once takes 13 to 15 ms, which fits a 60 Hz frame and not a 120 Hz one. The first budget was 8.3 ms for all of it. AppKit alone takes as long for the same labels, so the budget is now on our share, and the gate prints the miss each time. A screen like that should be a table or, later, a canvas.
 
 The programs that don't build here use Linux calls, inline assembly, or library parts that only Rattle has.
 
-### Phase 1: enough to write a real app
+### Phase 1: enough to write a real app. Done, 2026-12-28
 
-Views that come and go without losing the focus (today any change of structure makes every view again), our own layout, menus, dialogs, outlines, a text editor, and an `rk` command with `new`, `run`, `check` and `bundle`.
+Views that come and go, our own layout, menus, dialogs, outlines, a text editor, and `rk`.
 
-**Check:** a to-do app written only in Rattle. Its self-checks pass, and typing in a field survives a row being added above it.
+**Check:** a to-do app written only in Rattle. Its self-checks pass, and typing in a field survives a row being added above it. **Passes:** all 52 steps of `examples/todo`, also in its optimized bundle. With the reuse of controls switched off, 25 of them fail, so they do test it.
+
+What it doesn't do yet:
+
+- **File panels are only half checked.** `rk check` opens the real one, but then chooses a file around it: AppKit runs it in another process. Somebody has to try choosing a file by hand.
+- **Typing is checked from AppKit's `insertText` on,** not from the keyboard, and input methods (Japanese, say) weren't tried.
+- **Nothing is saved by itself,** and an app isn't asked before its window closes. An app keeps only what the user saves.
+- **Long lists of controls are slow.** Adding a row to 1,000 rows of three controls takes about 42 ms, some of it the menu's own. A long list belongs in a table, which has no such limit but only shows text.
+- **One window per app.** No pictures, colours, fonts, dark-mode choices, drag and drop, or timers.
 
 ### Phase 2: the proofs
 

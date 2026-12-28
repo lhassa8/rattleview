@@ -1,0 +1,209 @@
+//! A to-do list, all of it in Rattle: `rk run examples/todo`, or `rk check`.
+
+pub mod checks;
+pub mod file;
+
+use rattlekit::{App, Dialog, Event, Menu, Step, View, Window, button, column, field, item, menu, row, scroll, separator, space, text, toggle};
+
+// The views' ids. The first five are also the menus' commands.
+pub const ADD: u32 = 1;
+pub const NEW_AT_TOP: u32 = 2;
+pub const CLEAR: u32 = 3;
+pub const OPEN: u32 = 4;
+pub const SAVE: u32 = 5;
+pub const DRAFT: u32 = 6;
+pub const DONE: u32 = 7;
+pub const TITLE: u32 = 8;
+pub const DELETE: u32 = 9;
+const LIST: u32 = 10;
+
+#[derive(Clone, PartialEq, Drop)]
+pub struct Task {
+    /// Its own for as long as the app runs, and not 0.
+    pub key: u32,
+    pub title: String,
+    pub done: bool,
+}
+
+#[derive(Clone, PartialEq, Drop)]
+enum Asking {
+    Nothing,
+    Clear,
+    Open,
+    Save,
+    Trouble { message: String },
+}
+
+#[derive(Drop)]
+pub struct Todo {
+    tasks: Vec<Task>,
+    draft: String,
+    last_key: u32,
+    asking: Asking,
+}
+
+/// What `rk` runs.
+pub type Main = Todo;
+
+impl Todo {
+    /// The next task's key, or none once all are used.
+    #[total]
+    fn next_key(&mut self) -> Option<u32> {
+        if self.last_key == u32::MAX {
+            return None;
+        }
+        self.last_key += 1;
+        Some(self.last_key)
+    }
+
+    #[total]
+    fn add_draft(&mut self) {
+        let title = self.draft.trim().to_string();
+        if title.is_empty() {
+            return;
+        }
+        if let Some(key) = self.next_key() {
+            self.tasks.push(Task { key, title, done: false });
+            self.draft = String::new();
+        }
+    }
+
+    #[total]
+    fn click(&mut self, id: u32, item: u32) {
+        match id {
+            ADD => self.add_draft(),
+            NEW_AT_TOP => {
+                if let Some(key) = self.next_key() {
+                    self.tasks.insert(0, Task { key, title: String::new(), done: false });
+                }
+            }
+            CLEAR => self.asking = Asking::Clear,
+            OPEN => self.asking = Asking::Open,
+            SAVE => self.asking = Asking::Save,
+            DELETE => self.tasks.retain(|task| task.key != item),
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn open(&mut self, text: &str) {
+        self.tasks.clear();
+        for (title, done) in file::read(text) {
+            if let Some(key) = self.next_key() {
+                self.tasks.push(Task { key, title, done });
+            }
+        }
+    }
+
+    #[total]
+    fn done(&self) -> usize {
+        self.tasks.iter().filter(|task| task.done).count()
+    }
+}
+
+impl App for Todo {
+    #[total]
+    fn window() -> Window {
+        Window { title: "To Do".to_string(), width: 460, height: 420 }
+    }
+
+    #[total]
+    fn new() -> Todo {
+        Todo { tasks: Vec::new(), draft: String::new(), last_key: 0, asking: Asking::Nothing }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Click { id, item } => self.click(id, item),
+            Event::Submit { id: DRAFT, .. } => self.add_draft(),
+            Event::Edit { id: DRAFT, text, .. } => self.draft = text,
+            Event::Edit { id: TITLE, item, text } => {
+                for task in self.tasks.iter_mut() {
+                    if task.key == item {
+                        task.title = text.clone();
+                    }
+                }
+            }
+            Event::Toggle { id: DONE, item, on } => {
+                for task in self.tasks.iter_mut() {
+                    if task.key == item {
+                        task.done = on;
+                    }
+                }
+            }
+            Event::Answer { id: CLEAR, choice } => {
+                self.asking = Asking::Nothing;
+                if choice == 0 {
+                    self.tasks.retain(|task| !task.done);
+                }
+            }
+            Event::Opened { text, .. } => {
+                self.asking = Asking::Nothing;
+                self.open(&text);
+            }
+            Event::Failed { message, .. } => self.asking = Asking::Trouble { message },
+            Event::Answer { .. } | Event::Saved { .. } | Event::Canceled { .. } => self.asking = Asking::Nothing,
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let done = self.done();
+        let mut tasks = Vec::new();
+        for task in self.tasks.iter() {
+            tasks.push(
+                row(vec![
+                    toggle(DONE, "", task.done),
+                    field(TITLE, &task.title, "What is it?"),
+                    button(DELETE, "Delete", true),
+                ])
+                .of(task.key),
+            );
+        }
+        column(vec![
+            row(vec![field(DRAFT, &self.draft, "New to-do"), button(ADD, "Add", !self.draft.trim().is_empty())]),
+            scroll(LIST, column(tasks)),
+            row(vec![
+                text(format!("{} left", self.tasks.len() - done)),
+                space(),
+                button(CLEAR, "Clear Done…", done > 0),
+            ]),
+        ])
+    }
+
+    #[total]
+    fn menus(&self) -> Vec<Menu> {
+        vec![
+            menu("File", vec![item(OPEN, "Open…", "o", true), item(SAVE, "Save As…", "S", true)]),
+            menu("Tasks", vec![item(NEW_AT_TOP, "New at Top", "n", true), separator(), item(CLEAR, "Clear Done…", "", self.done() > 0)]),
+        ]
+    }
+
+    #[total]
+    fn dialog(&self) -> Option<Dialog> {
+        match &self.asking {
+            Asking::Nothing => None,
+            Asking::Clear => Some(Dialog::Ask {
+                id: CLEAR,
+                title: "Delete the to-dos that are done?".to_string(),
+                message: format!("There are {}. You can’t undo this.", self.done()),
+                choices: vec!["Delete".to_string(), "Cancel".to_string()],
+            }),
+            Asking::Open => Some(Dialog::Open { id: OPEN }),
+            Asking::Save => Some(Dialog::Save { id: SAVE, name: "To Do.txt".to_string(), text: file::write(&self.tasks) }),
+            Asking::Trouble { message } => Some(Dialog::Ask {
+                id: 0,
+                title: "The file can’t be used.".to_string(),
+                message: message.clone(),
+                choices: vec!["OK".to_string()],
+            }),
+        }
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        checks::steps()
+    }
+}

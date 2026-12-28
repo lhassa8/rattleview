@@ -1,0 +1,114 @@
+//! Notes in folders: an outline beside a text editor.
+
+use rattlekit::{App, Event, Line, Menu, Step, View, Window, column, editor, item, line, menu, outline, row, space, text};
+
+const NOTES: u32 = 1;
+const BODY: u32 = 2;
+const NEW: u32 = 3;
+
+#[derive(Clone, PartialEq, Drop)]
+struct Note {
+    line: u32,
+    /// 0 for a folder.
+    level: u32,
+    body: String,
+}
+
+#[derive(Drop)]
+pub struct Notes {
+    notes: Vec<Note>,
+    picked: Option<u32>,
+    last_line: u32,
+}
+
+pub type Main = Notes;
+
+/// The first line of the note, or what stands for one.
+#[total]
+fn title(note: &Note) -> String {
+    match note.body.lines().next() {
+        Some(first) if !first.trim().is_empty() => first.to_string(),
+        _ => "Untitled".to_string(),
+    }
+}
+
+impl App for Notes {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Notes".to_string(), width: 640, height: 400 }
+    }
+
+    #[total]
+    fn new() -> Notes {
+        let note = |line: u32, level: u32, body: &str| Note { line, level, body: body.to_string() };
+        Notes { notes: vec![note(1, 0, "Home"), note(2, 1, "Shopping\nMilk"), note(3, 0, "Work")], picked: None, last_line: 3 }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Pick { id: NOTES, line, .. } => self.picked = line,
+            Event::Edit { id: BODY, item, text } => {
+                for note in self.notes.iter_mut() {
+                    if note.line == item {
+                        note.body = text.clone();
+                    }
+                }
+            }
+            Event::Click { id: NEW, .. } => {
+                if self.last_line < u32::MAX {
+                    self.last_line += 1;
+                    // In the last folder, which is the last line's.
+                    self.notes.push(Note { line: self.last_line, level: 1, body: String::new() });
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let mut lines: Vec<Line> = Vec::new();
+        let mut body = column(vec![space(), text("Choose a note.".to_string()), space()]);
+        for note in self.notes.iter() {
+            lines.push(line(note.line, note.level, &title(note)));
+            if self.picked == Some(note.line) {
+                // Of its note: another note gets an editor of its own.
+                body = editor(BODY, &note.body).of(note.line);
+            }
+        }
+        row(vec![outline(NOTES, lines), body])
+    }
+
+    #[total]
+    fn menus(&self) -> Vec<Menu> {
+        vec![menu("File", vec![item(NEW, "New Note", "n", true)])]
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        vec![
+            Step::Shows { text: "Choose a note.".to_string() },
+            Step::Rows { id: NOTES, item: 0, rows: 3 },
+            Step::PickLine { id: NOTES, item: 0, line: 2 },
+            Step::Hides { text: "Choose a note.".to_string() },
+            Step::Holds { id: BODY, item: 2, text: "Shopping\nMilk".to_string() },
+            Step::Apart { id: NOTES, item: 0, other: BODY, other_item: 2 },
+            // Typing goes to the note, and keeps its place while the outline grows.
+            Step::Focus { id: BODY, item: 2 },
+            Step::Return,
+            Step::Type { text: "Eggs".to_string() },
+            Step::Choose { title: "New Note".to_string() },
+            Step::Rows { id: NOTES, item: 0, rows: 4 },
+            Step::Caret { id: BODY, item: 2, after: 18 },
+            Step::Type { text: " ×12".to_string() },
+            Step::Holds { id: BODY, item: 2, text: "Shopping\nMilk\nEggs ×12".to_string() },
+            // The new note is in Work, which had none and so couldn't open before.
+            Step::PickLine { id: NOTES, item: 0, line: 4 },
+            Step::Holds { id: BODY, item: 4, text: String::new() },
+            Step::Gone { id: BODY, item: 2 },
+            Step::PickLine { id: NOTES, item: 0, line: 2 },
+            Step::Holds { id: BODY, item: 2, text: "Shopping\nMilk\nEggs ×12".to_string() },
+        ]
+    }
+}

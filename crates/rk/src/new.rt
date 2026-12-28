@@ -1,0 +1,59 @@
+//! A small app: `rk run` opens it, and `rk check` has it check itself.
+
+use rattlekit::{App, Event, Step, View, Window, button, column, field, row, text};
+
+const NAME: u32 = 1;
+const GREET: u32 = 2;
+
+#[derive(Drop)]
+pub struct Greeter {
+    name: String,
+    greeting: String,
+}
+
+/// What `rk` runs.
+pub type Main = Greeter;
+
+impl App for Greeter {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Greeter".to_string(), width: 360, height: 120 }
+    }
+
+    #[total]
+    fn new() -> Greeter {
+        Greeter { name: String::new(), greeting: "Who are you?".to_string() }
+    }
+
+    /// Something happened. Change the app here, and nowhere else.
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Edit { id: NAME, text, .. } => self.name = text,
+            Event::Click { id: GREET, .. } | Event::Submit { id: NAME, .. } => {
+                self.greeting = format!("Hello, {}!", self.name);
+            }
+            _ => {}
+        }
+    }
+
+    /// What the window shows. The controls on screen are changed to match.
+    #[total]
+    fn view(&self) -> View {
+        column(vec![
+            text(self.greeting.clone()),
+            row(vec![field(NAME, &self.name, "Your name"), button(GREET, "Greet", !self.name.is_empty())]),
+        ])
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        vec![
+            Step::Enabled { id: GREET, item: 0, enabled: false },
+            Step::Focus { id: NAME, item: 0 },
+            Step::Type { text: "Ada".to_string() },
+            Step::Click { id: GREET, item: 0 },
+            Step::Shows { text: "Hello, Ada!".to_string() },
+        ]
+    }
+}

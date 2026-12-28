@@ -2,7 +2,7 @@
 
 Native Mac apps whose logic is written in [Rattle](https://github.com/anthropics/rattle). Every view is a real AppKit control.
 
-**Private, and an experiment.** Phase 0 is done: Rattle source runs natively on Apple silicon, behind a real Mac window. **The contracts in it aren't proved yet.** [DESIGN.md](DESIGN.md) says what is.
+**Private, and an experiment.** Apps written only in Rattle run natively on Apple silicon, with windows, menus, dialogs and self-checks. **The contracts in them aren't proved yet.** [DESIGN.md](DESIGN.md) says what is.
 
 ```rattle
 pub struct Counter {
@@ -13,9 +13,11 @@ pub struct Counter {
 ```
 
 ```bash
-cargo run -p counter              # a small app
-CHECK=1 cargo run -p counter      # it checks itself, through its own window
-cargo run --release -p gate       # a table of a million rows, each cell from Rattle
+cargo install --path crates/rk    # or use target/release/rk
+rk run examples/todo              # a to-do list, all of it in Rattle
+rk check examples/todo            # it checks itself, through its own window
+rk new ~/hello                    # an app of your own
+rk bundle examples/todo           # examples/todo/target/To Do.app, not signed
 scripts/gate.sh                   # every check
 ```
 

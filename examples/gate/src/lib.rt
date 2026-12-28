@@ -1,7 +1,7 @@
 //! What phase 0 measures: a table of a million rows, whose every cell is
 //! Rattle's, and 200 labels that all change at once.
 
-use rattlekit::{App, Event, View, button, column, field, row, table, text};
+use rattlekit::{App, Event, View, Window, button, column, field, row, table, text};
 
 const REVERSE: u32 = 1;
 const TICK: u32 = 2;
@@ -28,6 +28,11 @@ impl Gate {
 
 impl App for Gate {
     #[total]
+    fn window() -> Window {
+        Window { title: "Gate".to_string(), width: 900, height: 800 }
+    }
+
+    #[total]
     fn new() -> Gate {
         Gate { reversed: false, ticks: 0, version: 0, chosen: None, found: String::new() }
     }
@@ -35,13 +40,13 @@ impl App for Gate {
     #[total]
     fn update(&mut self, event: Event) {
         match event {
-            Event::Click { id: REVERSE } => {
+            Event::Click { id: REVERSE, .. } => {
                 self.reversed = !self.reversed;
                 self.version = self.version.wrapping_add(1);
             }
-            Event::Click { id: TICK } => self.ticks = self.ticks.wrapping_add(1),
-            Event::Select { id: ORDERS, row } => self.chosen = row,
-            Event::Edit { id: FIND, text } => self.found = text,
+            Event::Click { id: TICK, .. } => self.ticks = self.ticks.wrapping_add(1),
+            Event::Select { id: ORDERS, row, .. } => self.chosen = row,
+            Event::Edit { id: FIND, text, .. } => self.found = text,
             _ => {}
         }
     }
@@ -62,9 +67,9 @@ impl App for Gate {
         }
         column(vec![
             row(vec![
-                button(REVERSE, "Reverse".to_string(), true),
-                button(TICK, "Tick".to_string(), true),
-                field(FIND, self.found.clone(), "Find".to_string()),
+                button(REVERSE, "Reverse", true),
+                button(TICK, "Tick", true),
+                field(FIND, &self.found, "Find"),
                 text(chosen),
                 text(format!("Finding: {}", self.found)),
             ]),

@@ -1,0 +1,117 @@
+//! What turns the views on screen into new ones.
+
+use crate::view::{Node, Show, View};
+
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub enum Difference {
+    /// The same views, in which these changed: each with its place in the list.
+    Changes(Vec<(usize, Node)>),
+    /// Views came, went or moved. For each new one, the place of the old one
+    /// whose control shows it from now on, or none, if it needs a new control.
+    /// No old one is there twice.
+    Rearrange(Vec<Option<usize>>),
+}
+
+/// Whether the control made for `old` can show `new`.
+#[total]
+pub fn fits(old: &Node, new: &Node) -> bool {
+    old.id == new.id
+        && old.item == new.item
+        && match (&old.show, &new.show) {
+            (Show::Column { .. }, Show::Column { .. }) => true,
+            (Show::Row { .. }, Show::Row { .. }) => true,
+            (Show::Scroll, Show::Scroll) => true,
+            (Show::Space, Show::Space) => true,
+            (Show::Text { .. }, Show::Text { .. }) => true,
+            (Show::Button { .. }, Show::Button { .. }) => true,
+            (Show::Toggle { .. }, Show::Toggle { .. }) => true,
+            (Show::Field { .. }, Show::Field { .. }) => true,
+            (Show::Editor { .. }, Show::Editor { .. }) => true,
+            (Show::Table { titles: a, .. }, Show::Table { titles: b, .. }) => *a == *b,
+            (Show::Outline { .. }, Show::Outline { .. }) => true,
+            _ => false,
+        }
+}
+
+/// Whether both hold as many views, which makes them the same tree.
+#[total]
+fn same_count(old: &Show, new: &Show) -> bool {
+    match (old, new) {
+        (Show::Column { count: a }, Show::Column { count: b }) => *a == *b,
+        (Show::Row { count: a }, Show::Row { count: b }) => *a == *b,
+        _ => true,
+    }
+}
+
+/// The first unused old node that fits, looking from `from` on, and then from
+/// the start. Lists mostly keep their order, so it's nearly always the first.
+#[total]
+fn find(old: &[Node], used: &[bool], from: usize, new: &Node) -> Option<usize> {
+    let mut place = from;
+    while place < old.len() {
+        if !used[place] && fits(&old[place], new) {
+            return Some(place);
+        }
+        place += 1;
+    }
+    place = 0;
+    while place < from {
+        if !used[place] && fits(&old[place], new) {
+            return Some(place);
+        }
+        place += 1;
+    }
+    None
+}
+
+#[total]
+fn rearrange(old: &[Node], new: &[Node]) -> Difference {
+    let mut used = vec![false; old.len()];
+    let mut from = 0;
+    let mut plan = Vec::new();
+    for node in new.iter() {
+        let found = find(old, &used, from, node);
+        if let Some(place) = found {
+            used[place] = true;
+            from = place + 1;
+        }
+        plan.push(found);
+    }
+    Difference::Rearrange(plan)
+}
+
+/// `model/src/Lib.antt` proves of this algorithm, on lists, that making the
+/// changes to `old` gives `new`, and that a rearrangement uses no old view
+/// twice, and only ones that fit. That this code is that algorithm isn't
+/// proved yet (DESIGN.md, phase 2).
+#[total]
+pub fn difference(old: &View, new: &View) -> Difference {
+    let (old, new) = (old.nodes(), new.nodes());
+    if old.len() != new.len() {
+        return rearrange(old, new);
+    }
+    let mut changes = Vec::new();
+    let mut i = 0;
+    while i < new.len() {
+        if !fits(&old[i], &new[i]) || !same_count(&old[i].show, &new[i].show) {
+            return rearrange(old, new);
+        }
+        if old[i] != new[i] {
+            changes.push((i, new[i].clone()));
+        }
+        i += 1;
+    }
+    Difference::Changes(changes)
+}
+
+/// The nodes after `changes`, which is how the shell reads them.
+#[total]
+pub fn apply(old: Vec<Node>, changes: Vec<(usize, Node)>) -> Vec<Node> {
+    let mut nodes = old;
+    for (place, node) in changes {
+        if place < nodes.len() {
+            nodes[place] = node;
+        }
+    }
+    nodes
+}

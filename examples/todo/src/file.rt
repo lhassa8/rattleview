@@ -1,0 +1,31 @@
+//! The list as a text file: a line for each task, as in Markdown.
+
+use crate::Task;
+
+#[total]
+pub fn write(tasks: &[Task]) -> String {
+    let mut text = String::new();
+    for task in tasks.iter() {
+        text.push_str(if task.done { "- [x] " } else { "- [ ] " });
+        // A line is one task.
+        text.push_str(&task.title.replace("\n", " "));
+        text.push_str("\n");
+    }
+    text
+}
+
+/// Each line's title, and whether it's done. A line without a mark is a task too.
+#[total]
+pub fn read(text: &str) -> Vec<(String, bool)> {
+    let mut tasks = Vec::new();
+    for line in text.lines() {
+        if let Some(title) = line.strip_prefix("- [x] ") {
+            tasks.push((title.to_string(), true));
+        } else if let Some(title) = line.strip_prefix("- [ ] ") {
+            tasks.push((title.to_string(), false));
+        } else if !line.trim().is_empty() {
+            tasks.push((line.trim().to_string(), false));
+        }
+    }
+    tasks
+}

@@ -1,6 +1,7 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "examples/*"]
+# The other examples are apps of `rk`, which cargo knows nothing about.
+members = ["crates/*", "examples/gate"]
 
 [workspace.package]
 version = "0.0.1"

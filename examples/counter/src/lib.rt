@@ -1,7 +1,7 @@
 //! A counter that can't leave 0 to 1000. That is an invariant of `Counter`,
 //! so every function that changes one has to prove it.
 
-use rattlekit::{App, Event, View, button, column, row, text, toggle};
+use rattlekit::{App, Event, Step, View, Window, button, column, row, text, toggle};
 
 const DOWN: u32 = 1;
 const UP: u32 = 2;
@@ -15,7 +15,15 @@ pub struct Counter {
     ghost within: { count ≤ 1000 },
 }
 
+/// What `rk` runs.
+pub type Main = Counter;
+
 impl App for Counter {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Counter".to_string(), width: 320, height: 120 }
+    }
+
     #[total]
     fn new() -> Counter {
         Counter { count: 0, by_ten: false }
@@ -25,13 +33,13 @@ impl App for Counter {
     fn update(&mut self, event: Event) {
         let step = if self.by_ten { 10 } else { 1 };
         match event {
-            Event::Click { id: DOWN } => {
+            Event::Click { id: DOWN, .. } => {
                 self.count = if self.count < step { 0 } else { self.count - step };
             }
-            Event::Click { id: UP } => {
+            Event::Click { id: UP, .. } => {
                 self.count = if LIMIT - self.count < step { LIMIT } else { self.count + step };
             }
-            Event::Toggle { id: BY_TEN, on } => self.by_ten = on,
+            Event::Toggle { id: BY_TEN, on, .. } => self.by_ten = on,
             _ => {}
         }
     }
@@ -41,15 +49,31 @@ impl App for Counter {
         column(vec![
             text(format!("Count: {}", self.count)),
             row(vec![
-                button(DOWN, "Less".to_string(), self.count > 0),
-                button(UP, "More".to_string(), self.count < LIMIT),
-                toggle(BY_TEN, "By ten".to_string(), self.by_ten),
+                button(DOWN, "Less", self.count > 0),
+                button(UP, "More", self.count < LIMIT),
+                toggle(BY_TEN, "By ten", self.by_ten),
             ]),
         ])
     }
 
     #[total]
-    fn cell(&self, _table: u32, _row: usize, _column: usize) -> String {
-        String::new()
+    fn checks() -> Vec<Step> {
+        let shows = |text: &str| Step::Shows { text: text.to_string() };
+        let click = |id: u32| Step::Click { id, item: 0 };
+        let mut steps = vec![
+            shows("Count: 0"),
+            Step::Enabled { id: DOWN, item: 0, enabled: false },
+            click(UP),
+            shows("Count: 1"),
+            click(BY_TEN),
+            click(UP),
+            shows("Count: 11"),
+        ];
+        for _ in 0..99 {
+            steps.push(click(UP));
+        }
+        steps.push(shows("Count: 1000"));
+        steps.push(Step::Enabled { id: UP, item: 0, enabled: false });
+        steps
     }
 }

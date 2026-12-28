@@ -1,0 +1,173 @@
+//! Does an app's own checks (`App::checks`) on its real controls.
+
+use std::path::PathBuf;
+
+use objc2::MainThreadOnly;
+use objc2_app_kit::{NSControlStateValueOn, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
+use objc2_foundation::{NSIndexSet, NSNotFound, NSRange, NSRect, NSString};
+use rattlekit::Step;
+
+use crate::checks::Driver;
+use crate::menus;
+use crate::views::Native;
+
+impl Driver {
+    /// Does each step, and reports it.
+    pub fn steps(&mut self, steps: Vec<Step>) {
+        let folder = std::env::temp_dir().join(format!("rattlekit-checks-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).expect("a folder for the checks' files");
+        if steps.is_empty() {
+            self.check("has checks", false, "the app has none: give it `fn checks`");
+        }
+        for step in steps {
+            let (pass, seen) = self.step(&step, &folder);
+            self.check(&format!("{step:?}"), pass, seen);
+            self.settle(20);
+        }
+        let _ = std::fs::remove_dir_all(folder);
+    }
+
+    /// The text view that has the caret.
+    fn caret(&self) -> Option<objc2::rc::Retained<NSTextView>> {
+        self.shell.window.firstResponder().and_then(|r| r.downcast::<NSTextView>().ok())
+    }
+
+    /// A control's place in the window.
+    fn frame(&self, id: u32, item: u32) -> Option<NSRect> {
+        let view = self.shell.native(id, item)?.outer()?;
+        Some(view.convertRect_toView(view.alignmentRectForFrame(view.bounds()), None))
+    }
+
+    fn step(&self, step: &Step, folder: &std::path::Path) -> (bool, String) {
+        let native = |id: &u32, item: &u32| self.shell.native(*id, *item);
+        let done = |done: bool, why: &str| (done, if done { String::new() } else { why.to_string() });
+        match step {
+            Step::Click { id, item } => {
+                let button = match native(id, item) {
+                    Some(Native::Button(b) | Native::Toggle(b)) if b.isEnabled() => Some(b),
+                    _ => None,
+                };
+                if let Some(button) = &button {
+                    // SAFETY: no sender.
+                    unsafe { button.performClick(None) };
+                }
+                done(button.is_some(), "no such button that can be clicked")
+            }
+            Step::Choose { title } => done(menus::choose(title, self.shell.window.mtm()), "no such item that can be chosen"),
+            Step::Focus { id, item } => {
+                let took = match native(id, item) {
+                    Some(Native::Field(field, _)) => self.shell.window.makeFirstResponder(Some(&field)),
+                    Some(Native::Editor(editor, _)) => self.shell.window.makeFirstResponder(Some(&editor)),
+                    _ => false,
+                };
+                if let Some(view) = self.caret() {
+                    view.setSelectedRange(NSRange::new(view.string().length(), 0));
+                }
+                done(took, "no such field or editor")
+            }
+            Step::Type { text } => {
+                let view = self.caret();
+                for letter in text.chars() {
+                    if let Some(view) = self.caret() {
+                        // What a key does, once AppKit knows its letter.
+                        // SAFETY: a string, and the range that means the selection.
+                        unsafe { view.insertText_replacementRange(&NSString::from_str(&letter.to_string()), NSRange::new(NSNotFound as usize, 0)) };
+                    }
+                }
+                done(view.is_some(), "no field or editor has the caret")
+            }
+            Step::Return => {
+                let view = self.caret();
+                if let Some(view) = &view {
+                    // SAFETY: no sender.
+                    unsafe { view.insertNewline(None) };
+                }
+                done(view.is_some(), "no field or editor has the caret")
+            }
+            Step::SelectRow { id, item, row } => {
+                let there = matches!(native(id, item), Some(Native::Table(table, ..)) if {
+                    table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(*row), false);
+                    table.selectedRow() == *row as isize
+                });
+                done(there, "no such table or row")
+            }
+            Step::PickLine { id, item, line } => {
+                let there = matches!(native(id, item), Some(Native::Outline(outline, target, _)) if target.row(&outline, *line).is_some_and(|row| {
+                    outline.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
+                    outline.selectedRow() == row as isize
+                }));
+                done(there, "no such line that shows")
+            }
+            Step::Answer { title } => {
+                let answered = self.shell.dialogs.answer(title);
+                self.settle(400); // The sheet slides away before it answers.
+                done(answered, "no question with this choice")
+            }
+            Step::File { name } => {
+                let path: PathBuf = folder.join(name);
+                done(self.shell.dialogs.choose_file(&path, &self.shell.window), "no question for a file")
+            }
+
+            Step::Shows { text } => (self.labels().contains(text), format!("{:?}", self.labels())),
+            Step::Hides { text } => (!self.labels().contains(text), format!("{:?}", self.labels())),
+            Step::Holds { id, item, text } => {
+                let held = match native(id, item) {
+                    Some(Native::Field(field, _)) => Some(field.stringValue().to_string()),
+                    Some(Native::Editor(editor, _)) => Some(editor.string().to_string()),
+                    _ => None,
+                };
+                (held.as_ref() == Some(text), format!("{held:?}"))
+            }
+            Step::Gone { id, item } => done(native(id, item).is_none(), "it's there"),
+            Step::On { id, item, on } => {
+                let now = match native(id, item) {
+                    Some(Native::Toggle(b)) => Some(b.state() == NSControlStateValueOn),
+                    _ => None,
+                };
+                (now == Some(*on), format!("{now:?}"))
+            }
+            Step::Enabled { id, item, enabled } => {
+                let now = match native(id, item) {
+                    Some(Native::Button(b)) => Some(b.isEnabled()),
+                    _ => None,
+                };
+                (now == Some(*enabled), format!("{now:?}"))
+            }
+            Step::Caret { id, item, after } => {
+                let own = native(id, item).and_then(|n| n.text_view());
+                let at = self.caret().filter(|view| own.as_ref() == Some(view)).map(|view| {
+                    // AppKit counts UTF-16; a check counts characters.
+                    let text = view.string().to_string().encode_utf16().take(view.selectedRange().location).collect::<Vec<_>>();
+                    String::from_utf16_lossy(&text).chars().count()
+                });
+                (at == Some(*after), format!("{at:?}"))
+            }
+            Step::Rows { id, item, rows } => {
+                let now = match native(id, item) {
+                    Some(Native::Table(table, ..)) => Some(table.numberOfRows()),
+                    Some(Native::Outline(outline, ..)) => Some(outline.numberOfRows()),
+                    _ => None,
+                };
+                (now == Some(*rows as isize), format!("{now:?}"))
+            }
+            Step::Apart { id, item, other, other_item } => {
+                let Some((a, b)) = self.frame(*id, *item).zip(self.frame(*other, *other_item)) else { return (false, "no such view".into()) };
+                let ends = |r: &NSRect| (r.origin.x + r.size.width, r.origin.y + r.size.height);
+                let all = self.shell.content.frame().size;
+                let inside = |r: &NSRect| r.origin.x >= 0.0 && r.origin.y >= 0.0 && ends(r).0 <= all.width && ends(r).1 <= all.height;
+                let apart = ends(&a).0 <= b.origin.x || ends(&b).0 <= a.origin.x || ends(&a).1 <= b.origin.y || ends(&b).1 <= a.origin.y;
+                (inside(&a) && inside(&b) && apart, format!("{a:?} {b:?} in {all:?}"))
+            }
+        }
+    }
+
+    /// The text of every label and button.
+    fn labels(&self) -> Vec<String> {
+        let text = |n: &Native| match n {
+            Native::Text(label) => Some(label.stringValue().to_string()),
+            Native::Button(b) | Native::Toggle(b) => Some(b.title().to_string()),
+            _ => None,
+        };
+        self.shell.natives.borrow().iter().filter_map(text).collect()
+    }
+}

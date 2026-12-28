@@ -3,31 +3,71 @@
 use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSButton, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSLayoutAttribute, NSLineBreakMode, NSScrollView,
-    NSStackView, NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextField, NSTextFieldDelegate,
-    NSUserInterfaceItemIdentification, NSUserInterfaceLayoutOrientation, NSView,
+    NSBorderType, NSButton, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSLineBreakMode, NSMenuItem,
+    NSOutlineView, NSScrollView, NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
+    NSTextFieldDelegate, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
-use objc2_foundation::{NSArray, NSEdgeInsets, NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSString};
-use rattlekit::{Event, Node};
+use objc2_foundation::{NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRect, NSSize, NSString};
+use rattlekit::{Event, Node, Show, Size};
 use std::cell::Cell;
 
+use crate::outline::{OutlineTarget, outline};
 use crate::{send, shell};
 
 /// The control that shows a node.
 #[derive(Clone)]
 pub(crate) enum Native {
-    Stack(#[allow(dead_code, reason = "keeps the container for its index")] Retained<NSStackView>),
+    /// A row, a column or space: only a place.
+    Nothing,
+    /// With the view that scrolls, which holds the controls.
+    Scroll(Retained<NSScrollView>, Retained<Content>),
     Text(Retained<NSTextField>),
     Button(Retained<NSButton>),
     Toggle(Retained<NSButton>),
-    Field(Retained<NSTextField>, #[allow(dead_code, reason = "a field's delegate is weak")] Retained<Target>),
-    Table(Retained<NSTableView>, Retained<Target>),
+    Field(Retained<NSTextField>, Retained<Target>),
+    Editor(Retained<NSTextView>, Retained<NSScrollView>),
+    Table(Retained<NSTableView>, Retained<Target>, Retained<NSScrollView>),
+    Outline(Retained<NSOutlineView>, Retained<OutlineTarget>, Retained<NSScrollView>),
+}
+
+define_class!(
+    /// Holds controls, whose places are from its top left.
+    // SAFETY: NSView's rules for subclasses are kept, and this has no Drop.
+    #[unsafe(super(NSView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "RattlekitContent"]
+    pub(crate) struct Content;
+
+    impl Content {
+        #[unsafe(method(isFlipped))]
+        fn is_flipped(&self) -> bool {
+            true
+        }
+
+        /// The window has another size.
+        #[unsafe(method(resizeSubviewsWithOldSize:))]
+        fn resize_subviews(&self, _old: NSSize) {
+            if let Some(shell) = shell()
+                && std::ptr::eq(&*shell.content, self)
+            {
+                shell.lay_out();
+            }
+        }
+    }
+);
+
+impl Content {
+    pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        // SAFETY: NSView's init.
+        unsafe { msg_send![Self::alloc(mtm), init] }
+    }
 }
 
 pub(crate) struct TargetIvars {
     id: u32,
+    item: u32,
     rows: Cell<usize>,
     /// Set while the shell changes a table, whose selection then isn't the user's.
     quiet: Cell<bool>,
@@ -47,12 +87,25 @@ define_class!(
     impl Target {
         #[unsafe(method(click:))]
         fn click(&self, _sender: &NSButton) {
-            send(Event::Click { id: self.ivars().id });
+            send(Event::Click { id: self.ivars().id, item: self.ivars().item });
         }
 
         #[unsafe(method(toggle:))]
         fn toggle(&self, sender: &NSButton) {
-            send(Event::Toggle { id: self.ivars().id, on: sender.state() == NSControlStateValueOn });
+            send(Event::Toggle { id: self.ivars().id, item: self.ivars().item, on: sender.state() == NSControlStateValueOn });
+        }
+    }
+
+    impl Target {
+        #[unsafe(method(choose:))]
+        fn choose(&self, _sender: &NSMenuItem) {
+            send(Event::Click { id: self.ivars().id, item: 0 });
+        }
+
+        /// A field's action, which is only sent for Return.
+        #[unsafe(method(submit:))]
+        fn submit(&self, _sender: &NSTextField) {
+            send(Event::Submit { id: self.ivars().id, item: self.ivars().item });
         }
     }
 
@@ -60,12 +113,23 @@ define_class!(
         #[unsafe(method(controlTextDidChange:))]
         fn text_did_change(&self, notification: &NSNotification) {
             if let Some(field) = notification.object().and_then(|o| o.downcast::<NSControl>().ok()) {
-                send(Event::Edit { id: self.ivars().id, text: field.stringValue().to_string() });
+                send(Event::Edit { id: self.ivars().id, item: self.ivars().item, text: field.stringValue().to_string() });
             }
         }
     }
 
     unsafe impl NSTextFieldDelegate for Target {}
+
+    unsafe impl NSTextDelegate for Target {
+        #[unsafe(method(textDidChange:))]
+        fn editor_did_change(&self, notification: &NSNotification) {
+            if let Some(editor) = notification.object().and_then(|o| o.downcast::<NSTextView>().ok()) {
+                send(Event::Edit { id: self.ivars().id, item: self.ivars().item, text: editor.string().to_string() });
+            }
+        }
+    }
+
+    unsafe impl NSTextViewDelegate for Target {}
 
     unsafe impl NSTableViewDataSource for Target {
         #[unsafe(method(numberOfRowsInTableView:))]
@@ -86,15 +150,15 @@ define_class!(
                 return;
             }
             if let Some(table) = notification.object().and_then(|o| o.downcast::<NSTableView>().ok()) {
-                send(Event::Select { id: self.ivars().id, row: usize::try_from(table.selectedRow()).ok() });
+                send(Event::Select { id: self.ivars().id, item: self.ivars().item, row: usize::try_from(table.selectedRow()).ok() });
             }
         }
     }
 );
 
 impl Target {
-    fn new(id: u32, rows: usize, mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, rows: Cell::new(rows), quiet: Cell::new(false) });
+    pub(crate) fn new(id: u32, item: u32, rows: usize, mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false) });
         // SAFETY: NSObject's init.
         unsafe { msg_send![super(this), init] }
     }
@@ -145,7 +209,7 @@ impl Target {
         }
         self.ivars().quiet.set(false);
         if table.selectedRow() != selected {
-            send(Event::Select { id: self.ivars().id, row: usize::try_from(table.selectedRow()).ok() });
+            send(Event::Select { id: self.ivars().id, item: self.ivars().item, row: usize::try_from(table.selectedRow()).ok() });
         }
     }
 }
@@ -155,159 +219,173 @@ fn state(on: bool) -> NSInteger {
 }
 
 impl Native {
-    /// Shows `node`, which `difference` says this control can.
+    /// Shows `node`, which `fits` says this control can.
     pub(crate) fn show(&self, node: &Node) {
-        match (self, node) {
-            (Native::Text(label), Node::Text { text }) => label.setStringValue(&NSString::from_str(text)),
-            (Native::Button(button), Node::Button { title, enabled, .. }) => {
+        match (self, &node.show) {
+            (Native::Nothing, _) | (Native::Scroll(..), Show::Scroll) => {}
+            (Native::Text(label), Show::Text { text }) => label.setStringValue(&NSString::from_str(text)),
+            (Native::Button(button), Show::Button { title, enabled }) => {
                 button.setTitle(&NSString::from_str(title));
                 button.setEnabled(*enabled);
             }
-            (Native::Toggle(button), Node::Toggle { title, on, .. }) => {
+            (Native::Toggle(button), Show::Toggle { title, on }) => {
                 button.setTitle(&NSString::from_str(title));
                 button.setState(state(*on));
             }
-            (Native::Field(field, _), Node::Field { text, hint, .. }) => {
+            (Native::Field(field, _), Show::Field { text, hint }) => {
                 // Setting the text moves the caret, so leave what's being typed.
                 if field.stringValue().to_string() != *text {
                     field.setStringValue(&NSString::from_str(text));
                 }
                 field.setPlaceholderString(Some(&NSString::from_str(hint)));
             }
-            (Native::Table(table, target), Node::Table { rows, .. }) => target.reload(table, *rows),
-            _ => unreachable!("difference changed a view's kind"),
-        }
-    }
-
-    fn view(&self) -> &NSView {
-        match self {
-            Native::Stack(v) => v,
-            Native::Text(v) => v,
-            Native::Button(v) | Native::Toggle(v) => v,
-            Native::Field(v, _) => v,
-            Native::Table(v, _) => v,
-        }
-    }
-
-    /// The view, for checks that act on it.
-    pub(crate) fn control(&self) -> Option<&NSControl> {
-        match self {
-            Native::Stack(_) => None,
-            Native::Text(v) | Native::Field(v, _) => Some(v),
-            Native::Button(v) | Native::Toggle(v) => Some(v),
-            Native::Table(v, _) => Some(v),
-        }
-    }
-}
-
-/// The window's content, and the control for each node, by its place.
-pub(crate) fn build(nodes: &[Node], mtm: MainThreadMarker) -> (Retained<NSView>, Vec<Native>) {
-    let mut natives = Vec::with_capacity(nodes.len());
-    let mut at = 0;
-    let mut tops = Vec::new();
-    while at < nodes.len() {
-        tops.push(make(nodes, &mut at, &mut natives, mtm));
-    }
-    let content = stack(&tops, NSUserInterfaceLayoutOrientation::Vertical, mtm);
-    content.setEdgeInsets(NSEdgeInsets { top: 20.0, left: 20.0, bottom: 20.0, right: 20.0 });
-    (Retained::into_super(content), natives)
-}
-
-/// Makes the view at `at`, with what it holds, and moves past them.
-fn make(nodes: &[Node], at: &mut usize, natives: &mut Vec<Native>, mtm: MainThreadMarker) -> Retained<NSView> {
-    let node = &nodes[*at];
-    let place = *at;
-    *at += 1;
-    if let Node::Column { count } | Node::Row { count } = node {
-        // Holds the place of the stack, which is made after its children.
-        natives.push(Native::Text(NSTextField::labelWithString(&NSString::new(), mtm)));
-        let below: Vec<_> = (0..*count).map(|_| make(nodes, at, natives, mtm)).collect();
-        let orientation = match node {
-            Node::Column { .. } => NSUserInterfaceLayoutOrientation::Vertical,
-            _ => NSUserInterfaceLayoutOrientation::Horizontal,
-        };
-        let stack = stack(&below, orientation, mtm);
-        natives[place] = Native::Stack(stack.clone());
-        return Retained::into_super(stack);
-    }
-    let (native, outer) = leaf(node, mtm);
-    let view = outer.unwrap_or_else(|| native.view().retain_view());
-    natives.push(native);
-    view
-}
-
-trait RetainView {
-    fn retain_view(&self) -> Retained<NSView>;
-}
-
-impl RetainView for NSView {
-    fn retain_view(&self) -> Retained<NSView> {
-        objc2::Message::retain(self)
-    }
-}
-
-fn stack(views: &[Retained<NSView>], orientation: NSUserInterfaceLayoutOrientation, mtm: MainThreadMarker) -> Retained<NSStackView> {
-    let stack = NSStackView::stackViewWithViews(&NSArray::from_retained_slice(views), mtm);
-    stack.setOrientation(orientation);
-    stack.setAlignment(if orientation == NSUserInterfaceLayoutOrientation::Vertical { NSLayoutAttribute::Leading } else { NSLayoutAttribute::CenterY });
-    stack.setSpacing(8.0);
-    stack
-}
-
-/// A control, and the view to place if it isn't the control itself.
-fn leaf(node: &Node, mtm: MainThreadMarker) -> (Native, Option<Retained<NSView>>) {
-    let button = |id: u32, title: &str, check: bool| {
-        let target = Target::new(id, 0, mtm);
-        let (title, object) = (NSString::from_str(title), Some::<&AnyObject>(&target));
-        // SAFETY: `Target` has both actions, each taking its sender.
-        let button = unsafe {
-            if check {
-                NSButton::checkboxWithTitle_target_action(&title, object, Some(sel!(toggle:)), mtm)
-            } else {
-                NSButton::buttonWithTitle_target_action(&title, object, Some(sel!(click:)), mtm)
+            (Native::Editor(editor, _), Show::Editor { text }) => {
+                if editor.string().to_string() != *text {
+                    editor.setString(&NSString::from_str(text));
+                }
             }
+            (Native::Table(table, target, _), Show::Table { rows, .. }) => target.reload(table, *rows),
+            (Native::Outline(outline, target, _), Show::Outline { lines }) => target.show(outline, lines),
+            _ => unreachable!("a view's kind changed"),
+        }
+    }
+
+    /// The view that has the node's place.
+    pub(crate) fn outer(&self) -> Option<Retained<NSView>> {
+        let view: &NSView = match self {
+            Native::Nothing => return None,
+            Native::Text(v) | Native::Field(v, _) => v,
+            Native::Button(v) | Native::Toggle(v) => v,
+            Native::Scroll(v, _) | Native::Editor(_, v) | Native::Table(_, _, v) | Native::Outline(_, _, v) => v,
         };
-        keep(&button, &target);
-        button
-    };
-    match node {
-        Node::Text { text } => (Native::Text(NSTextField::labelWithString(&NSString::from_str(text), mtm)), None),
-        Node::Button { id, title, enabled } => {
-            let button = button(*id, title, false);
-            button.setEnabled(*enabled);
-            (Native::Button(button), None)
+        Some(view.retain())
+    }
+
+    /// What AppKit says the control's size is, for those that have one.
+    pub(crate) fn size(&self) -> Size {
+        let own = match self {
+            Native::Text(v) | Native::Field(v, _) => v.intrinsicContentSize(),
+            Native::Button(v) | Native::Toggle(v) => v.intrinsicContentSize(),
+            _ => NSSize::new(0.0, 0.0),
+        };
+        // A field has no width of its own, which AppKit says with -1.
+        Size { width: own.width.max(0.0).ceil() as u32, height: own.height.max(0.0).ceil() as u32 }
+    }
+
+    pub(crate) fn place(&self, place: NSRect) {
+        let Some(view) = self.outer() else { return };
+        // A control draws a little outside its place, such as a button's shadow.
+        let frame = view.frameForAlignmentRect(place);
+        if view.frame() != frame {
+            view.setFrame(frame);
         }
-        Node::Toggle { id, title, on } => {
-            let button = button(*id, title, true);
-            button.setState(state(*on));
-            (Native::Toggle(button), None)
+    }
+
+    /// The view that has the focus when the user is in this control.
+    pub(crate) fn text_view(&self) -> Option<Retained<NSTextView>> {
+        match self {
+            Native::Field(field, _) => field.currentEditor().and_then(|e| e.downcast::<NSTextView>().ok()),
+            Native::Editor(editor, _) => Some(editor.clone()),
+            _ => None,
         }
-        Node::Field { id, text, hint } => {
-            let field = NSTextField::textFieldWithString(&NSString::from_str(text), mtm);
-            field.setPlaceholderString(Some(&NSString::from_str(hint)));
-            let target = Target::new(*id, 0, mtm);
-            // SAFETY: the target lives as long as the field (`keep`).
-            unsafe { field.setDelegate(Some(ProtocolObject::from_ref(&*target))) };
-            keep(&field, &target);
-            field.widthAnchor().constraintGreaterThanOrEqualToConstant(200.0).setActive(true);
-            (Native::Field(field, target), None)
+    }
+
+    /// A control for `node`.
+    pub(crate) fn new(node: &Node, mtm: MainThreadMarker) -> Native {
+        let (id, item) = (node.id, node.item);
+        let button = |title: &str, check: bool| {
+            let target = Target::new(id, item, 0, mtm);
+            let (title, object) = (NSString::from_str(title), Some::<&AnyObject>(&target));
+            // SAFETY: `Target` has both actions, each taking its sender.
+            let button = unsafe {
+                if check {
+                    NSButton::checkboxWithTitle_target_action(&title, object, Some(sel!(toggle:)), mtm)
+                } else {
+                    NSButton::buttonWithTitle_target_action(&title, object, Some(sel!(click:)), mtm)
+                }
+            };
+            button.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+            keep(&button, &target);
+            button
+        };
+        match &node.show {
+            Show::Column { .. } | Show::Row { .. } | Show::Space => Native::Nothing,
+            Show::Scroll => {
+                let scroll = NSScrollView::new(mtm);
+                let content = Content::new(mtm);
+                scroll.setHasVerticalScroller(true);
+                scroll.setDrawsBackground(false);
+                scroll.setDocumentView(Some(&content));
+                Native::Scroll(scroll, content)
+            }
+            Show::Text { text } => {
+                let label = NSTextField::labelWithString(&NSString::from_str(text), mtm);
+                label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+                Native::Text(label)
+            }
+            Show::Button { title, enabled } => {
+                let button = button(title, false);
+                button.setEnabled(*enabled);
+                Native::Button(button)
+            }
+            Show::Toggle { title, on } => {
+                let button = button(title, true);
+                button.setState(state(*on));
+                Native::Toggle(button)
+            }
+            Show::Field { text, hint } => {
+                let field = NSTextField::textFieldWithString(&NSString::from_str(text), mtm);
+                field.setPlaceholderString(Some(&NSString::from_str(hint)));
+                if let Some(cell) = field.cell() {
+                    // Return is a submit; going to another view isn't.
+                    cell.setSendsActionOnEndEditing(false);
+                }
+                let target = Target::new(id, item, 0, mtm);
+                // SAFETY: `Target` has the action, and lives as long as the field (`keep`).
+                unsafe {
+                    field.setDelegate(Some(ProtocolObject::from_ref(&*target)));
+                    field.setTarget(Some(&target));
+                    field.setAction(Some(sel!(submit:)));
+                }
+                keep(&field, &target);
+                Native::Field(field, target)
+            }
+            Show::Editor { text } => {
+                let scroll = NSTextView::scrollableTextView(mtm);
+                let editor = scroll.documentView().and_then(|v| v.downcast::<NSTextView>().ok()).expect("it scrolls a text view");
+                scroll.setBorderType(NSBorderType::BezelBorder);
+                // Plain text, as typed.
+                editor.setRichText(false);
+                editor.setAutomaticQuoteSubstitutionEnabled(false);
+                editor.setAutomaticDashSubstitutionEnabled(false);
+                editor.setAllowsUndo(true);
+                editor.setFont(Some(&NSFont::systemFontOfSize(NSFont::systemFontSize())));
+                editor.setString(&NSString::from_str(text));
+                let target = Target::new(id, item, 0, mtm);
+                editor.setDelegate(Some(ProtocolObject::from_ref(&*target)));
+                keep(&editor, &target);
+                Native::Editor(editor, scroll)
+            }
+            Show::Table { titles, rows, .. } => {
+                let (table, target, scroll) = table(id, item, titles, *rows, mtm);
+                Native::Table(table, target, scroll)
+            }
+            Show::Outline { lines } => {
+                let (view, target, scroll) = outline(id, item, lines, mtm);
+                Native::Outline(view, target, scroll)
+            }
         }
-        Node::Table { id, titles, rows, .. } => {
-            let (table, target, scroll) = table(*id, titles, *rows, mtm);
-            (Native::Table(table, target), Some(Retained::into_super(scroll)))
-        }
-        Node::Column { .. } | Node::Row { .. } => unreachable!("made with what it holds"),
     }
 }
 
-/// Keeps a control's target as long as the control: AppKit only has a weak
+/// Keeps an object's target as long as the object: AppKit only has a weak
 /// reference to it.
-fn keep(control: &NSControl, target: &Target) {
+pub(crate) fn keep(object: &AnyObject, target: &AnyObject) {
     static KEY: u8 = 0;
     // SAFETY: a live object, and a key that is this function's own.
     unsafe {
         objc2::ffi::objc_setAssociatedObject(
-            std::ptr::from_ref(control).cast_mut().cast(),
+            std::ptr::from_ref(object).cast_mut().cast(),
             (&raw const KEY).cast(),
             std::ptr::from_ref(target).cast_mut().cast(),
             objc2::ffi::OBJC_ASSOCIATION_RETAIN_NONATOMIC,
@@ -315,7 +393,7 @@ fn keep(control: &NSControl, target: &Target) {
     }
 }
 
-fn table(id: u32, titles: &[String], rows: usize, mtm: MainThreadMarker) -> (Retained<NSTableView>, Retained<Target>, Retained<NSScrollView>) {
+fn table(id: u32, item: u32, titles: &[String], rows: usize, mtm: MainThreadMarker) -> (Retained<NSTableView>, Retained<Target>, Retained<NSScrollView>) {
     let table = NSTableView::new(mtm);
     for (index, title) in titles.iter().enumerate() {
         let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &NSString::from_str(&index.to_string()));
@@ -327,7 +405,7 @@ fn table(id: u32, titles: &[String], rows: usize, mtm: MainThreadMarker) -> (Ret
     table.setUsesAlternatingRowBackgroundColors(true);
     // One height for all rows: AppKit then never measures a million of them.
     table.setRowHeight(20.0);
-    let target = Target::new(id, rows, mtm);
+    let target = Target::new(id, item, rows, mtm);
     // SAFETY: the target lives as long as the table (`keep`).
     unsafe {
         table.setDelegate(Some(ProtocolObject::from_ref(&*target)));
@@ -338,7 +416,5 @@ fn table(id: u32, titles: &[String], rows: usize, mtm: MainThreadMarker) -> (Ret
     let scroll = NSScrollView::new(mtm);
     scroll.setHasVerticalScroller(true);
     scroll.setDocumentView(Some(&table));
-    scroll.widthAnchor().constraintGreaterThanOrEqualToConstant(320.0).setActive(true);
-    scroll.heightAnchor().constraintGreaterThanOrEqualToConstant(160.0).setActive(true);
     (table, target, scroll)
 }

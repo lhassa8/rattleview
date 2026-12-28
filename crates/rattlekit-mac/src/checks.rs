@@ -8,6 +8,7 @@ use std::fmt::Display;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
+use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSButton, NSEventMask, NSTableView, NSTextField};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSIndexSet, NSNotification, NSPoint, NSString};
@@ -15,21 +16,21 @@ use objc2_quartz_core::CATransaction;
 use rattlekit::App;
 
 use crate::views::Native;
-use crate::{Shell, Window, open};
+use crate::{Shell, open};
 
 /// The open app, for checks to act on. Controls go by their text or their id.
 pub struct Driver {
     app: Retained<NSApplication>,
-    shell: Rc<Shell>,
+    pub(crate) shell: Rc<Shell>,
     failed: usize,
     /// How long the window took to open and draw.
     pub opened_in: Duration,
 }
 
 /// Opens `A`, runs `checks`, and ends the process.
-pub fn run<A: App + 'static>(window: Window, checks: impl FnOnce(&mut Driver)) -> ! {
+pub fn run<A: App + 'static>(checks: impl FnOnce(&mut Driver)) -> ! {
     let start = Instant::now();
-    let (app, shell) = open::<A>(&window);
+    let (app, shell) = open::<A>();
     app.finishLaunching();
     draw(&shell);
     let mut driver = Driver { app, shell, failed: 0, opened_in: start.elapsed() };
@@ -135,6 +136,11 @@ impl Driver {
         self.button(title).is_some_and(|b| unsafe { b.sendAction_to(b.action(), b.target().as_deref()) })
     }
 
+    /// Chooses a menu's item: whether there is one that can be chosen.
+    pub fn choose(&self, title: &str) -> bool {
+        crate::menus::choose(title, self.shell.window.mtm())
+    }
+
     /// Whether a label shows exactly this.
     pub fn shows(&self, text: &str) -> bool {
         self.texts().iter().any(|t| t == text)
@@ -143,7 +149,11 @@ impl Driver {
     /// Every label's text, as shown.
     pub fn texts(&self) -> Vec<String> {
         let natives = self.shell.natives.borrow();
-        natives.iter().filter(|n| matches!(n, Native::Text(_))).filter_map(|n| n.control()).map(|c| c.stringValue().to_string()).collect()
+        let text = |n: &Native| match n {
+            Native::Text(label) => Some(label.stringValue().to_string()),
+            _ => None,
+        };
+        natives.iter().filter_map(text).collect()
     }
 
     /// Replaces the first field's text, as if typed.
@@ -166,7 +176,7 @@ impl Driver {
 
     fn table(&self) -> Option<Retained<NSTableView>> {
         self.find(|n| match n {
-            Native::Table(t, _) => Some(t.clone()),
+            Native::Table(t, ..) => Some(t.clone()),
             _ => None,
         })
     }
@@ -192,9 +202,9 @@ impl Driver {
         }
     }
 
-    /// How often every view was made anew.
-    pub fn rebuilds(&self) -> usize {
-        self.shell.rebuilds.get()
+    /// How many controls were made so far.
+    pub fn made(&self) -> usize {
+        self.shell.made.get()
     }
 
     /// Runs `act` this often, and times each until it's drawn.

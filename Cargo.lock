@@ -18,15 +18,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "counter"
-version = "0.0.1"
-dependencies = [
- "rattle-erase",
- "rattlekit",
- "rattlekit-mac",
-]
-
-[[package]]
 name = "dispatch2"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -242,4 +233,11 @@ dependencies = [
  "objc2-foundation",
  "objc2-quartz-core",
  "rattlekit",
+]
+
+[[package]]
+name = "rk"
+version = "0.0.1"
+dependencies = [
+ "rattle-erase",
 ]

@@ -1,6 +1,8 @@
--- The algorithm of `difference` and `apply` (src/lib.rt), on lists of any type.
+-- The algorithm of `difference` and `apply` (src/change.rt), on lists of any type.
 -- `changes_give_new` is what makes updating views in place right: after the
--- changes, the views on screen are the new ones. Check it with scripts/prove-model.sh.
+-- changes, the views on screen are the new ones. `plan_is_sound` is what the
+-- shell relies on to move controls: a rearrangement takes no old view twice,
+-- and only ones that fit. Check them with scripts/prove-model.sh.
 --
 -- This is about the algorithm. That the Rattle code computes it takes the
 -- Rattle compiler's own proof (DESIGN.md, phase 2).
@@ -8,8 +10,9 @@
 from Prim.Native.Nat use suc, zero, ℕ
 from native.List use length
 from native.Nat use suc_inj
-from std.Bool use Bool, cond, false, true
+from std.Bool use Bool, cond, false, false≢true, true
 from std.List use List, [], ◌++◌, ◌∷◌
+from std.Option use Option, none, some
 from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
 
 -- `nodes[place] = node`, which does nothing past the end.
@@ -69,3 +72,154 @@ changes-after same sound (x ∷ xs) (y ∷ ys) pre lengths =
 pub changes_give_new {ℓ} : {A : Type ℓ} (same : A → A → Bool) → ((x y : A) → same x y ≡ true → x ≡ y)
     → (old new : List A) → length old ≡ length new → apply (changes same zero old new) old ≡ new
 changes_give_new same sound old new lengths = changes-after same sound old new [] lengths
+
+-- Rearranging (`find` and `rearrange`). `used` says of each old view whether a
+-- new one has it already; past the end, nothing is free.
+abbrev pub at : List Bool → ℕ → Bool
+at [] _ = true
+at (u ∷ _) zero = u
+at (_ ∷ us) (suc n) = at us n
+
+-- Whether there is an old view at a place, and `f` holds of it.
+abbrev pub has {ℓ} : {A : Type ℓ} → (A → Bool) → List A → ℕ → Bool
+has _ [] _ = false
+has f (x ∷ _) zero = f x
+has f (_ ∷ xs) (suc n) = has f xs n
+
+abbrev pub up : Option ℕ → Option ℕ
+up none = none
+up (some p) = some (suc p)
+
+-- The first free old view from `skip` on that `f` holds of.
+abbrev pub scan {ℓ} : {A : Type ℓ} → (A → Bool) → ℕ → List A → List Bool → Option ℕ
+scan f _ [] _ = none
+scan f _ (x ∷ xs) [] = none
+scan f (suc skip) (x ∷ xs) (u ∷ us) = up (scan f skip xs us)
+scan f zero (x ∷ xs) (u ∷ us) = cond u (up (scan f zero xs us)) (cond (f x) (some zero) (up (scan f zero xs us)))
+
+abbrev pub or_else : Option ℕ → Option ℕ → Option ℕ
+or_else none b = b
+or_else (some p) _ = some p
+
+-- From `from` on, and then from the start. Everything free from `from` on has
+-- failed by then, so this finds what the code's shorter second loop does.
+abbrev pub find {ℓ} : {A : Type ℓ} → (A → Bool) → ℕ → List A → List Bool → Option ℕ
+find f from' xs us = or_else (scan f from' xs us) (scan f zero xs us)
+
+abbrev pub next : ℕ → Option ℕ → ℕ
+next from' none = from'
+next _ (some p) = suc p
+
+abbrev pub take : Option ℕ → List Bool → List Bool
+take none us = us
+take (some p) us = put p true us
+
+abbrev pub plan {ℓ} : {A : Type ℓ} → (A → A → Bool) → ℕ → List A → List Bool → List A → List (Option ℕ)
+plan fits from' old us [] = []
+plan fits from' old us (y ∷ ys) =
+  find (λ x. fits x y) from' old us
+    ∷ plan fits (next from' (find (λ x. fits x y) from' old us)) old (take (find (λ x. fits x y) from' old us) us) ys
+
+-- What is found is free, and fits.
+abbrev pub Free {ℓ} : {A : Type ℓ} → (A → Bool) → List A → List Bool → Option ℕ → Type 0
+Free f xs us none = Unit {0}
+Free f xs us (some p) = (at us p ≡ false) × (has f xs p ≡ true)
+
+up-free {ℓ} : {A : Type ℓ} (f : A → Bool) (x : A) (xs : List A) (u : Bool) (us : List Bool) (r : Option ℕ)
+    → Free f xs us r → Free f (x ∷ xs) (u ∷ us) (up r)
+up-free f x xs u us none h = tt
+up-free f x xs u us (some p) h = h
+
+first-free {ℓ} : {A : Type ℓ} (f : A → Bool) (x : A) (xs : List A) (u b : Bool) (us : List Bool) (r : Option ℕ)
+    → f x ≡ b → Free f xs us r → Free f (x ∷ xs) (u ∷ us) (cond u (up r) (cond b (some zero) (up r)))
+first-free f x xs true b us r e h = up-free f x xs true us r h
+first-free f x xs false true us r e h = (refl, e)
+first-free f x xs false false us r e h = up-free f x xs false us r h
+
+scan-free {ℓ} : {A : Type ℓ} (f : A → Bool) (skip : ℕ) (xs : List A) (us : List Bool) → Free f xs us (scan f skip xs us)
+scan-free f skip [] us = tt
+scan-free f skip (x ∷ xs) [] = tt
+scan-free f (suc skip) (x ∷ xs) (u ∷ us) = up-free f x xs u us (scan f skip xs us) (scan-free f skip xs us)
+scan-free f zero (x ∷ xs) (u ∷ us) = first-free f x xs u (f x) us (scan f zero xs us) refl (scan-free f zero xs us)
+
+or-free {ℓ} : {A : Type ℓ} (f : A → Bool) (xs : List A) (us : List Bool) (r s : Option ℕ)
+    → Free f xs us r → Free f xs us s → Free f xs us (or_else r s)
+or-free f xs us none s h k = k
+or-free f xs us (some p) s h k = h
+
+find-free {ℓ} : {A : Type ℓ} (f : A → Bool) (from' : ℕ) (xs : List A) (us : List Bool) → Free f xs us (find f from' xs us)
+find-free f from' xs us =
+  or-free f xs us (scan f from' xs us) (scan f zero xs us) (scan-free f from' xs us) (scan-free f zero xs us)
+
+-- Taking a place uses it, and frees none.
+put-uses : (us : List Bool) (p : ℕ) → at (put p true us) p ≡ true
+put-uses [] p = refl
+put-uses (u ∷ us) zero = refl
+put-uses (u ∷ us) (suc p) = put-uses us p
+
+put-keeps : (us : List Bool) (p q : ℕ) → at us q ≡ true → at (put p true us) q ≡ true
+put-keeps [] p q h = refl
+put-keeps (u ∷ us) zero zero h = refl
+put-keeps (u ∷ us) zero (suc q) h = h
+put-keeps (u ∷ us) (suc p) zero h = h
+put-keeps (u ∷ us) (suc p) (suc q) h = put-keeps us p q h
+
+abbrev pub NotIn : ℕ → List (Option ℕ) → Type 0
+NotIn q [] = Unit {0}
+NotIn q (none ∷ ps) = NotIn q ps
+NotIn q (some p ∷ ps) = (p ≡ q → ⊥) × NotIn q ps
+
+-- No place is there twice.
+abbrev pub Distinct : List (Option ℕ) → Type 0
+Distinct [] = Unit {0}
+Distinct (none ∷ ps) = Distinct ps
+Distinct (some p ∷ ps) = NotIn p ps × Distinct ps
+
+-- Each place is one of an old view that fits the new one there.
+abbrev pub AllFit {ℓ} : {A : Type ℓ} → (A → A → Bool) → List A → List A → List (Option ℕ) → Type 0
+AllFit fits old (y ∷ ys) (none ∷ ps) = AllFit fits old ys ps
+AllFit fits old (y ∷ ys) (some p ∷ ps) = (has (λ x. fits x y) old p ≡ true) × AllFit fits old ys ps
+AllFit fits old [] [] = Unit {0}
+AllFit fits old [] (_ ∷ _) = ⊥
+AllFit fits old (_ ∷ _) [] = ⊥
+
+not-in-step {ℓ} : {A : Type ℓ} (f : A → Bool) (old : List A) (us : List Bool) (q : ℕ) (r : Option ℕ) (ps : List (Option ℕ))
+    → at us q ≡ true → Free f old us r → NotIn q ps → NotIn q (r ∷ ps)
+not-in-step f old us q none ps used free rest = rest
+not-in-step f old us q (some p) ps used free rest =
+  ((λ same. false≢true (sym free.0 ∙ ap (at us) same ∙ used)), rest)
+
+take-keeps : (us : List Bool) (r : Option ℕ) (q : ℕ) → at us q ≡ true → at (take r us) q ≡ true
+take-keeps us none q h = h
+take-keeps us (some p) q h = put-keeps us p q h
+
+-- A place that is used isn't in the plan for the rest.
+used-not-in {ℓ} : {A : Type ℓ} (fits : A → A → Bool) (from' : ℕ) (old : List A) (us : List Bool) (ys : List A) (q : ℕ)
+    → at us q ≡ true → NotIn q (plan fits from' old us ys)
+used-not-in fits from' old us [] q used = tt
+used-not-in fits from' old us (y ∷ ys) q used =
+  let r = find (λ x. fits x y) from' old us in
+  not-in-step (λ x. fits x y) old us q r (plan fits (next from' r) old (take r us) ys) used
+    (find-free (λ x. fits x y) from' old us)
+    (used-not-in fits (next from' r) old (take r us) ys q (take-keeps us r q used))
+
+distinct-step {ℓ} : {A : Type ℓ} (fits : A → A → Bool) (from' : ℕ) (old : List A) (us : List Bool) (ys : List A) (r : Option ℕ)
+    → Distinct (plan fits from' old (take r us) ys) → Distinct (r ∷ plan fits from' old (take r us) ys)
+distinct-step fits from' old us ys none rest = rest
+distinct-step fits from' old us ys (some p) rest =
+  (used-not-in fits from' old (put p true us) ys p (put-uses us p), rest)
+
+fit-step {ℓ} : {A : Type ℓ} (fits : A → A → Bool) (old : List A) (us : List Bool) (y : A) (ys : List A) (r : Option ℕ) (ps : List (Option ℕ))
+    → Free (λ x. fits x y) old us r → AllFit fits old ys ps → AllFit fits old (y ∷ ys) (r ∷ ps)
+fit-step fits old us y ys none ps free rest = rest
+fit-step fits old us y ys (some p) ps free rest = (free.1, rest)
+
+-- A plan has no place twice, and only places of old views that fit.
+pub plan_is_sound {ℓ} : {A : Type ℓ} (fits : A → A → Bool) (from' : ℕ) (old : List A) (us : List Bool) (new : List A)
+    → Distinct (plan fits from' old us new) × AllFit fits old new (plan fits from' old us new)
+plan_is_sound fits from' old us [] = (tt, tt)
+plan_is_sound fits from' old us (y ∷ ys) =
+  let r = find (λ x. fits x y) from' old us in
+  let rest = plan_is_sound fits (next from' r) old (take r us) ys in
+  (distinct-step fits (next from' r) old us ys r rest.0,
+   fit-step fits old us y ys r (plan fits (next from' r) old (take r us) ys) (find-free (λ x. fits x y) from' old us) rest.1)
