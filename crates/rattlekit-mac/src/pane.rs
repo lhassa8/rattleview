@@ -7,10 +7,12 @@ use objc2::rc::Retained;
 use objc2::runtime::ProtocolObject;
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSBackingStoreType, NSView, NSWindow, NSWindowDelegate, NSWindowOrderingMode, NSWindowStyleMask};
-use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use rattlekit::{Difference, Event, Show, Size, View, Window, difference, place};
 
-use crate::send;
+use crate::drags::{listen, sort};
+use crate::store::save_soon;
+use crate::{send, shell};
 use crate::views::{Content, Native, keep};
 
 /// Free space around everything in the window.
@@ -21,6 +23,8 @@ pub(crate) struct Pane {
     pub(crate) id: Option<u32>,
     pub(crate) window: Retained<NSWindow>,
     pub(crate) content: Retained<Content>,
+    /// The size that the app says it first has.
+    first: NSSize,
     pub(crate) shown: RefCell<View>,
     /// The control for each node of `shown`. Shared, so that none is
     /// borrowed while AppKit runs, which may call back.
@@ -51,8 +55,27 @@ define_class!(
             }
             false
         }
+
+        #[unsafe(method(windowDidMove:))]
+        fn moved(&self, notification: &NSNotification) {
+            self.note(notification);
+        }
+
+        #[unsafe(method(windowDidResize:))]
+        fn resized(&self, notification: &NSNotification) {
+            self.note(notification);
+        }
     }
 );
+
+impl Delegate {
+    fn note(&self, notification: &NSNotification) {
+        if let Some((shell, window)) = shell().zip(notification.object().and_then(|o| o.downcast::<NSWindow>().ok())) {
+            shell.frames.note(*self.ivars(), &window);
+            save_soon(&shell);
+        }
+    }
+}
 
 impl Pane {
     pub(crate) fn new(id: Option<u32>, about: &Window, made: Rc<Cell<usize>>, mtm: MainThreadMarker) -> Pane {
@@ -69,11 +92,12 @@ impl Pane {
         window.setAutorecalculatesKeyViewLoop(true);
         let content = Content::new(mtm);
         window.setContentView(Some(&content));
+        listen(&content);
         // SAFETY: NSObject's init.
         let delegate: Retained<Delegate> = unsafe { msg_send![super(Delegate::alloc(mtm).set_ivars(id)), init] };
         window.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         keep(&window, &delegate);
-        let pane = Pane { id, window, content, shown: RefCell::new(rattlekit::column(vec![])), natives: RefCell::default(), sizes: RefCell::default(), made };
+        let pane = Pane { id, window, content, first: frame.size, shown: RefCell::new(rattlekit::column(vec![])), natives: RefCell::default(), sizes: RefCell::default(), made };
         pane.clear();
         pane
     }
@@ -86,6 +110,13 @@ impl Pane {
         self.shown.replace(rattlekit::column(vec![]));
         self.natives.replace(Rc::new(vec![Native::Nothing]));
         self.sizes.replace(vec![Size { width: 0, height: 0 }]);
+    }
+
+    /// Gives it the size and the place that it has if the user never gave it others.
+    pub(crate) fn center(&self) {
+        let least = self.window.contentMinSize();
+        self.window.setContentSize(NSSize::new(self.first.width.max(least.width), self.first.height.max(least.height)));
+        self.window.center();
     }
 
     pub(crate) fn set_title(&self, title: &str) {
@@ -173,6 +204,7 @@ impl Pane {
         // The control before, in the same parent: new ones go in after it,
         // since VoiceOver reads them in this order.
         let mut before: Vec<(Option<usize>, Retained<NSView>)> = Vec::new();
+        let mut orders: Vec<(Retained<NSView>, Vec<Retained<NSView>>)> = Vec::new();
         for (native, at) in natives.iter().zip(&layout.places) {
             let Some(view) = native.outer() else { continue };
             let parent = self.parent(natives, at.inside);
@@ -182,10 +214,18 @@ impl Pane {
             if !is_there {
                 parent.addSubview_positioned_relativeTo(&view, NSWindowOrderingMode::Above, last.as_ref().map(|(_, view)| &**view));
             }
+            match orders.iter_mut().find(|(other, _)| *other == parent) {
+                Some((_, order)) => order.push(view.clone()),
+                None => orders.push((parent, vec![view.clone()])),
+            }
             match last {
                 Some(last) => last.1 = view,
                 None => before.push((at.inside, view)),
             }
+        }
+        // Rows that changed places.
+        for (parent, order) in orders {
+            sort(&parent, &order);
         }
     }
 

@@ -52,6 +52,9 @@ fi
 if [[ " ${apps[*]} " = *" diary "* ]]; then
   start refused diary first_day 'overflow_sub' 's/self.shown().saturating_sub(1)/self.shown() - 1/'
 fi
+if [[ " ${apps[*]} " = *" todo "* ]]; then
+  start refused todo wrong_place 'remove-task-allowed' 's/if from < self.tasks.len() {/if from <= self.tasks.len() {/; s/let to = to.min(self.tasks.len());/let to = to + 1;/'
+fi
 for it in "${jobs[@]}"; do wait "$it" || bad=1; done
 rm -rf "$LOGS"
 echo "most memory at once: $(($(cat /sys/fs/cgroup/memory.peak 2> /dev/null || echo 0) / 1048576)) MB"

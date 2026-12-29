@@ -36,6 +36,7 @@ pub trait App: Drop {
     #[total] fn cell(&self, table: u32, row: usize, column: usize) -> String;
     #[total] fn menus(&self) -> Vec<Menu>;
     #[total] fn dialog(&self) -> Option<Dialog>;
+    #[total] fn drops(&self, window: Option<u32>) -> Drops;
     #[total] fn save(&self) -> Option<String>;
     #[total] fn timer(&self) -> Option<u32>;
     #[total] fn checks() -> Vec<Step>;
@@ -45,7 +46,7 @@ pub trait App: Drop {
 - **An app's data for its next run is a text** that `save` gives, and that comes back as an event. The file may hold anything, so what an app does with it is proved for any text.
 - **None has a `requires`,** so the shell can't call one wrongly. What an app relies on is an invariant of its own type (`ghost within: { count ≤ 1000 }`).
 - **All are `#[total]`.** So proved app logic can't panic or hang the window, other than by running out of stack or memory. A trait can't ask that of its methods, so each app's own say it, and the program that an app's verdict is about needs it.
-- **Menus, questions and self-checks are data too,** so an app has no Rust in it at all. An app touches files only through a dialog: the shell reads or writes the one that the user chose.
+- **Menus, questions and self-checks are data too,** so an app has no Rust in it at all. An app touches files only when the user chooses one in a dialog or drops one on a window: the shell reads or writes that one.
 
 | Part | In | What it does |
 |---|---|---|
@@ -153,7 +154,7 @@ What it doesn't do yet:
 - **File panels are only half checked.** `rk check` opens the real one, but then chooses a file around it: AppKit runs it in another process. the owner saved and opened a list by hand in the notarised to-do app, and both work.
 - **Typing is checked from AppKit's `insertText` and `setMarkedText` on,** not from the keyboard. So an input method's calls are checked (phase 5), and a real one, for Japanese say, wasn't tried.
 - **Long lists of controls are slow.** Adding a row to 1,000 rows of three controls takes about 42 ms, some of it the menu's own. A long list belongs in a table, which has no such limit but only shows text.
-- **No drag and drop.**
+- **A table's rows can't be dragged.**
 
 ### Phase 2: the proofs. Done, 2026-12-28
 
@@ -203,7 +204,7 @@ Someone with this repository can write a new app, prove it, and use it every day
 - **Fonts and colours** by what they mean, for light and dark mode.
 - **A field shows what the app says,** also when the app refuses what was typed. Text that an input method still works on is left alone.
 
-What it lacks: updates, drag and drop, and the network. Nobody but Claude has written an app with it yet.
+What it lacks: updates, and the network. Nobody but Claude has written an app with it yet.
 
 ### Timers. Done, 2026-12-29
 
@@ -223,10 +224,20 @@ An app says how often it wants a tick (`App::timer`), and a tick says how much t
 
 What it doesn't do:
 
-- **Windows don't remember** where they were or how large, also not the first one.
 - **Questions show on the first window,** whichever they are about.
 - **Copies of pictures stay** after the app stops using them.
 - **Choosing a picture is checked around the real panel,** as for other files.
+
+### Windows that stay put, and drag and drop. Done, 2026-12-29
+
+- **The shell remembers each window's frame,** in `windows.txt` beside the app's data, so an app has nothing to do for it. If the title bar would be out of reach, as after a screen is gone, the window comes to the nearest screen, and goes back when the screen does.
+- **A dropped file is as one chosen in a panel.** An app says what a window takes (`App::drops`), and gets the events that it knows already. AppKit's text view would put the file's path in the text, so ours passes files on if the app takes them.
+- **A row moves while it's dragged.** Its `grip` sends `Event::Move` each time that it passes the middle of others. That works since a control that goes elsewhere stays the same one, so AppKit goes on sending it the mouse.
+- **VoiceOver reads the rows in their new order,** which the shell sorts AppKit's views into.
+
+**Check:** the to-do list's steps drag rows both ways with the caret in one, and drop files, and the diary's drop a picture on its text. They go through AppKit's own calls and mouse events, but those are made up: nobody has dragged from the Finder yet. All examples are proved, and agree in their two builds.
+
+What it doesn't do: drag anything out of an app or between two apps, take pictures that aren't files, as from a web page, or drag a table's rows. A file dropped on a one-line field that the user is typing in still puts its path there.
 
 ## Undecided
 

@@ -23,6 +23,7 @@ pub fn fits(old: &Node, new: &Node) -> bool {
             (Show::Scroll, Show::Scroll) => true,
             (Show::Space, Show::Space) => true,
             (Show::Text { .. }, Show::Text { .. }) => true,
+            (Show::Grip, Show::Grip) => true,
             (Show::Picture { .. }, Show::Picture { .. }) => true,
             (Show::Symbol { .. }, Show::Symbol { .. }) => true,
             (Show::Button { .. }, Show::Button { .. }) => true,

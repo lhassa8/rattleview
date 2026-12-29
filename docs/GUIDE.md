@@ -52,6 +52,7 @@ pub struct Spending {
 | `editor(id, text)`, many lines | `Edit` |
 | `table(id, titles, rows, version)`, whose text `cell` gives | `Select` |
 | `outline(id, lines)`, lines that open and close | `Pick` |
+| `grip(id)`, to drag a row by | `Move` |
 | `row(views)`, `column(views)`, `scroll(id, view)`, `space()` | |
 
 - **Give each control an `id` of its own.** Controls that repeat, one for each item of a list, also say which item: `row(...).of(task.key)`. See `examples/todo`.
@@ -91,6 +92,28 @@ A picture that isn't there shows a grey placeholder. Copies of chosen pictures a
 
 - `Dialog::Ask` has choices, and the answer is an `Event::Answer`.
 - `Dialog::Open` and `Dialog::Save` have the user choose a file, and give `Opened`, `Saved`, `Canceled` or `Failed`. An app reads and writes files in no other way.
+
+## Dragging
+
+**Files.** `drops` says what the user can drop on a window. A dropped file comes as the same events as a chosen one, with the `id` that you give here:
+
+```rattle
+    fn drops(&self, _window: Option<u32>) -> Drops {
+        Drops::Picture { id: DROPPED }
+    }
+```
+
+`Drops::Text` takes text files. `None` is the app's first window, and `Some(id)` one of `windows`. Several files at once are an event each.
+
+**Rows.** Put a `grip` in each row, and say which row it is with `of`. `examples/todo` does:
+
+```rattle
+            Event::Move { id: GRIP, item, to } => self.move_to(item, to),
+```
+
+The row of `item` takes the place of the one of `to`. It comes while the user still drags, once for each time that they pass others, so the rows move along. VoiceOver has Move Up and Move Down on each grip.
+
+Rows are one below the other, in the same scroll. A `table`'s rows can't be dragged.
 
 ## Timers
 
@@ -136,6 +159,7 @@ In checks it is 9:00 on 1 January 2026 until `Step::Time` says otherwise.
 - **The red button sends `Event::Close`,** and the window stays until the app leaves it out. The first window's quits the app.
 - **An event doesn't say which window it is from.** So no two windows may have a control with the same `id` and `item`.
 - **Questions show on the first window.**
+- **Each opens where the user left it,** and as large, also in later runs. It goes by the window's `id`, so give a thing's window the same one each time.
 
 ## Keeping data
 
@@ -199,4 +223,4 @@ An invariant is about numbers and lists as mathematics has them: `≤`, `≡` fo
 
 ## What there isn't yet
 
-Drag and drop, drawing of your own, the network, or updates.
+Dragging things out of an app, dragging a table's rows, drawing of your own, the network, or updates.

@@ -13,11 +13,13 @@ use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint};
-use rattlekit::{App, Dialog, Event, Extra, Menu, Time, View};
+use rattlekit::{App, Dialog, Drops, Event, Extra, Menu, Time, View};
 
 pub mod checks;
 mod clock;
 mod dialogs;
+mod drags;
+mod frames;
 mod menus;
 mod outline;
 mod pane;
@@ -38,6 +40,7 @@ trait Core {
     fn dialog(&self) -> Option<Dialog>;
     fn save(&self) -> Option<String>;
     fn windows(&self) -> Vec<Extra>;
+    fn drops(&self, window: Option<u32>) -> Drops;
     fn timer(&self) -> Option<u32>;
 }
 
@@ -70,6 +73,10 @@ impl<A: App> Core for A {
         App::windows(self)
     }
 
+    fn drops(&self, window: Option<u32>) -> Drops {
+        App::drops(self, window)
+    }
+
     fn timer(&self) -> Option<u32> {
         App::timer(self)
     }
@@ -82,6 +89,7 @@ pub(crate) struct Shell {
     make: fn() -> Box<dyn Core>,
     store: store::Store,
     clock: clock::Clock,
+    pub(crate) frames: frames::Frames,
     /// The time that the app knows.
     time: Cell<Time>,
     pub(crate) pictures: pictures::Pictures,
@@ -165,10 +173,12 @@ impl Shell {
             let pane = Rc::new(Pane::new(Some(id), &window, self.made.clone(), self.main.window.mtm()));
             self.extras.borrow_mut().push(pane.clone());
             pane.show(view);
-            // Below the title of the one before, as the Mac's own apps do.
-            let before = self.panes().into_iter().rev().nth(1).map_or_else(|| self.main.window.clone(), |p| p.window.clone());
-            let corner = before.cascadeTopLeftFromPoint(NSPoint::new(0.0, 0.0));
-            pane.window.cascadeTopLeftFromPoint(corner);
+            if !self.frames.put(Some(id), &pane.window, self.main.window.mtm()) {
+                // Below the title of the one before, as the Mac's own apps do.
+                let before = self.panes().into_iter().rev().nth(1).map_or_else(|| self.main.window.clone(), |p| p.window.clone());
+                let corner = before.cascadeTopLeftFromPoint(NSPoint::new(0.0, 0.0));
+                pane.window.cascadeTopLeftFromPoint(corner);
+            }
             pane.window.makeKeyAndOrderFront(None);
         }
     }
@@ -207,10 +217,27 @@ impl Shell {
         }
     }
 
+    /// Puts the first window where the user left it, or in the middle.
+    fn put_main(&self) {
+        if !self.frames.put(None, &self.main.window, self.main.window.mtm()) {
+            self.main.center();
+        }
+    }
+
+    pub(crate) fn drops(&self, window: Option<u32>) -> Drops {
+        self.core.borrow().drops(window)
+    }
+
+    fn save(&self) {
+        let text = self.core.borrow().save();
+        self.store.save(text);
+        self.frames.save();
+    }
+
     /// Quits the app, as far as it can tell, and opens it again.
     pub(crate) fn reopen(&self) {
         self.draining.set(true);
-        self.store.save(self.core.borrow().save());
+        self.save();
         self.core.replace((self.make)());
         self.core.borrow_mut().update(Event::Time { now: self.time.get() });
         if let Some(text) = self.store.restore() {
@@ -221,6 +248,10 @@ impl Shell {
             pane.window.close();
         }
         self.main.clear();
+        // The window is still there, so this is noted as if the user did it, until what was saved is read.
+        self.main.center();
+        self.frames.load();
+        self.put_main();
         self.show();
         self.draining.set(false);
     }
@@ -262,7 +293,7 @@ define_class!(
         #[unsafe(method(applicationWillTerminate:))]
         fn quits(&self, _notification: &NSNotification) {
             if let Some(shell) = shell() {
-                shell.store.save(shell.core.borrow().save());
+                shell.save();
             }
         }
     }
@@ -289,11 +320,13 @@ fn open<A: App + 'static>(store: store::Store, clock: clock::Clock, pictures: &s
     menus::show(&menus, mtm);
     let made = Rc::new(Cell::new(0));
     let pictures = pictures::Pictures::new(pictures, store.pictures());
+    let frames = frames::Frames::at(store.windows());
     let shell = Rc::new(Shell {
         core: RefCell::new(core),
         make,
         store,
         clock,
+        frames,
         time: Cell::new(time),
         pictures,
         main: Rc::new(Pane::new(None, &A::window(), made.clone(), mtm)),
@@ -306,12 +339,13 @@ fn open<A: App + 'static>(store: store::Store, clock: clock::Clock, pictures: &s
     });
     SHELL.set(Some(shell.clone()));
     // Windows that are open from the start go by where the first one is.
-    shell.main.window.center();
+    shell.put_main();
     // An event that AppKit sends meanwhile waits for the first one after.
     shell.draining.set(true);
     shell.show();
     shell.draining.set(false);
-    shell.main.window.center();
+    // Now that its least size is known.
+    shell.put_main();
     shell.main.window.makeKeyAndOrderFront(None);
     shell.store.say_trouble();
     (app, shell)

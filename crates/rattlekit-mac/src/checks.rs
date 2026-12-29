@@ -12,7 +12,7 @@ use std::time::{Duration, Instant};
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSButton, NSEventMask, NSTableView, NSTextField};
-use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSIndexSet, NSNotification, NSPoint, NSString};
+use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSIndexSet, NSNotification, NSPoint, NSRect, NSSize, NSString};
 use objc2_quartz_core::CATransaction;
 use rattlekit::{App, Time};
 
@@ -39,7 +39,11 @@ pub struct Driver {
 /// Opens `A`, runs `checks`, and ends the process.
 pub fn run<A: App + 'static>(checks: impl FnOnce(&mut Driver)) -> ! {
     let start = Instant::now();
-    run_with::<A>(start, Store::at(None), Clock::default(), "", checks)
+    let folder = std::env::temp_dir().join(format!("rattlekit-run-{}", std::process::id()));
+    run_with::<A>(start, Store::at(Some(folder.join("data.txt"))), Clock::default(), "", |driver| {
+        checks(driver);
+        let _ = std::fs::remove_dir_all(&folder);
+    })
 }
 
 /// Does the app's own checks (`App::checks`), with a new folder for its files.
@@ -228,6 +232,19 @@ impl Driver {
         if let Some(table) = self.table() {
             table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
         }
+    }
+
+    /// Moves the window and gives it another size, and opens the app again, which first puts the
+    /// window in the middle: the frame that it was given, and the one that it then has.
+    pub fn moves_and_reopens(&self) -> (NSRect, NSRect) {
+        let window = &self.shell.main.window;
+        let old = window.frame();
+        let wanted = NSRect::new(NSPoint::new(old.origin.x + 31.0, old.origin.y + 17.0), NSSize::new(old.size.width + 23.0, old.size.height - 11.0));
+        window.setFrame_display(wanted, true);
+        // As AppKit has it: a screen can be too small for all of it.
+        let given = window.frame();
+        self.shell.reopen();
+        (given, window.frame())
     }
 
     /// How many controls were made so far.

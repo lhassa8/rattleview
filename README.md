@@ -2,7 +2,7 @@
 
 Native Mac apps whose logic is written in [Rattle](https://github.com/anthropics/rattle). Every view is a real AppKit control.
 
-**Private, and an experiment.** Apps written only in Rattle run natively on Apple silicon, with windows, menus, dialogs, pictures and self-checks. The Rattle compiler proves that no function of theirs can panic, overflow or run forever, and that the counter below stays within its limit. `rk prove` does the same for an app of yours. **That is about the source, not the Mac binary**, which rustc compiles. `rk compare` tests the two builds against each other, and each example's agree on 100,000 random events. **[Start with the guide](docs/GUIDE.md)**; [DESIGN.md](DESIGN.md) says what else isn't proved.
+**Private, and an experiment.** Apps written only in Rattle run natively on Apple silicon, with windows, menus, dialogs, pictures, drag and drop, and self-checks. The Rattle compiler proves that no function of theirs can panic, overflow or run forever, and that the counter below stays within its limit. `rk prove` does the same for an app of yours. **That is about the source, not the Mac binary**, which rustc compiles. `rk compare` tests the two builds against each other, and each example's agree on 100,000 random events. **[Start with the guide](docs/GUIDE.md)**; [DESIGN.md](DESIGN.md) says what else isn't proved.
 
 ```rattle
 pub struct Counter {

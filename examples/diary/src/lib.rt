@@ -1,7 +1,7 @@
 //! A diary: a page for each day, with a picture and a star.
 
 use rattlekit::{
-    App, Color, Dialog, Event, Font, Step, Time, View, Window, button, column, date, day_of, editor, iso, month_name, picture, row, space, styled, symbol,
+    App, Color, Dialog, Drops, Event, Font, Step, Time, View, Window, button, column, date, day_of, editor, iso, month_name, picture, row, space, styled, symbol,
     toggle, weekday_name,
 };
 
@@ -11,6 +11,7 @@ const TODAY: u32 = 3;
 const STAR: u32 = 4;
 const PICTURE: u32 = 5;
 const TEXT: u32 = 6;
+const DROPPED: u32 = 7;
 
 #[derive(Clone, PartialEq, Drop)]
 struct Page {
@@ -178,6 +179,11 @@ impl App for Diary {
                 }
                 self.choosing = None;
             }
+            Event::Pictured { id: DROPPED, name } => {
+                let mut page = self.page(self.shown());
+                page.picture = Some(name);
+                self.keep(page);
+            }
             Event::Canceled { id: PICTURE } | Event::Failed { id: PICTURE, .. } => self.choosing = None,
             Event::Restored { text } => self.pages = read(&text),
             _ => {}
@@ -216,6 +222,11 @@ impl App for Diary {
     #[total]
     fn dialog(&self) -> Option<Dialog> {
         if self.choosing.is_some() { Some(Dialog::Picture { id: PICTURE }) } else { None }
+    }
+
+    #[total]
+    fn drops(&self, _window: Option<u32>) -> Drops {
+        Drops::Picture { id: DROPPED }
     }
 
     #[total]
@@ -261,6 +272,10 @@ impl App for Diary {
             click(BACK),
             shows("Wednesday, 31 December 2025"),
             pictures("No picture yet"),
+            // A picture dropped on the text is for the page, and the text doesn't get its path.
+            Step::Drop { id: TEXT, item: FIRST - 1, name: "empty.png".to_string() },
+            pictures("This day’s picture"),
+            holds(FIRST - 1, ""),
             // A page that is open stays so at midnight.
             Step::Time { now: Time { day: FIRST + 2, hour: 0, minute: 0, second: 0 } },
             shows("Wednesday, 31 December 2025"),

@@ -2,7 +2,7 @@
 
 use rattlekit::Step;
 
-use crate::{ADD, CLEAR, DELETE, DONE, DRAFT, TITLE};
+use crate::{ADD, CLEAR, DELETE, DONE, DRAFT, GRIP, LIST, TITLE};
 
 #[total]
 fn typed(text: &str) -> Step {
@@ -22,6 +22,11 @@ fn shows(text: &str) -> Step {
 #[total]
 fn title(item: u32, text: &str) -> Step {
     Step::Holds { id: TITLE, item, text: text.to_string() }
+}
+
+#[total]
+fn above(item: u32, other: u32) -> Step {
+    Step::Above { id: TITLE, item, other: TITLE, other_item: other }
 }
 
 #[total]
@@ -89,6 +94,34 @@ pub fn steps() -> Vec<Step> {
         Step::File { name: "not there.txt".to_string() },
         Step::Answer { title: "OK".to_string() },
         title(5, "Bread, rye 漢🎉!"),
+
+        // A dropped file adds to the list, which here has the same two.
+        Step::Drop { id: LIST, item: 0, name: "list.txt".to_string() },
+        title(4, ""),
+        title(6, ""),
+        title(7, "Bread, rye 漢🎉!"),
+        Step::Drop { id: LIST, item: 0, name: "not there either.txt".to_string() },
+        Step::Answer { title: "OK".to_string() },
+        // Down over two rows, with the caret in the one that is dragged, and back up by one.
+        Step::Focus { id: TITLE, item: 4 },
+        Step::Move { id: GRIP, item: 4, to: 6 },
+        above(5, 6),
+        above(6, 4),
+        above(4, 7),
+        Step::Caret { id: TITLE, item: 4, after: 0 },
+        Step::Move { id: GRIP, item: 4, to: 6 },
+        above(5, 4),
+        above(4, 6),
+        above(6, 7),
+        Step::Move { id: GRIP, item: 7, to: 5 },
+        above(7, 5),
+        above(5, 4),
+        Step::Apart { id: GRIP, item: 7, other: DONE, other_item: 7 },
+        // As they were.
+        Step::Click { id: DELETE, item: 7 },
+        Step::Click { id: DELETE, item: 6 },
+        Step::Move { id: GRIP, item: 4, to: 5 },
+        above(4, 5),
 
         // Typed with an input method, which shows its guesses in the field first.
         Step::Focus { id: TITLE, item: 4 },

@@ -31,6 +31,10 @@ pub enum Step {
     /// around AppKit's own file panel, which can't be worked from here. The app's own
     /// `pictures` are there too, to choose from.
     File { name: String },
+    /// Drops this file, as for `File`, on the middle of a view. Its window has to take it.
+    Drop { id: u32, item: u32, name: String },
+    /// Drags one row's grip onto the middle of another's, with the mouse's own events.
+    Move { id: u32, item: u32, to: u32 },
     /// Lets this much time pass at once, as one tick. The app's timer has to be on. It doesn't
     /// run by itself during checks, so that they go the same way each time.
     Tick { ms: u64 },
@@ -61,6 +65,8 @@ pub enum Step {
     Rows { id: u32, item: u32, rows: usize },
     /// What a table shows in a row's column.
     Cell { id: u32, item: u32, row: usize, column: usize, text: String },
+    /// The first view is above the other, in the same window.
+    Above { id: u32, item: u32, other: u32, other_item: u32 },
     /// Neither view covers any of the other, and both are inside the same window.
     Apart { id: u32, item: u32, other: u32, other_item: u32 },
 }

@@ -5,7 +5,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility,
+    NSAccessibility, NSDragOperation,
     NSBorderType, NSButton, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenuItem,
     NSOutlineView, NSScrollView, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
@@ -13,8 +13,11 @@ use objc2_app_kit::{
 use objc2_foundation::{NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSString};
 use rattlekit::{Color, Event, Font, Node, Show, Size};
 use std::cell::Cell;
+use std::rc::Rc;
 
 use crate::outline::{OutlineTarget, outline};
+use crate::drags::{self, Editor, Grip, Info};
+use crate::pane::Pane;
 use crate::{send, shell};
 
 /// The control that shows a node.
@@ -25,6 +28,7 @@ pub(crate) enum Native {
     /// With the view that scrolls, which holds the controls.
     Scroll(Retained<NSScrollView>, Retained<Content>),
     Text(Retained<NSTextField>),
+    Grip(Retained<Grip>),
     /// A picture or a symbol.
     Picture(Retained<NSImageView>),
     Button(Retained<NSButton>),
@@ -52,16 +56,44 @@ define_class!(
         /// The window has another size.
         #[unsafe(method(resizeSubviewsWithOldSize:))]
         fn resize_subviews(&self, _old: NSSize) {
-            if let Some(shell) = shell()
-                && let Some(pane) = shell.panes().into_iter().find(|p| std::ptr::eq(&*p.content, self))
-            {
+            if let Some(pane) = self.pane() {
                 pane.lay_out();
             }
+        }
+
+        #[unsafe(method(draggingEntered:))]
+        fn dragging_entered(&self, info: &Info) -> NSDragOperation {
+            self.pane().map_or(NSDragOperation::None, |pane| drags::over(&pane, info))
+        }
+
+        #[unsafe(method(draggingUpdated:))]
+        fn dragging_updated(&self, info: &Info) -> NSDragOperation {
+            self.pane().map_or(NSDragOperation::None, |pane| drags::over(&pane, info))
+        }
+
+        #[unsafe(method(draggingExited:))]
+        fn dragging_exited(&self, _info: Option<&Info>) {
+            drags::show_target(self, false);
+        }
+
+        #[unsafe(method(prepareForDragOperation:))]
+        fn prepare_for_drag(&self, _info: &Info) -> bool {
+            true
+        }
+
+        #[unsafe(method(performDragOperation:))]
+        fn perform_drag(&self, info: &Info) -> bool {
+            self.pane().is_some_and(|pane| drags::dropped(&pane, info))
         }
     }
 );
 
 impl Content {
+    /// The window that this is all of.
+    fn pane(&self) -> Option<Rc<Pane>> {
+        shell()?.panes().into_iter().find(|p| std::ptr::eq(&*p.content, self))
+    }
+
     pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Self> {
         // SAFETY: NSView's init.
         unsafe { msg_send![Self::alloc(mtm), init] }
@@ -271,6 +303,7 @@ impl Native {
                 label.setFont(Some(&font_of(*font)));
                 label.setTextColor(Some(&color_of(*color)));
             }
+            (Native::Grip(_), Show::Grip) => {}
             (Native::Picture(view), Show::Picture { name, words, .. }) => {
                 // Reading a photo again takes a while.
                 let named = NSString::from_str(name);
@@ -322,6 +355,7 @@ impl Native {
             Native::Nothing => return None,
             Native::Text(v) | Native::Field(v, _) => v,
             Native::Picture(v) => v,
+            Native::Grip(v) => v,
             Native::Button(v) | Native::Toggle(v) => v,
             Native::Scroll(v, _) | Native::Editor(_, v) | Native::Table(_, _, v) | Native::Outline(_, _, v) => v,
         };
@@ -333,6 +367,7 @@ impl Native {
         let own = match self {
             Native::Text(v) | Native::Field(v, _) => v.intrinsicContentSize(),
             Native::Button(v) | Native::Toggle(v) => v.intrinsicContentSize(),
+            Native::Grip(v) => v.intrinsicContentSize(),
             // A symbol's. A picture's is in its node.
             Native::Picture(v) => v.intrinsicContentSize(),
             _ => NSSize::new(0.0, 0.0),
@@ -394,6 +429,7 @@ impl Native {
                 label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
                 Native::Text(label)
             }
+            Show::Grip => Native::Grip(Grip::new(id, item, mtm)),
             Show::Picture { .. } | Show::Symbol { .. } => {
                 let view = NSImageView::new(mtm);
                 view.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
@@ -429,8 +465,7 @@ impl Native {
                 Native::Field(field, target)
             }
             Show::Editor { text } => {
-                let scroll = NSTextView::scrollableTextView(mtm);
-                let editor = scroll.documentView().and_then(|v| v.downcast::<NSTextView>().ok()).expect("it scrolls a text view");
+                let (editor, scroll) = Editor::scrolling(mtm);
                 scroll.setBorderType(NSBorderType::BezelBorder);
                 // Plain text, as typed.
                 editor.setRichText(false);

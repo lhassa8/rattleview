@@ -141,7 +141,7 @@ impl Dialogs {
 }
 
 /// Reads or writes the chosen file, and tells the app.
-fn finish(dialog: Dialog, path: Option<String>) {
+pub(crate) fn finish(dialog: Dialog, path: Option<String>) {
     let name = |path: &str| Path::new(path).file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     send(match (dialog, path) {
         (Dialog::Ask { .. }, _) => return,

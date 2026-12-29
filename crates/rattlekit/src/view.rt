@@ -21,6 +21,8 @@ pub enum Show {
     /// Nothing, as large as there is room for.
     Space,
     Text { text: String, font: Font, color: Color },
+    /// What the user drags a row of a list by, to give it another place.
+    Grip,
     /// As large as said, with the picture as large in it as it can be. What `words` say is for
     /// those who can't see it.
     Picture { name: String, words: String, width: u32, height: u32 },
@@ -156,6 +158,13 @@ pub fn text(text: String) -> View {
 #[total]
 pub fn styled(text: String, font: Font, color: Color) -> View {
     View::leaf(0, Show::Text { text, font, color })
+}
+
+/// Each row of a list needs its own, as `row(...).of(task.key)` gives it. Dragging one past another,
+/// above or below it, is an `Event::Move`.
+#[total]
+pub fn grip(id: u32) -> View {
+    View::leaf(id, Show::Grip)
 }
 
 /// A picture from the app's `pictures` folder, by its file's name, or one that the user chose.

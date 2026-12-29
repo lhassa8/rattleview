@@ -43,6 +43,10 @@ pub enum Event {
     /// The picture that the user chose, for a `picture` view. The app has a copy of its own,
     /// so the name goes on standing for it, also in later runs.
     Pictured { id: u32, name: String },
+    /// The user drags the `grip` of one row past another's. The row of `item` now takes the place
+    /// of the one of `to`, and those between them close up. It comes while they still drag, so
+    /// that the rows move along.
+    Move { id: u32, item: u32, to: u32 },
 }
 
 #[derive(Clone, PartialEq, Debug, Drop)]
@@ -81,6 +85,16 @@ pub struct Item {
     /// With ⌘, or empty for none. A capital needs ⇧ too.
     pub key: String,
     pub enabled: bool,
+}
+
+/// Which files the user can drop on a window, from the Finder for one. `id` is in their events.
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+pub enum Drops {
+    Nothing,
+    /// Text files. Each is an `Event::Opened`, or `Failed` if it can't be read.
+    Text { id: u32 },
+    /// Pictures. Each is copied, and is an `Event::Pictured`, or `Failed`.
+    Picture { id: u32 },
 }
 
 /// A question that the window waits for.
@@ -131,6 +145,12 @@ pub trait App: Drop {
     #[total]
     fn dialog(&self) -> Option<Dialog> {
         None
+    }
+
+    /// What can be dropped now on one of `App::windows`, or on the first one, which is `None`.
+    #[total]
+    fn drops(&self, _window: Option<u32>) -> Drops {
+        Drops::Nothing
     }
 
     /// How many milliseconds to let pass between one `Event::Tick` and the next, or `None` for

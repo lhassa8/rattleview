@@ -45,6 +45,11 @@ impl Store {
         Some(self.file.as_ref()?.with_file_name("pictures"))
     }
 
+    /// Where to keep the places of the windows.
+    pub(crate) fn windows(&self) -> Option<PathBuf> {
+        Some(self.file.as_ref()?.with_file_name("windows.txt"))
+    }
+
     /// What an earlier run saved.
     pub(crate) fn restore(&self) -> Option<String> {
         let file = self.file.as_ref()?;
@@ -112,8 +117,7 @@ pub(crate) fn save_soon(shell: &Shell) {
     let save = RcBlock::new(|_| {
         if let Some(shell) = crate::shell() {
             shell.store.soon.set(false);
-            let text = shell.core.borrow().save();
-            shell.store.save(text);
+            shell.save();
         }
     });
     // SAFETY: the block runs on this thread, the main one, which has the timer.

@@ -63,5 +63,7 @@ fn main() {
         d.settle(400);
         d.check("a timer stops", clock(d) == (told, turns) || clock(d).1 == turns + 1, format!("{:?}", clock(d)));
         d.check("nothing was made twice", d.made() == made, d.made() - made);
+        let (given, then) = d.moves_and_reopens();
+        d.check("the window opens where it was left", given == then, format!("{given:?} {then:?}"));
     });
 }

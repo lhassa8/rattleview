@@ -4,8 +4,8 @@ use std::rc::Rc;
 use std::path::{Path, PathBuf};
 
 use objc2::MainThreadOnly;
-use objc2_app_kit::{NSControlStateValueOn, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
-use objc2_foundation::{NSIndexSet, NSNotFound, NSRange, NSRect, NSString};
+use objc2_app_kit::{NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
+use objc2_foundation::{NSIndexSet, NSNotFound, NSPoint, NSRange, NSRect, NSString};
 use rattlekit::{Event, Show, Step};
 
 use crate::checks::Driver;
@@ -129,16 +129,44 @@ impl Driver {
                 done(answered, "no question with this choice")
             }
             Step::File { name } => {
-                let path: PathBuf = folder.join(name);
-                let own = self.shell.pictures.own(name);
-                if !path.exists() && own.exists() {
-                    let _ = std::fs::copy(own, &path);
-                }
-                done(self.shell.dialogs.choose_file(&path, &self.shell.main.window), "no question for a file")
+                done(self.shell.dialogs.choose_file(&self.file(name, folder), &self.shell.main.window), "no question for a file")
             }
 
             Step::Time { now } => {
                 crate::send(Event::Time { now: *now });
+                (true, String::new())
+            }
+            Step::Drop { id, item, name } => {
+                let Some((pane, frame)) = self.shell.pane_of(*id, *item).zip(self.frame(*id, *item)) else { return done(false, "no such view") };
+                let middle = NSPoint::new(frame.origin.x + frame.size.width / 2.0, frame.origin.y + frame.size.height / 2.0);
+                let at = pane.content.convertPoint_fromView(middle, None);
+                done(crate::drags::drop_file(&pane, at, &self.file(name, folder)), "the window doesn't take it")
+            }
+            Step::Move { id, item, to } => {
+                let Some(((pane, from), end)) = self.shell.pane_of(*id, *item).zip(self.frame(*id, *item)).zip(self.frame(*id, *to)) else {
+                    return done(false, "no such grip");
+                };
+                let Some(Native::Grip(grip)) = native(id, item) else { return done(false, "it isn't a grip") };
+                let middle = |r: &NSRect| NSPoint::new(r.origin.x + r.size.width / 2.0, r.origin.y + r.size.height / 2.0);
+                let (from, end) = (middle(&from), middle(&end));
+                let event = |kind: NSEventType, part: f64| {
+                    let at = NSPoint::new(from.x, from.y + (end.y - from.y) * part);
+                    NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+                        kind, at, NSEventModifierFlags::empty(), 0.0, pane.window.windowNumber(), None, 0, 1, 1.0,
+                    )
+                };
+                if let Some(down) = event(NSEventType::LeftMouseDown, 0.0) {
+                    grip.mouseDown(&down);
+                }
+                // A little beyond the middle, since on it is not past it.
+                for tenth in 1..=11 {
+                    if let Some(drag) = event(NSEventType::LeftMouseDragged, f64::from(tenth) / 10.0) {
+                        grip.mouseDragged(&drag);
+                    }
+                }
+                if let Some(up) = event(NSEventType::LeftMouseUp, 1.1) {
+                    grip.mouseUp(&up);
+                }
                 (true, String::new())
             }
             Step::Tick { ms } => {
@@ -236,6 +264,15 @@ impl Driver {
                 };
                 (shown.as_ref() == Some(text), format!("{shown:?}"))
             }
+            Step::Above { id, item, other, other_item } => {
+                let (one, two) = (self.shell.pane_of(*id, *item), self.shell.pane_of(*other, *other_item));
+                if !one.zip(two).is_some_and(|(one, two)| Rc::ptr_eq(&one, &two)) {
+                    return (false, "not both in one window".into());
+                }
+                // A window's origin is its lower left corner.
+                let frames = self.frame(*id, *item).zip(self.frame(*other, *other_item));
+                (frames.is_some_and(|(a, b)| a.origin.y >= b.origin.y + b.size.height), format!("{frames:?}"))
+            }
             Step::Apart { id, item, other, other_item } => {
                 let Some((a, b)) = self.frame(*id, *item).zip(self.frame(*other, *other_item)) else { return (false, "no such view".into()) };
                 let ends = |r: &NSRect| (r.origin.x + r.size.width, r.origin.y + r.size.height);
@@ -249,6 +286,16 @@ impl Driver {
                 (inside(&a) && inside(&b) && apart, format!("{a:?} {b:?} in {all:?}"))
             }
         }
+    }
+
+    /// A file for the app to have, which may be one of its own pictures.
+    fn file(&self, name: &str, folder: &Path) -> PathBuf {
+        let path = folder.join(name);
+        let own = self.shell.pictures.own(name);
+        if !path.exists() && own.exists() {
+            let _ = std::fs::copy(own, &path);
+        }
+        path
     }
 
     /// The text of every label and button.

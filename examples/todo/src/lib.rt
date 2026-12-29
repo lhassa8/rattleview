@@ -3,7 +3,7 @@
 pub mod checks;
 pub mod file;
 
-use rattlekit::{App, Dialog, Event, Menu, Step, View, Window, button, column, field, item, menu, row, scroll, separator, space, text, toggle};
+use rattlekit::{App, Dialog, Drops, Event, Menu, Step, View, Window, button, column, field, grip, item, menu, row, scroll, separator, space, text, toggle};
 
 // The views' ids. The first five are also the menus' commands.
 pub const ADD: u32 = 1;
@@ -15,7 +15,9 @@ pub const DRAFT: u32 = 6;
 pub const DONE: u32 = 7;
 pub const TITLE: u32 = 8;
 pub const DELETE: u32 = 9;
-const LIST: u32 = 10;
+pub const LIST: u32 = 10;
+pub const GRIP: u32 = 11;
+const DROPPED: u32 = 12;
 
 #[derive(Clone, PartialEq, Drop)]
 pub struct Task {
@@ -88,9 +90,31 @@ impl Todo {
     #[total]
     fn open(&mut self, text: &str) {
         self.tasks.clear();
+        self.add_all(text);
+    }
+
+    #[total]
+    fn add_all(&mut self, text: &str) {
         for (title, done) in file::read(text) {
             if let Some(key) = self.next_key() {
                 self.tasks.push(Task { key, title, done });
+            }
+        }
+    }
+
+    #[total]
+    fn place_of(&self, key: u32) -> Option<usize> {
+        self.tasks.iter().position(|task| task.key == key)
+    }
+
+    /// Gives a task the place of another. Those between them close up.
+    #[total]
+    fn move_to(&mut self, key: u32, other: u32) {
+        if let (Some(from), Some(to)) = (self.place_of(key), self.place_of(other)) {
+            if from < self.tasks.len() {
+                let task = self.tasks.remove(from);
+                let to = to.min(self.tasks.len());
+                self.tasks.insert(to, task);
             }
         }
     }
@@ -143,6 +167,9 @@ impl App for Todo {
                     self.tasks.retain(|task| !task.done);
                 }
             }
+            Event::Move { id: GRIP, item, to } => self.move_to(item, to),
+            // A file that is dropped adds to the list, and one that is opened is the list.
+            Event::Opened { id: DROPPED, text, .. } => self.add_all(&text),
             Event::Opened { text, .. } => {
                 self.asking = Asking::Nothing;
                 self.open(&text);
@@ -161,6 +188,7 @@ impl App for Todo {
         for task in self.tasks.iter() {
             tasks.push(
                 row(vec![
+                    grip(GRIP),
                     toggle(DONE, "", task.done),
                     field(TITLE, &task.title, "What is it?"),
                     button(DELETE, "Delete", true),
@@ -206,6 +234,11 @@ impl App for Todo {
                 choices: vec!["OK".to_string()],
             }),
         }
+    }
+
+    #[total]
+    fn drops(&self, _window: Option<u32>) -> Drops {
+        Drops::Text { id: DROPPED }
     }
 
     #[total]

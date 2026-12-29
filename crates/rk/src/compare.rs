@@ -6,7 +6,7 @@
 //! library's way to show a string matters.
 
 use myapp::Main;
-use rattlekit::{App, Color, Dialog, Difference, Event, Extra, Font, Menu, Node, Show, Size, Step, Time, View, apply, date, day_of, difference, iso, place};
+use rattlekit::{App, Color, Dialog, Difference, Drops, Event, Extra, Font, Menu, Node, Show, Size, Step, Time, View, apply, date, day_of, difference, iso, place};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;
@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(16) {
+        match self.below(17) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -101,6 +101,7 @@ impl Random {
             12 => Event::Time { now: self.now() },
             13 => Event::Pictured { id, name: self.text() },
             14 => Event::Close { window: self.number() },
+            15 => Event::Move { id, item, to: self.number() },
             _ => Event::Failed { id, message: self.text() },
         }
     }
@@ -111,6 +112,7 @@ impl Random {
         match &node.show {
             Show::Button { enabled: true, .. } => Some(Event::Click { id, item }),
             Show::Toggle { on, .. } => Some(Event::Toggle { id, item, on: !*on }),
+            Show::Grip => Some(Event::Move { id, item, to: self.number() }),
             Show::Field { .. } if self.one_in(3) => Some(Event::Submit { id, item }),
             // As a user types, or something else altogether.
             Show::Field { text, .. } | Show::Editor { text } => {
@@ -161,6 +163,15 @@ impl Random {
         if let Some(dialog) = app.dialog() {
             if !self.one_in(4) {
                 return self.answer(&dialog);
+            }
+        }
+        if self.one_in(16) {
+            // On any window, as the shell asks for each.
+            let window = if windows.is_empty() || self.one_in(2) { None } else { Some(windows[self.below(windows.len() as u64) as usize].id) };
+            match app.drops(window) {
+                Drops::Nothing => {}
+                Drops::Text { id } => return self.answer(&Dialog::Open { id }),
+                Drops::Picture { id } => return self.answer(&Dialog::Picture { id }),
             }
         }
         if self.one_in(8) {
@@ -290,6 +301,10 @@ impl Out {
                 self.both("pictured", *id, 0);
                 self.text(name);
             }
+            Event::Move { id, item, to } => {
+                self.both("move", *id, *item);
+                self.number(*to as u64);
+            }
             Event::Tick { ms } => {
                 self.word("tick");
                 self.number(*ms);
@@ -326,6 +341,7 @@ impl Out {
             }
             Show::Scroll => self.word("scroll"),
             Show::Space => self.word("space"),
+            Show::Grip => self.word("grip"),
             Show::Text { text, font, color } => {
                 self.word("text");
                 self.text(text);
@@ -447,6 +463,15 @@ impl Out {
         self.end();
     }
 
+    fn drops(&mut self, drops: Drops) {
+        match drops {
+            Drops::Nothing => self.word("takes nothing"),
+            Drops::Text { id } => self.both("takes text", id, 0),
+            Drops::Picture { id } => self.both("takes pictures", id, 0),
+        }
+        self.end();
+    }
+
     /// How the shell gets from the old view to the new one.
     fn difference(&mut self, old: &View, new: &View) {
         match difference(old, new) {
@@ -554,6 +579,18 @@ impl Out {
             Step::Picture { words } => {
                 self.word("picture");
                 self.text(words);
+            }
+            Step::Drop { id, item, name } => {
+                self.both("drop", *id, *item);
+                self.text(name);
+            }
+            Step::Move { id, item, to } => {
+                self.both("move", *id, *item);
+                self.number(*to as u64);
+            }
+            Step::Above { id, item, other, other_item } => {
+                self.both("above", *id, *item);
+                self.both("", *other, *other_item);
             }
             Step::Reopen => self.word("reopen"),
             Step::Looks { text, font, color } => {
@@ -679,6 +716,10 @@ fn main() {
         windows = open;
         out.menus(&app.menus());
         out.dialog(&app.dialog());
+        out.drops(app.drops(None));
+        for extra in windows.iter() {
+            out.drops(app.drops(Some(extra.id)));
+        }
         out.word("timer");
         if let Some(ms) = app.timer() {
             out.number(ms as u64);
