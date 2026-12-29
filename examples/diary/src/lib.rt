@@ -213,7 +213,7 @@ impl App for Diary {
             ]),
             row(vec![
                 column(vec![image, row(vec![button(PICTURE, "Choose a Picture…", true).of(day)]), toggle(STAR, "A day to remember", page.star).of(day), space()]),
-                editor(TEXT, &page.text).of(day),
+                editor(TEXT, &page.text).called("What happened").of(day),
             ]),
             row(vec![button(BACK, "Day Before", day > 0), button(ON, "Day After", !is_today), space(), button(TODAY, "Today", !is_today)]),
         ])

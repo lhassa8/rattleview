@@ -14,8 +14,10 @@ pub struct Counter {
 
 ```bash
 cargo install --path crates/rk    # or use target/release/rk
+rk doctor                         # what this Mac still needs
 rk run examples/todo              # a to-do list, all of it in Rattle
 rk check examples/todo            # it checks itself, through its own window
+rk shake examples/todo            # and is used at random, which finds what the checks don't
 rk new ~/hello                    # an app of your own
 rk prove ~/hello                  # nothing in it can panic, overflow or run forever
 rk compare ~/hello                # Rattle's build and the Mac's do the same
@@ -29,7 +31,9 @@ scripts/agree.sh                  # rk compare for each example, in Docker
 You need macOS on Apple silicon and Rust 1.88 or later. To also check the eraser against Rattle's own programs, and the proof, give `scripts/gate.sh` a checkout of Rattle and a built `antt`:
 
 ```bash
-git clone --depth 1 https://github.com/anthropics/rattle ~/src/rattle
+git init -q ~/src/rattle && cd ~/src/rattle      # the one commit that this is tested with
+git fetch --depth 1 https://github.com/anthropics/rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
+git checkout -q FETCH_HEAD && cd -
 (cd ~/src/rattle/antt && cargo build --release -p antt)     # fetches its own pinned nightly
 scripts/gate.sh ~/src/rattle ~/src/rattle/antt/target/release/antt
 ```

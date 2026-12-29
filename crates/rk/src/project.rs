@@ -23,7 +23,11 @@ pub struct Project {
 impl Project {
     pub fn read(folder: &Path) -> Result<Project, String> {
         let file = folder.join("rk.toml");
-        let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        let text = fs::read_to_string(&file).map_err(|e| match e.kind() {
+            std::io::ErrorKind::NotFound => format!("there is no app in {}: it has no rk.toml. `rk new FOLDER` makes one", folder.display()),
+            _ => format!("{}: {e}", file.display()),
+        })?;
+        crate::doctor::kit().map_err(|e| format!("the kit: {e}"))?;
         Project::parse(folder, &text).map_err(|e| format!("{}: {e}", file.display()))
     }
 
@@ -188,7 +192,9 @@ pub fn new(folder: &Path) -> Result<(), String> {
             write_if_changed(&folder.join(file), text)?;
         }
     }
-    println!("Made {}. Next: rk run {0}, or rk check {0}", folder.display());
+    let shown = folder.display().to_string();
+    let typed = if shown.contains(|c: char| !(c.is_alphanumeric() || "/._-~".contains(c))) { format!("'{}'", shown.replace('\'', "'\\''")) } else { shown.clone() };
+    println!("Made {shown}. Next: rk run {typed}, or rk check {typed}");
     Ok(())
 }
 

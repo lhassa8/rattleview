@@ -1,0 +1,269 @@
+//! `rk shake`: uses an app at random through its real controls, as no user would. After each step,
+//! the controls have to show what the app says. The app's logic can't panic, which is proved; this
+//! is about the shell, and where the two meet.
+
+use std::path::Path;
+use std::time::Instant;
+
+use objc2::rc::autoreleasepool;
+use objc2_app_kit::{NSControlStateValueOn, NSTextField, NSUserInterfaceItemIdentification};
+use rattlekit::{Dialog, Show, Step, Time, View};
+
+use crate::checks::Driver;
+use crate::views::Native;
+
+/// SplitMix64: the same steps for the same seed.
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 = self.0.wrapping_add(0x9e37_79b9_7f4a_7c15);
+        let mut n = self.0;
+        n = (n ^ (n >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
+        n = (n ^ (n >> 27)).wrapping_mul(0x94d0_49bb_1331_11eb);
+        n ^ (n >> 31)
+    }
+
+    fn below(&mut self, end: usize) -> usize {
+        (self.next() % end.max(1) as u64) as usize
+    }
+
+    fn pick<'a, T>(&mut self, of: &'a [T]) -> Option<&'a T> {
+        of.get(self.below(of.len()))
+    }
+
+    fn text(&mut self) -> String {
+        const WORDS: [&str; 12] = ["a", " ", "Milk", "12.50", "-1", "é", "漢字", "🎉", "👩‍👩‍👧", "\t", "\"\\", "e\u{301}"];
+        (0..1 + self.below(4)).filter_map(|_| self.pick(&WORDS).copied()).collect()
+    }
+}
+
+/// How much memory the process has, as Activity Monitor counts it.
+fn memory() -> u64 {
+    // SAFETY: fills in a struct of the kind that the number says.
+    unsafe {
+        let mut usage: libc::rusage_info_v4 = std::mem::zeroed();
+        let done = libc::proc_pid_rusage(libc::getpid(), libc::RUSAGE_INFO_V4, (&raw mut usage).cast());
+        if done == 0 { usage.ri_phys_footprint } else { 0 }
+    }
+}
+
+impl Driver {
+    /// Does `count` random steps, and says what went wrong with the first bad one.
+    pub(crate) fn shake(&mut self, count: usize, seed: u64, checks: &[Step], folder: &Path) {
+        let mut random = Random(seed);
+        let (mut done, mut last, mut bad) = (0, Vec::new(), None);
+        let start = Instant::now();
+        self.hurries.set(true);
+        while done < count && bad.is_none() {
+            // AppKit's own loop gives back after each event what was only for that one.
+            bad = autoreleasepool(|_| {
+                let step = self.random_step(&mut random);
+                let (pass, seen) = self.step(&step, folder);
+                last.push(format!("{step:?}"));
+                self.settle(0);
+                let wrong = if pass { self.differs() } else { Some(format!("it couldn't be done: {seen}")) };
+                wrong.map(|wrong| format!("after step {}: {wrong}", done + 1))
+            });
+            done += 1;
+        }
+        let before = last[last.len().saturating_sub(12)..].join("\n    ");
+        let seen = bad.as_ref().map_or_else(|| format!("in {:.0?}", start.elapsed()), |bad| format!("{bad}\n  The last steps:\n    {before}"));
+        self.check(&format!("{count} random steps with seed {seed} show what the app says"), bad.is_none(), seen);
+
+        // The same thing over and over, always from nothing, so what grows isn't the app's own data.
+        let round = |driver: &mut Driver| {
+            autoreleasepool(|_| driver.shell.forget());
+            for step in checks {
+                autoreleasepool(|_| {
+                    driver.step(step, folder);
+                    driver.settle(0);
+                });
+            }
+            driver.settle(300);
+        };
+        // AppKit makes much once and keeps it.
+        let times = 6;
+        for _ in 0..times {
+            round(self);
+        }
+        let half = memory();
+        for _ in 0..times {
+            round(self);
+        }
+        let all = memory();
+        let grown = all.saturating_sub(half) / 1024 / times;
+        self.check("memory stays the same", grown < 300, format!("{} MB, and {grown} KB more for each time that the app's checks are done", all / 1_048_576));
+    }
+
+    /// Something that a user could do now.
+    fn random_step(&self, random: &mut Random) -> Step {
+        const FILES: [&str; 4] = ["a.txt", "b.txt", "empty.png", "not there"];
+        let name = random.pick(&FILES).copied().unwrap_or_default().to_string();
+        match self.shell.dialogs.now() {
+            Some(Dialog::Ask { choices, .. }) => {
+                return Step::Answer { title: random.pick(&choices).cloned().unwrap_or_else(|| "OK".into()) };
+            }
+            Some(Dialog::Save { .. }) => return Step::File { name: FILES[random.below(2)].into() },
+            Some(_) => return Step::File { name },
+            None => {}
+        }
+        match random.below(40) {
+            0 => return Step::Reopen,
+            1 => {
+                let Time { day, .. } = self.shell.time.get();
+                let now = Time { day: day + random.below(3) as u32, hour: random.below(24) as u32, minute: random.below(60) as u32, second: random.below(60) as u32 };
+                return Step::Time { now };
+            }
+            2..5 => {
+                let menus = self.shell.core.borrow().menus();
+                let items: Vec<String> = menus.iter().flat_map(|m| &m.items).filter(|i| i.enabled && !i.title.is_empty()).map(|i| i.title.clone()).collect();
+                if let Some(title) = random.pick(&items) {
+                    return Step::Choose { title: title.clone() };
+                }
+            }
+            5..10 if self.shell.core.borrow().timer().is_some() => return Step::Tick { ms: [16, 100, 60_000, 10_000_000][random.below(4)] },
+            10..15 if self.types() => return Step::Type { text: random.text() },
+            15..17 if self.types() => return Step::Return,
+            17 if self.types() => return Step::Compose { texts: vec!["n".into(), "に".into(), "日".into()] },
+            _ => {}
+        }
+        let panes = self.shell.panes();
+        let Some(pane) = random.pick(&panes) else { return Step::Reopen };
+        if let Some(window) = pane.id.filter(|_| random.below(12) == 0) {
+            return Step::Close { window };
+        }
+        let shown = pane.shown.borrow();
+        let nodes = shown.nodes();
+        // The first that can be used, from some place on.
+        let from = random.below(nodes.len());
+        for node in nodes.iter().cycle().skip(from).take(nodes.len()) {
+            let (id, item) = (node.id, node.item);
+            return match &node.show {
+                Show::Button { enabled: true, .. } | Show::Toggle { .. } => Step::Click { id, item },
+                Show::Field { .. } | Show::Editor { .. } if self.shell.drops(pane.id) != rattlekit::Drops::Nothing && random.below(8) == 0 => {
+                    let is_text = matches!(self.shell.drops(pane.id), rattlekit::Drops::Text { .. });
+                    Step::Drop { id, item, name: FILES[if is_text { random.below(2) } else { 2 }].into() }
+                }
+                Show::Field { .. } | Show::Editor { .. } => Step::Focus { id, item },
+                Show::Table { rows, movable: true, .. } if *rows > 1 && random.below(2) == 0 => {
+                    let (row, to) = (random.below(*rows), random.below(*rows));
+                    if row == to { Step::SelectRow { id, item, row } } else { Step::MoveRow { id, item, row, to } }
+                }
+                Show::Table { rows, .. } if *rows > 0 => Step::SelectRow { id, item, row: random.below(*rows) },
+                Show::Outline { lines } if !lines.is_empty() => {
+                    // One that is in no other always shows.
+                    let tops: Vec<u32> = lines.iter().filter(|l| l.level == 0).map(|l| l.line).collect();
+                    let Some(line) = random.pick(&tops) else { continue };
+                    Step::PickLine { id, item, line: *line }
+                }
+                Show::Grip => {
+                    let others: Vec<u32> = nodes.iter().filter(|n| n.show == Show::Grip && n.id == id).map(|n| n.item).collect();
+                    let Some(to) = random.pick(&others) else { continue };
+                    Step::Move { id, item, to: *to }
+                }
+                _ => continue,
+            };
+        }
+        Step::Reopen
+    }
+
+    /// Whether some field or editor has the caret.
+    fn types(&self) -> bool {
+        self.caret().is_some_and(|view| view.isEditable())
+    }
+
+    /// The first thing on screen that isn't as the app says.
+    fn differs(&self) -> Option<String> {
+        let (view, windows, dialog) = {
+            let core = self.shell.core.borrow();
+            (core.view(), core.windows(), core.dialog())
+        };
+        if self.shell.dialogs.now() != dialog {
+            return Some(format!("the question is {:?}, and should be {dialog:?}", self.shell.dialogs.now()));
+        }
+        let panes = self.shell.panes();
+        if panes.len() != windows.len() + 1 {
+            return Some(format!("{} windows are open, and should be {}", panes.len(), windows.len() + 1));
+        }
+        let extras = windows.iter().map(|w| (Some(w.id), &w.view, Some(&w.window.title)));
+        for (id, view, title) in std::iter::once((None, &view, None)).chain(extras) {
+            let Some(pane) = panes.iter().find(|p| p.id == id) else { return Some(format!("window {id:?} isn't open")) };
+            if title.is_some_and(|title| pane.window.title().to_string() != *title) {
+                return Some(format!("window {id:?} has another title than {title:?}"));
+            }
+            if let Some(wrong) = self.view_differs(&pane.natives.borrow(), &pane.shown.borrow(), view) {
+                return Some(wrong);
+            }
+        }
+        None
+    }
+
+    fn view_differs(&self, natives: &[Native], shown: &View, view: &View) -> Option<String> {
+        if shown != view || natives.len() != view.nodes().len() {
+            return Some("the window shows an earlier view".into());
+        }
+        for (native, node) in natives.iter().zip(view.nodes()) {
+            // SAFETY: reads the view's parent, on the main thread.
+            if native.outer().is_some_and(|view| unsafe { view.superview() }.is_none()) {
+                return Some(format!("{node:?} isn't in its window"));
+            }
+            let seen = match (native, &node.show) {
+                (Native::Text(label), Show::Text { text, .. }) if label.stringValue().to_string() != *text => label.stringValue().to_string(),
+                (Native::Button(b), Show::Button { title, enabled }) if b.title().to_string() != *title || b.isEnabled() != *enabled => {
+                    format!("{} {}", b.title(), b.isEnabled())
+                }
+                (Native::Toggle(b), Show::Toggle { title, on }) if b.title().to_string() != *title || (b.state() == NSControlStateValueOn) != *on => {
+                    format!("{} {}", b.title(), b.state())
+                }
+                (Native::Field(field, _), Show::Field { text, .. }) if field.stringValue().to_string() != *text => field.stringValue().to_string(),
+                (Native::Editor(editor, _), Show::Editor { text }) if editor.string().to_string() != *text => editor.string().to_string(),
+                (Native::Table(table, ..), Show::Table { rows, .. }) => match self.table_differs(table, node.id, *rows) {
+                    Some(wrong) => wrong,
+                    None => continue,
+                },
+                _ => continue,
+            };
+            return Some(format!("{node:?} shows {seen:?}"));
+        }
+        None
+    }
+
+    fn table_differs(&self, table: &objc2_app_kit::NSTableView, id: u32, rows: usize) -> Option<String> {
+        if usize::try_from(table.numberOfRows()) != Ok(rows) {
+            return Some(format!("{} rows", table.numberOfRows()));
+        }
+        let visible = table.rowsInRect(table.visibleRect());
+        for row in visible.location..visible.location + visible.length {
+            for column in 0..table.numberOfColumns() {
+                let label = table.viewAtColumn_row_makeIfNecessary(column, row as isize, false).and_then(|v| v.downcast::<NSTextField>().ok());
+                let Some((label, own)) = label.and_then(|l| Some((l.clone(), l.identifier()?.to_string().parse().ok()?))) else { continue };
+                let should = self.shell.cell(id, row, own);
+                if label.stringValue().to_string() != should {
+                    return Some(format!("{} at row {row}, column {own}, for {should}", label.stringValue()));
+                }
+            }
+        }
+        None
+    }
+}
+
+/// "STEPS SEED", as `rk shake` gives them.
+pub(crate) fn wanted() -> Option<(usize, u64)> {
+    let text = std::env::var("SHAKE").ok()?;
+    let (count, seed) = text.split_once(' ')?;
+    Some((count.parse().ok()?, seed.parse().ok()?))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn memory_is_counted() {
+        let before = memory();
+        let more = std::hint::black_box(vec![1u8; 30_000_000]);
+        assert!(before > 0 && memory() > before + 20_000_000, "{before} {}", memory());
+        drop(more);
+    }
+}

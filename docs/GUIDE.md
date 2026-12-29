@@ -36,7 +36,7 @@ pub struct Spending {
         column(vec![
             row(vec![styled(money::write(total), Font::Title, Color::Normal), space(), styled(left, Font::Heading, color)]),
             styled(format!("of {} this month", money::write(BUDGET)), Font::Small, Color::Quiet),
-            row(vec![field(WHAT, &self.what, "What for?"), field(AMOUNT, &self.amount, "0.00"), button(ADD, "Add", ready)]),
+            row(vec![field(WHAT, &self.what, "What for?"), field(AMOUNT, &self.amount, "0.00").called("Amount"), button(ADD, "Add", ready)]),
             movable_table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version),
             row(vec![space(), button(DELETE, "Delete", self.chosen.is_some())]),
         ])
@@ -57,6 +57,7 @@ pub struct Spending {
 | `row(views)`, `column(views)`, `scroll(id, view)`, `space()` | |
 
 - **Give each control an `id` of its own.** Controls that repeat, one for each item of a list, also say which item: `row(...).of(task.key)`. See `examples/todo`.
+- **Say what a control is** if its own text doesn't, for those who hear the window and don't see it: `button(DELETE, "✕", true).called("Delete Milk")`. An editor, a table, and a field whose hint is only an example need it most.
 - **Fonts** are `Body`, `Large`, `Title`, `Heading`, `Small` and `Code`. **Colours** are `Normal`, `Quiet`, `Accent`, `Red`, `Orange` and `Green`, and each suits light and dark mode.
 - **A table asks for its text** through `cell(table, row, column)`, so a million rows are fine. Change `version` whenever that text changes. A long list belongs in a table: about 1,000 rows of controls get slow.
 
@@ -162,12 +163,12 @@ In checks it is 9:00 on 1 January 2026 until `Step::Time` says otherwise.
 `windows` gives the windows that are open beside the first one. Leave one out, and it closes. `examples/notes` opens a note in its own:
 
 ```rattle
-                windows.push(extra(note.line, &title(note), 320, 240, editor(OWN_BODY, &note.body).of(note.line)));
+                windows.push(extra(note.line, &title(note), 320, 240, editor(OWN_BODY, &note.body).called("Note").of(note.line)));
 ```
 
 - **The red button sends `Event::Close`,** and the window stays until the app leaves it out. The first window's quits the app.
 - **An event doesn't say which window it is from.** So no two windows may have a control with the same `id` and `item`.
-- **Questions show on the first window.**
+- **A question shows on the window that the user is in.**
 - **Each opens where the user left it,** and as large, also in later runs. It goes by the window's `id`, so give a thing's window the same one each time.
 
 ## Keeping data
@@ -178,7 +179,7 @@ In checks it is 9:00 on 1 January 2026 until `Step::Time` says otherwise.
 
 Give a text from `save`, and it's written a second after each change and when the app quits. In the next run it comes back before anything else, as `Event::Restored`. **Take care with that text:** the file may be old or changed, so leave out what you can't read.
 
-The file is `~/Library/Application Support/IDENTIFIER/data.txt`. `rk run` has its own, in `IDENTIFIER.dev`, so work on an app can't spoil what you use it for. Beside it, `data before.txt` is what the last start found.
+The file is `~/Library/Application Support/IDENTIFIER/data.txt`. `rk run` has its own, in `IDENTIFIER.dev`, so work on an app can't spoil what you use it for. Beside it, `data before.txt` is what the last start found, and `earlier` has the text that each of the last 10 days with a change began with. Only one copy of an app runs at a time, so that two can't write over each other's data.
 
 ## Checks
 
@@ -190,6 +191,8 @@ The file is `~/Library/Application Support/IDENTIFIER/data.txt`. `rk run` has it
 ```
 
 `checks` says what to do to the app, and what it then has to show. `rk check` does it on the real window, so don't type meanwhile. `Step::Reopen` quits and starts again, with what was saved. [`check.rt`](../crates/rattlekit/src/check.rt) has all the steps. Checks never touch your real data.
+
+`rk shake` then uses the app at random, a thousand steps of clicking, typing, dragging, choosing and reopening. After each it compares every control with what `view` says, and at the end it looks whether memory grew. If something is wrong, it lists the last steps, and the same number after `rk shake . 1000` does them again.
 
 ## Proofs
 

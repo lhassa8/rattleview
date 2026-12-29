@@ -43,6 +43,14 @@ for app in $(dirname examples/*/rk.toml) "$fresh"; do
   [ $status = 0 ] || grep -v ' PASS ' "$logs/$name" | tail -30 | cut -c1-200
 done
 
+# And are used at random, with another seed each day.
+for app in $(dirname examples/*/rk.toml); do
+  name=shake-$(basename "$app") seed=$(date +%Y%m%d)
+  "$rk" shake "$app" 250 "$seed" > "$logs/$name" 2>&1; status=$?
+  finish "$name" $status
+  [ $status = 0 ] || { echo "      seed $seed"; tail -30 "$logs/$name" | cut -c1-400; }
+done
+
 # The bundle is optimized, which is another build.
 bundle() {
   "$rk" bundle examples/todo && plutil -lint "examples/todo/target/To Do.app/Contents/Info.plist" &&

@@ -3,6 +3,7 @@
 //! An app is a folder with `rk.toml` and `src/lib.rt`. What cargo needs is
 //! made from them in the app's `target/rk`, and is never edited by hand.
 
+mod doctor;
 mod project;
 mod prove;
 mod ship;
@@ -21,6 +22,9 @@ Mac apps written in Rattle.
   rk new FOLDER      makes a small app to start from
   rk run [FOLDER]    builds the app and opens it
   rk check [FOLDER]  builds the app and has it check itself (App::checks)
+  rk shake [FOLDER [STEPS [SEED]]]
+                     uses the app's window at random, and checks that it shows
+                     what the app says, and that memory doesn't grow
   rk prove [FOLDER]  proves that nothing in the app can panic, overflow or run
                      forever, and that its invariants hold (needs Docker)
   rk compare [FOLDER [EVENTS [SEED]]]
@@ -32,6 +36,9 @@ Mac apps written in Rattle.
                      a zip that opens on other Macs. PROFILE is the login you
                      gave `xcrun notarytool store-credentials PROFILE`
 
+  rk doctor          says what is missing on this Mac, and how to get it
+  rk --version
+
 FOLDER is the current one if you leave it out.
 Only `rk prove` and `rk compare` look at contracts. The others just build.";
 
@@ -39,11 +46,24 @@ fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
     let done = match args[..] {
+        ["help" | "--help" | "-h"] => {
+            println!("{USAGE}");
+            Ok(())
+        }
+        ["version" | "--version" | "-V"] => {
+            println!("rk {}", env!("CARGO_PKG_VERSION"));
+            Ok(())
+        }
+        ["doctor"] => doctor::doctor(),
         ["new", folder] => project::new(Path::new(folder)),
         ["run"] => run(".", false),
         ["run", folder] => run(folder, false),
         ["check"] => run(".", true),
         ["check", folder] => run(folder, true),
+        ["shake"] => shake(".", "1000", "1"),
+        ["shake", folder] => shake(folder, "1000", "1"),
+        ["shake", folder, steps] => shake(folder, steps, "1"),
+        ["shake", folder, steps, seed] => shake(folder, steps, seed),
         ["prove"] => prove("."),
         ["prove", folder] => prove(folder),
         ["compare"] => compare(".", "100000", "1"),
@@ -54,6 +74,9 @@ fn main() -> ExitCode {
         ["bundle", folder] => unsigned(folder),
         ["ship", folder, profile] => ship(folder, profile),
         _ => {
+            if !args.is_empty() {
+                eprintln!("error: `rk {}` isn't one of these\n", args.join(" "));
+            }
             eprintln!("{USAGE}");
             return ExitCode::from(2);
         }
@@ -76,12 +99,20 @@ fn compare(folder: &str, events: &str, seed: &str) -> Result<(), String> {
     prove::compare(&Project::read(Path::new(folder))?, number(events)?, number(seed)?)
 }
 
+fn shake(folder: &str, steps: &str, seed: &str) -> Result<(), String> {
+    for number in [steps, seed] {
+        number.parse::<u32>().ok().filter(|n| *n > 0).ok_or(format!("`{number}` isn't a number above 0"))?;
+    }
+    let program = build(&Project::read(Path::new(folder))?, false)?;
+    Err(format!("{}: {}", program.display(), Command::new(&program).env("CHECK", "1").env("SHAKE", format!("{steps} {seed}")).exec()))
+}
+
 /// Builds the app, and becomes it.
 fn run(folder: &str, check: bool) -> Result<(), String> {
     let program = build(&Project::read(Path::new(folder))?, false)?;
     let mut command = Command::new(&program);
     if check {
-        command.env("CHECK", "1");
+        command.env("CHECK", "1").env_remove("SHAKE");
     } else {
         command.env_remove("CHECK");
     }
@@ -106,7 +137,7 @@ fn cargo(project: &Project, made: &Path, release: bool) -> Result<PathBuf, Strin
     if std::io::stderr().is_terminal() {
         command.env("CARGO_TERM_COLOR", "always");
     }
-    let mut cargo = command.spawn().map_err(|e| format!("cargo: {e}"))?;
+    let mut cargo = command.spawn().map_err(|e| format!("cargo: {e}. `rk doctor` says how to get Rust"))?;
     for line in BufReader::new(cargo.stderr.take().expect("piped")).split(b'\n') {
         let line = line.map_err(|e| e.to_string())?;
         eprintln!("{}", project.in_source(&String::from_utf8_lossy(&line)));

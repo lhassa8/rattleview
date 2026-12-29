@@ -431,6 +431,28 @@ impl Native {
         Some(view.retain())
     }
 
+    /// The view that VoiceOver has for this control: what scrolls it says nothing of itself.
+    pub(crate) fn element(&self) -> Option<Retained<NSView>> {
+        Some(match self {
+            Native::Editor(v, _) => Retained::into_super(Retained::into_super(v.clone())),
+            Native::Table(v, ..) => Retained::into_super(Retained::into_super(v.clone())),
+            Native::Outline(v, ..) => Retained::into_super(Retained::into_super(Retained::into_super(v.clone()))),
+            _ => return self.outer(),
+        })
+    }
+
+    /// Has VoiceOver call it so, or by what it shows if this is empty.
+    pub(crate) fn call(&self, called: &str, show: &Show) {
+        let Some(view) = self.element() else { return };
+        let own = match show {
+            _ if !called.is_empty() => Some(called),
+            Show::Grip => Some("Move"),
+            Show::Picture { words, .. } | Show::Symbol { words, .. } => Some(words.as_str()),
+            _ => None,
+        };
+        view.setAccessibilityLabel(own.map(NSString::from_str).as_deref());
+    }
+
     /// What AppKit says the control's size is, for those that have one.
     pub(crate) fn size(&self) -> Size {
         let own = match self {

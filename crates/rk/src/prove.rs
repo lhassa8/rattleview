@@ -3,11 +3,12 @@
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
 use std::path::{Path, PathBuf};
-use std::process::{Command, Output, Stdio};
+use std::process::{Command, Output};
 use std::thread;
 
 use rattle_erase::build::write_if_changed;
 
+use crate::doctor;
 use crate::project::{CRATES, Project};
 
 /// Where the container has the app's files.
@@ -15,12 +16,10 @@ const INSIDE: &str = "myapp.crate/";
 
 /// The command that runs a program in the container that has the compiler.
 fn container(project: &Project, made: Option<&Path>) -> Result<Command, String> {
-    let ready = |args: &[&str]| Command::new("docker").args(args).stdout(Stdio::null()).stderr(Stdio::null()).status().is_ok_and(|s| s.success());
-    if !ready(&["info"]) {
-        return Err("Docker isn't running, and Rattle's compiler needs it: open Docker, and try again".into());
-    }
+    let ready = |args: &[&str]| doctor::quick("docker", args, 20).is_some();
+    doctor::docker()?;
     if !ready(&["volume", "inspect", "rattle-build"]) || !ready(&["image", "inspect", "rattle-build"]) {
-        return Err("Rattle's compiler isn't built yet: see scripts/prove/compiler.sh in the kit, which takes some hours, once".into());
+        return Err(doctor::NOT_BUILT.into());
     }
     let full = |path: &Path| fs::canonicalize(path).map(|p| p.display().to_string()).map_err(|e| format!("{}: {e}", path.display()));
     let mut command = Command::new("docker");

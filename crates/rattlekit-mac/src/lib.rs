@@ -8,7 +8,7 @@ use std::cell::{Cell, RefCell};
 use std::collections::VecDeque;
 use std::rc::Rc;
 
-use objc2::rc::Retained;
+use objc2::rc::{Retained, autoreleasepool};
 use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate};
@@ -24,6 +24,7 @@ mod menus;
 mod outline;
 mod pane;
 mod pictures;
+mod shake;
 mod steps;
 mod store;
 mod views;
@@ -120,21 +121,24 @@ pub(crate) fn send(event: Event) {
     if shell.draining.replace(true) {
         return;
     }
-    loop {
-        // The queue isn't borrowed while the app runs.
-        let next = shell.waiting.borrow_mut().pop_front();
-        let Some(event) = next else { break };
-        let typed_in = match &event {
-            Event::Edit { id, item, .. } => Some((*id, *item)),
-            _ => None,
-        };
-        shell.tell_time(&event);
-        shell.core.borrow_mut().update(event);
-        shell.show();
-        if let Some((id, item)) = typed_in {
-            shell.correct(id, item);
+    // AppKit frees what is only for one event after it, but not between the ticks of a timer.
+    autoreleasepool(|_| {
+        loop {
+            // The queue isn't borrowed while the app runs.
+            let next = shell.waiting.borrow_mut().pop_front();
+            let Some(event) = next else { break };
+            let typed_in = match &event {
+                Event::Edit { id, item, .. } => Some((*id, *item)),
+                _ => None,
+            };
+            shell.tell_time(&event);
+            shell.core.borrow_mut().update(event);
+            shell.show();
+            if let Some((id, item)) = typed_in {
+                shell.correct(id, item);
+            }
         }
-    }
+    });
     shell.draining.set(false);
     store::save_soon(&shell);
 }
@@ -161,6 +165,7 @@ impl Shell {
         let gone: Vec<Rc<Pane>> = self.extras.borrow().iter().filter(|p| !wanted.iter().any(|w| Some(w.id) == p.id)).cloned().collect();
         for pane in gone {
             self.extras.borrow_mut().retain(|p| !Rc::ptr_eq(p, &pane));
+            self.dialogs.leave(&pane.window);
             pane.window.close();
         }
         for Extra { id, window, view } in wanted {
@@ -237,7 +242,9 @@ impl Shell {
     /// Quits the app, as far as it can tell, and opens it again.
     pub(crate) fn reopen(&self) {
         self.draining.set(true);
-        self.save();
+        if !self.store.is_forgotten() {
+            self.save();
+        }
         self.core.replace((self.make)());
         self.core.borrow_mut().update(Event::Time { now: self.time.get() });
         if let Some(text) = self.store.restore() {
@@ -245,6 +252,7 @@ impl Shell {
         }
         // None of its windows and controls stays either.
         for pane in self.extras.take() {
+            self.dialogs.leave(&pane.window);
             pane.window.close();
         }
         self.main.clear();
@@ -254,6 +262,13 @@ impl Shell {
         self.put_main();
         self.show();
         self.draining.set(false);
+    }
+
+    /// For checks: opens the app again as it is the very first time.
+    pub(crate) fn forget(&self) {
+        self.store.forget();
+        self.time.set(checks::START);
+        self.reopen();
     }
 
     fn show_menus(&self) {
@@ -266,7 +281,10 @@ impl Shell {
 
     fn show_dialog(&self) {
         let dialog = self.core.borrow().dialog();
-        self.dialogs.show(dialog, &self.main.window);
+        // The one that the user is in, which is mostly the one that they did something in.
+        let panes = self.panes();
+        let pane = panes.iter().find(|p| p.window.isKeyWindow()).unwrap_or(&self.main);
+        self.dialogs.show(dialog, &pane.window);
     }
 
     pub(crate) fn cell(&self, table: u32, row: usize, column: usize) -> String {
@@ -293,6 +311,8 @@ define_class!(
         #[unsafe(method(applicationWillTerminate:))]
         fn quits(&self, _notification: &NSNotification) {
             if let Some(shell) = shell() {
+                // The last chance to say that something can't be saved.
+                shell.store.failing.set(false);
                 shell.save();
             }
         }
@@ -366,5 +386,10 @@ pub fn main<A: App + 'static>(identifier: &str, pictures: &str) {
     if std::env::var_os("CHECK").is_some() {
         checks::steps::<A>(pictures);
     }
-    run::<A>(store::Store::of_user(identifier), pictures);
+    let store = store::Store::of_user(identifier);
+    if !store.lock() {
+        store::say_open_already();
+        std::process::exit(1);
+    }
+    run::<A>(store, pictures);
 }

@@ -144,11 +144,14 @@ impl Pane {
         let difference = difference(&self.shown.borrow(), &new);
         match difference {
             Difference::Changes(changes) => {
-                self.shown.replace(new);
+                let old = self.shown.replace(new);
                 let natives = self.natives.borrow().clone();
                 let mut moved = false;
                 for (at, node) in changes {
                     natives[at].show(&node);
+                    if !node.called.is_empty() || node.called != old.nodes()[at].called {
+                        natives[at].call(&node.called, &node.show);
+                    }
                     let size = natives[at].size();
                     moved |= std::mem::replace(&mut self.sizes.borrow_mut()[at], size) != size;
                 }
@@ -186,11 +189,18 @@ impl Pane {
                         continue;
                     }
                     old[at].show(node);
+                    if !node.called.is_empty() || node.called != self.shown.borrow().nodes()[at].called {
+                        old[at].call(&node.called, &node.show);
+                    }
                     old[at].clone()
                 }
                 None => {
                     self.made.set(self.made.get() + 1);
-                    Native::new(node, self.window.mtm())
+                    let native = Native::new(node, self.window.mtm());
+                    if !node.called.is_empty() {
+                        native.call(&node.called, &node.show);
+                    }
+                    native
                 }
             };
             sizes.push(native.size());

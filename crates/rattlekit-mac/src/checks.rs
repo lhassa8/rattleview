@@ -4,13 +4,13 @@
 //! status if any failed. A check acts as a user would (a click, typed text)
 //! and reads back what AppKit shows.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::fmt::Display;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use objc2::MainThreadOnly;
-use objc2::rc::Retained;
+use objc2::rc::{Retained, autoreleasepool};
 use objc2_app_kit::{NSApplication, NSButton, NSEventMask, NSTableView, NSTextField};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSIndexSet, NSNotification, NSPoint, NSRect, NSSize, NSString};
 use objc2_quartz_core::CATransaction;
@@ -30,6 +30,8 @@ pub struct Driver {
     app: Retained<NSApplication>,
     pub(crate) shell: Rc<Shell>,
     failed: usize,
+    /// Doesn't show buttons pressed, which takes a tenth of a second each.
+    pub(crate) hurries: Cell<bool>,
     /// The window that a check put the caret in last.
     pub(crate) typing_in: RefCell<Option<Rc<Pane>>>,
     /// How long the window took to open and draw.
@@ -52,7 +54,10 @@ pub(crate) fn steps<A: App + 'static>(pictures: &str) -> ! {
     std::fs::create_dir_all(&folder).expect("a folder for the checks' files");
     let store = Store::at(Some(folder.join("saved/data.txt")));
     run_with::<A>(Instant::now(), store, Clock::stopped(), pictures, |driver| {
-        driver.steps(A::checks(), &folder);
+        match crate::shake::wanted() {
+            Some((count, seed)) => driver.shake(count, seed, &A::checks(), &folder),
+            None => driver.steps(A::checks(), &folder),
+        }
         let _ = std::fs::remove_dir_all(&folder);
     })
 }
@@ -61,7 +66,7 @@ fn run_with<A: App + 'static>(start: Instant, store: Store, clock: Clock, pictur
     let (app, shell) = open::<A>(store, clock, pictures);
     app.finishLaunching();
     draw(&shell);
-    let mut driver = Driver { app, shell, failed: 0, typing_in: RefCell::default(), opened_in: start.elapsed() };
+    let mut driver = Driver { app, shell, failed: 0, hurries: Cell::new(false), typing_in: RefCell::default(), opened_in: start.elapsed() };
     driver.settle(50);
     checks(&mut driver);
     println!("[check] done, {} failed", driver.failed);
@@ -131,15 +136,18 @@ impl Driver {
     /// Lets AppKit handle its events for a while.
     pub fn settle(&self, ms: u64) {
         let end = Instant::now() + Duration::from_millis(ms);
+        // Each in a pool of its own, as in AppKit's loop: without one, no view that goes is ever freed.
         while Instant::now() < end {
-            let until = NSDate::dateWithTimeIntervalSinceNow(0.01);
-            // SAFETY: AppKit's own constant.
-            let mode = unsafe { NSDefaultRunLoopMode };
-            if let Some(event) = self.app.nextEventMatchingMask_untilDate_inMode_dequeue(NSEventMask::Any, Some(&until), mode, true) {
-                self.app.sendEvent(&event);
-            }
+            autoreleasepool(|_| {
+                let until = NSDate::dateWithTimeIntervalSinceNow(0.01);
+                // SAFETY: AppKit's own constant.
+                let mode = unsafe { NSDefaultRunLoopMode };
+                if let Some(event) = self.app.nextEventMatchingMask_untilDate_inMode_dequeue(NSEventMask::Any, Some(&until), mode, true) {
+                    self.app.sendEvent(&event);
+                }
+            });
         }
-        draw(&self.shell);
+        autoreleasepool(|_| draw(&self.shell));
     }
 
     fn find<T>(&self, pick: impl Fn(&Native) -> Option<T>) -> Option<T> {

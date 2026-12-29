@@ -3,7 +3,7 @@
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem};
+use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
 use objc2_foundation::{NSProcessInfo, NSString};
 use rattlekit::Menu;
 
@@ -14,22 +14,44 @@ use crate::views::{Target, keep};
 pub(crate) fn show(menus: &[Menu], mtm: MainThreadMarker) {
     let bar = NSMenu::new(mtm);
     let name = NSProcessInfo::processInfo().processName().to_string();
-    let (hide, quit) = (format!("Hide {name}"), format!("Quit {name}"));
+    let (about, hide, quit) = (format!("About {name}"), format!("Hide {name}"), format!("Quit {name}"));
     let standard = |title: &str, items: &[(&str, Sel, &str)]| {
         let menu = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(title));
         for (title, action, key) in items {
+            if title.is_empty() {
+                menu.addItem(&NSMenuItem::separatorItem(mtm));
+                continue;
+            }
             // SAFETY: standard actions, which AppKit sends along the responder chain.
-            unsafe { menu.addItemWithTitle_action_keyEquivalent(&NSString::from_str(title), Some(*action), &NSString::from_str(key)) };
+            let item = unsafe { menu.addItemWithTitle_action_keyEquivalent(&NSString::from_str(title), Some(*action), &NSString::from_str(key)) };
+            // Those that the Mac gives with another key too.
+            if *action == sel!(hideOtherApplications:) {
+                item.setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Option);
+            } else if *action == sel!(toggleFullScreen:) {
+                item.setKeyEquivalentModifierMask(NSEventModifierFlags::Command | NSEventModifierFlags::Control);
+            }
         }
         add(&bar, &menu, mtm);
+        menu
     };
-    standard(&name, &[(&hide, sel!(hide:), "h"), (&quit, sel!(terminate:), "q")]);
+    let line = ("", sel!(terminate:), "");
+    standard(&name, &[
+        (&about, sel!(orderFrontStandardAboutPanel:), ""), line,
+        (&hide, sel!(hide:), "h"), ("Hide Others", sel!(hideOtherApplications:), "h"), ("Show All", sel!(unhideAllApplications:), ""), line,
+        (&quit, sel!(terminate:), "q"),
+    ]);
     let is_file = |menu: &&Menu| menu.title == "File";
     menus.iter().filter(is_file).for_each(|m| add(&bar, &own(m, mtm), mtm));
     standard("Edit", &[("Undo", sel!(undo:), "z"), ("Redo", sel!(redo:), "Z"), ("Cut", sel!(cut:), "x"), ("Copy", sel!(copy:), "c"), ("Paste", sel!(paste:), "v"), ("Select All", sel!(selectAll:), "a")]);
     menus.iter().filter(|m| !is_file(m)).for_each(|m| add(&bar, &own(m, mtm), mtm));
-    standard("Window", &[("Close", sel!(performClose:), "w"), ("Minimize", sel!(performMiniaturize:), "m")]);
-    NSApplication::sharedApplication(mtm).setMainMenu(Some(&bar));
+    let window = standard("Window", &[
+        ("Close", sel!(performClose:), "w"), ("Minimize", sel!(performMiniaturize:), "m"), ("Zoom", sel!(performZoom:), ""), ("Enter Full Screen", sel!(toggleFullScreen:), "f"), line,
+        ("Bring All to Front", sel!(arrangeInFront:), ""),
+    ]);
+    let app = NSApplication::sharedApplication(mtm);
+    app.setMainMenu(Some(&bar));
+    // AppKit then lists the open windows in it.
+    app.setWindowsMenu(Some(&window));
 }
 
 fn add(bar: &NSMenu, menu: &NSMenu, mtm: MainThreadMarker) {

@@ -2,6 +2,7 @@
 name = "rattlekit"
 description = "Views, events and their difference, written in Rattle: what an app is made of"
 version.workspace = true
+rust-version.workspace = true
 edition.workspace = true
 publish.workspace = true
 

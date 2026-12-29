@@ -1,10 +1,10 @@
-//! The question that an app has for the user, as a sheet on its window.
+//! The question that an app has for the user, as a sheet on the window that they are in.
 
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 
 use block2::RcBlock;
-use objc2::MainThreadOnly;
+use objc2::{MainThreadOnly, Message};
 use objc2::rc::Retained;
 use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSApplication, NSBeep, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSRequestUserAttentionType, NSSavePanel, NSWindow};
 use objc2_foundation::{NSArray, NSString, NSStringEncoding};
@@ -32,23 +32,19 @@ impl Sheet {
 #[derive(Default)]
 pub(crate) struct Dialogs {
     /// What shows, until it's answered.
-    shown: RefCell<Option<(Dialog, Sheet)>>,
+    shown: RefCell<Option<(Dialog, Sheet, Retained<NSWindow>)>>,
     /// The number of the last question: an answer to an earlier one is late.
     number: Cell<u64>,
 }
 
 impl Dialogs {
+    /// `window` is where a new one shows.
     pub(crate) fn show(&self, dialog: Option<Dialog>, window: &NSWindow) {
-        if self.shown.borrow().as_ref().map(|(d, _)| d) == dialog.as_ref() {
+        if self.shown.borrow().as_ref().map(|(d, ..)| d) == dialog.as_ref() {
             return;
         }
         self.number.set(self.number.get() + 1);
-        // Taken out first: ending it calls back.
-        let before = self.shown.take();
-        if let Some((_, sheet)) = before {
-            window.endSheet(&sheet.window());
-            sheet.window().orderOut(None);
-        }
+        self.end();
         let Some(dialog) = dialog else { return };
         let app = NSApplication::sharedApplication(window.mtm());
         if !app.isActive() && std::env::var_os("CHECK").is_none() {
@@ -89,16 +85,51 @@ impl Dialogs {
         };
         match &sheet {
             Sheet::Alert(alert) => alert.beginSheetModalForWindow_completionHandler(window, Some(&answered)),
+            // Another process shows these, and takes a second for it. `rk check` opens them.
+            Sheet::Panel(_) if crate::shake::wanted().is_some() => {}
             Sheet::Panel(panel) => panel.beginSheetModalForWindow_completionHandler(window, &answered),
         }
-        self.shown.replace(Some((dialog, sheet)));
+        self.shown.replace(Some((dialog, sheet, window.retain())));
+    }
+
+    /// Takes the sheet away with no answer.
+    fn end(&self) -> Option<Dialog> {
+        // Taken out first: ending it calls back.
+        let (dialog, sheet, window) = self.shown.take()?;
+        if window.attachedSheet().is_some() {
+            window.endSheet(&sheet.window());
+            sheet.window().orderOut(None);
+        }
+        Some(dialog)
+    }
+
+    /// `window` is about to close. A question on it that still waits then shows on another.
+    pub(crate) fn leave(&self, window: &NSWindow) {
+        if self.shown.borrow().as_ref().is_some_and(|(.., on)| &**on == window) {
+            self.number.set(self.number.get() + 1);
+            self.end();
+        }
+    }
+
+    pub(crate) fn number(&self) -> u64 {
+        self.number.get()
+    }
+
+    /// Whether that question still has no answer.
+    pub(crate) fn waits(&self, number: u64) -> bool {
+        self.number.get() == number && self.shown.borrow().is_some()
+    }
+
+    /// The question that shows now.
+    pub(crate) fn now(&self) -> Option<Dialog> {
+        self.shown.borrow().as_ref().map(|(dialog, ..)| dialog.clone())
     }
 
     fn answered(&self, number: u64, response: NSModalResponse) {
         if number != self.number.get() {
             return;
         }
-        let Some((dialog, sheet)) = self.shown.take() else { return };
+        let Some((dialog, sheet, _)) = self.shown.take() else { return };
         match (dialog, sheet) {
             (Dialog::Ask { id, choices, .. }, _) => {
                 let choice = usize::try_from(response - NSAlertFirstButtonReturn).unwrap_or(0);
@@ -114,14 +145,12 @@ impl Dialogs {
     }
 
     /// Answers a file question as if the user chose `path` in its panel.
-    pub(crate) fn choose_file(&self, path: &Path, window: &NSWindow) -> bool {
-        if !matches!(&*self.shown.borrow(), Some((Dialog::Open { .. } | Dialog::Save { .. } | Dialog::Picture { .. }, _))) {
+    pub(crate) fn choose_file(&self, path: &Path) -> bool {
+        if !matches!(&*self.shown.borrow(), Some((Dialog::Open { .. } | Dialog::Save { .. } | Dialog::Picture { .. }, ..))) {
             return false;
         }
         self.number.set(self.number.get() + 1);
-        let Some((dialog, sheet)) = self.shown.take() else { return false };
-        window.endSheet(&sheet.window());
-        sheet.window().orderOut(None);
+        let Some(dialog) = self.end() else { return false };
         finish(dialog, Some(path.display().to_string()));
         true
     }
@@ -129,7 +158,7 @@ impl Dialogs {
     /// Clicks a choice of the question that shows: whether there is one.
     pub(crate) fn answer(&self, title: &str) -> bool {
         let button = match &*self.shown.borrow() {
-            Some((_, Sheet::Alert(alert))) => alert.buttons().iter().find(|b| b.title().to_string() == title),
+            Some((_, Sheet::Alert(alert), _)) => alert.buttons().iter().find(|b| b.title().to_string() == title),
             _ => None,
         };
         if let Some(button) = &button {

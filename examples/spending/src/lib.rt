@@ -157,7 +157,7 @@ impl App for Spending {
         column(vec![
             row(vec![styled(money::write(total), Font::Title, Color::Normal), space(), styled(left, Font::Heading, color)]),
             styled(format!("of {} this month", money::write(BUDGET)), Font::Small, Color::Quiet),
-            row(vec![field(WHAT, &self.what, "What for?"), field(AMOUNT, &self.amount, "0.00"), button(ADD, "Add", ready)]),
+            row(vec![field(WHAT, &self.what, "What for?"), field(AMOUNT, &self.amount, "0.00").called("Amount"), button(ADD, "Add", ready)]),
             movable_table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version),
             row(vec![space(), button(DELETE, "Delete", self.chosen.is_some())]),
         ])
@@ -214,6 +214,7 @@ impl App for Spending {
         let focus = |id: u32| Step::Focus { id, item: 0 };
         vec![
             shows("0.00"),
+            Step::Called { id: AMOUNT, item: 0, words: "Amount".to_string() },
             Step::Looks { text: "500.00 left".to_string(), font: Font::Heading, color: Color::Green },
             Step::Enabled { id: ADD, item: 0, enabled: false },
             focus(WHAT),

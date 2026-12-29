@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::path::{Path, PathBuf};
 
 use objc2::MainThreadOnly;
-use objc2_app_kit::{NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
+use objc2_app_kit::{NSAccessibility, NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
 use objc2_foundation::{NSIndexSet, NSNotFound, NSPoint, NSRange, NSRect, NSString};
 use rattlekit::{Event, Show, Step};
 
@@ -26,7 +26,7 @@ impl Driver {
     }
 
     /// The text view that has the caret.
-    fn caret(&self) -> Option<objc2::rc::Retained<NSTextView>> {
+    pub(crate) fn caret(&self) -> Option<objc2::rc::Retained<NSTextView>> {
         let pane = self.typing_in.borrow().clone().filter(|pane| self.shell.panes().iter().any(|p| Rc::ptr_eq(p, pane)));
         pane.unwrap_or_else(|| self.shell.main.clone()).window.firstResponder().and_then(|r| r.downcast::<NSTextView>().ok())
     }
@@ -45,7 +45,7 @@ impl Driver {
         Some((pane, at))
     }
 
-    fn step(&self, step: &Step, folder: &Path) -> (bool, String) {
+    pub(crate) fn step(&self, step: &Step, folder: &Path) -> (bool, String) {
         let native = |id: &u32, item: &u32| self.shell.native(*id, *item);
         let done = |done: bool, why: &str| (done, if done { String::new() } else { why.to_string() });
         match step {
@@ -55,8 +55,15 @@ impl Driver {
                     _ => None,
                 };
                 if let Some(button) = &button {
-                    // SAFETY: no sender.
-                    unsafe { button.performClick(None) };
+                    // SAFETY: no sender; or the button's own action and target.
+                    unsafe {
+                        if self.hurries.get() {
+                            button.setNextState();
+                            button.sendAction_to(button.action(), button.target().as_deref());
+                        } else {
+                            button.performClick(None);
+                        }
+                    }
                 }
                 done(button.is_some(), "no such button that can be clicked")
             }
@@ -132,12 +139,17 @@ impl Driver {
                 done(pane.is_some(), "no such window")
             }
             Step::Answer { title } => {
+                let number = self.shell.dialogs.number();
                 let answered = self.shell.dialogs.answer(title);
-                self.settle(400); // The sheet slides away before it answers.
+                // The sheet slides away before it answers.
+                let end = std::time::Instant::now() + std::time::Duration::from_secs(3);
+                while answered && self.shell.dialogs.waits(number) && std::time::Instant::now() < end {
+                    self.settle(10);
+                }
                 done(answered, "no question with this choice")
             }
             Step::File { name } => {
-                done(self.shell.dialogs.choose_file(&self.file(name, folder), &self.shell.main.window), "no question for a file")
+                done(self.shell.dialogs.choose_file(&self.file(name, folder)), "no question for a file")
             }
 
             Step::Time { now } => {
@@ -229,6 +241,10 @@ impl Driver {
             }
             Step::Shows { text } => (self.labels().contains(text), format!("{:?}", self.labels())),
             Step::Hides { text } => (!self.labels().contains(text), format!("{:?}", self.labels())),
+            Step::Called { id, item, words } => {
+                let says = native(id, item).and_then(|n| n.element()?.accessibilityLabel()).map(|label| label.to_string());
+                (says.as_ref() == Some(words), format!("{says:?}"))
+            }
             Step::Holds { id, item, text } => {
                 let held = match native(id, item) {
                     Some(Native::Field(field, _)) => Some(field.stringValue().to_string()),

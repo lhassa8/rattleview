@@ -7,6 +7,8 @@ pub struct Node {
     pub id: u32,
     /// Which of many like it this is, or 0.
     pub item: u32,
+    /// What VoiceOver calls it, or empty for what it shows.
+    pub called: String,
     pub show: Show,
 }
 
@@ -85,14 +87,14 @@ impl View {
     #[total]
     fn leaf(id: u32, show: Show) -> View {
         let mut nodes = Vec::new();
-        nodes.push(Node { id, item: 0, show });
+        nodes.push(Node { id, item: 0, called: String::new(), show });
         View { nodes }
     }
 
     #[total]
     fn container(show: Show, children: Vec<View>) -> View {
         let mut nodes = Vec::new();
-        nodes.push(Node { id: 0, item: 0, show });
+        nodes.push(Node { id: 0, item: 0, called: String::new(), show });
         for child in children {
             let View { nodes: below } = child;
             for node in below {
@@ -112,6 +114,21 @@ impl View {
             if node.item == 0 {
                 node.item = item;
             }
+        }
+        View { nodes }
+    }
+
+    /// Gives a control a name for those who can't see it, such as "Delete Milk" for a button that
+    /// only says "✕", or "Notes" for an editor. VoiceOver says it in place of the control's own text.
+    #[total]
+    pub fn called(self, words: &str) -> View {
+        let View { mut nodes } = self;
+        let mut is_first = true;
+        for node in nodes.iter_mut() {
+            if is_first {
+                node.called = words.to_string();
+            }
+            is_first = false;
         }
         View { nodes }
     }
@@ -137,7 +154,7 @@ pub fn row(children: Vec<View>) -> View {
 #[total]
 pub fn scroll(id: u32, child: View) -> View {
     let mut nodes = Vec::new();
-    nodes.push(Node { id, item: 0, show: Show::Scroll });
+    nodes.push(Node { id, item: 0, called: String::new(), show: Show::Scroll });
     let View { nodes: below } = child;
     for node in below {
         nodes.push(node);

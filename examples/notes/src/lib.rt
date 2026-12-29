@@ -134,10 +134,10 @@ impl App for Notes {
             lines.push(line(note.line, note.level, &title(note)));
             if self.picked == Some(note.line) {
                 // Of its note: another note gets an editor of its own.
-                body = editor(BODY, &note.body).of(note.line);
+                body = editor(BODY, &note.body).called("Note").of(note.line);
             }
         }
-        row(vec![outline(NOTES, lines), body])
+        row(vec![outline(NOTES, lines).called("Notes"), body])
     }
 
     #[total]
@@ -145,7 +145,7 @@ impl App for Notes {
         let mut windows = Vec::new();
         for note in self.notes.iter() {
             if self.open.contains(&note.line) {
-                windows.push(extra(note.line, &title(note), 320, 240, editor(OWN_BODY, &note.body).of(note.line)));
+                windows.push(extra(note.line, &title(note), 320, 240, editor(OWN_BODY, &note.body).called("Note").of(note.line)));
             }
         }
         windows

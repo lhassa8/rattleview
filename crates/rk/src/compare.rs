@@ -339,6 +339,7 @@ impl Out {
     fn node(&mut self, node: &Node) {
         self.number(node.id as u64);
         self.number(node.item as u64);
+        self.text(&node.called);
         match &node.show {
             Show::Column { count } => {
                 self.word("column");
@@ -641,6 +642,10 @@ impl Out {
             Step::Hides { text } => {
                 self.word("hides");
                 self.text(text);
+            }
+            Step::Called { id, item, words } => {
+                self.both("called", *id, *item);
+                self.text(words);
             }
             Step::Holds { id, item, text } => {
                 self.both("holds", *id, *item);

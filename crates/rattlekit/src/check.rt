@@ -55,6 +55,8 @@ pub enum Step {
     Hides { text: String },
     /// A picture or a symbol with these words shows, and there is such a picture.
     Picture { words: String },
+    /// VoiceOver calls this control so (`View::called`).
+    Called { id: u32, item: u32, words: String },
     /// A field or an editor has this text.
     Holds { id: u32, item: u32, text: String },
     /// There is no such view.

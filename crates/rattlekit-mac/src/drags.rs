@@ -75,7 +75,7 @@ pub(crate) fn let_move(cell: &NSTextField, id: u32, item: u32) {
     })));
 }
 
-/// What the app takes on this window now. A question that waits is on the first one.
+/// What the app takes on this window now. None while a question waits on it.
 fn wanted(pane: &Pane) -> Drops {
     let Some(shell) = shell().filter(|_| pane.window.attachedSheet().is_none()) else { return Drops::Nothing };
     shell.drops(pane.id)

@@ -188,16 +188,16 @@ impl App for Todo {
         for task in self.tasks.iter() {
             tasks.push(
                 row(vec![
-                    grip(GRIP),
-                    toggle(DONE, "", task.done),
-                    field(TITLE, &task.title, "What is it?"),
-                    button(DELETE, "Delete", true),
+                    grip(GRIP).called(&format!("Move {}", task.title)),
+                    toggle(DONE, "", task.done).called(&format!("{}, done", task.title)),
+                    field(TITLE, &task.title, "What is it?").called("To-do"),
+                    button(DELETE, "Delete", true).called(&format!("Delete {}", task.title)),
                 ])
                 .of(task.key),
             );
         }
         column(vec![
-            row(vec![field(DRAFT, &self.draft, "New to-do"), button(ADD, "Add", !self.draft.trim().is_empty())]),
+            row(vec![field(DRAFT, &self.draft, "New to-do").called("New to-do"), button(ADD, "Add", !self.draft.trim().is_empty())]),
             scroll(LIST, column(tasks)),
             row(vec![
                 text(format!("{} left", self.left())),
