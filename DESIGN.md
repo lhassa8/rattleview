@@ -141,7 +141,7 @@ Views that come and go, our own layout, menus, dialogs, outlines, a text editor,
 
 What it doesn't do yet:
 
-- **File panels are only half checked.** `rk check` opens the real one, but then chooses a file around it: AppKit runs it in another process. Somebody has to try choosing a file by hand.
+- **File panels are only half checked.** `rk check` opens the real one, but then chooses a file around it: AppKit runs it in another process. the owner saved and opened a list by hand in the notarised to-do app, and both work.
 - **Typing is checked from AppKit's `insertText` on,** not from the keyboard, and input methods (Japanese, say) weren't tried.
 - **Nothing is saved by itself,** and an app isn't asked before its window closes. An app keeps only what the user saves.
 - **Long lists of controls are slow.** Adding a row to 1,000 rows of three controls takes about 42 ms, some of it the menu's own. A long list belongs in a table, which has no such limit but only shows text.
@@ -179,11 +179,11 @@ What it doesn't show:
 
 Signing, notarising, and updates. Needs the owner.
 
-`rk ship FOLDER PROFILE` is written: it bundles the app, signs it with the Developer ID certificate and the hardened runtime, has the signed app check itself, sends it to Apple, staples the answer to it and zips it. Apple accepted the to-do app on 2026-12-29. Its zip, unpacked and marked as downloaded, passes Gatekeeper's assessment (`spctl`) and the app's 52 steps on the Mac that made it. **Not tried on another Mac yet,** which is the check below. `rk` never sees the login, which `notarytool` keeps in the keychain.
+`rk ship FOLDER PROFILE` is written: it bundles the app, signs it with the Developer ID certificate and the hardened runtime, has the signed app check itself, sends it to Apple, staples the answer to it and zips it. Apple accepted the to-do app on 2026-12-29. Its zip, unpacked and marked as downloaded, passes Gatekeeper's assessment (`spctl`) and the app's 52 steps on the Mac that made it. the owner then opened it on another Mac. `rk` never sees the login, which `notarytool` keeps in the keychain.
 
 Updates aren't started. They need a public place to download from, and so the owner's decision.
 
-**Check:** a notarised example opens on a Mac that has never seen it.
+**Check:** a notarised example opens on a Mac that has never seen it. **Passed**, 2026-12-29, with `todo`.
 
 ## Undecided
 
