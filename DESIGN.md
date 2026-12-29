@@ -179,7 +179,7 @@ What it doesn't show:
 
 Signing, notarising, and updates. Needs the owner.
 
-`rk ship FOLDER PROFILE` is written: it bundles the app, signs it with the Developer ID certificate and the hardened runtime, has the signed app check itself, sends it to Apple, staples the answer to it and zips it. **So far it has only run with stand-ins for Apple's tools:** nothing is signed or notarised yet. `rk` never sees the login, which `notarytool` keeps in the keychain.
+`rk ship FOLDER PROFILE` is written: it bundles the app, signs it with the Developer ID certificate and the hardened runtime, has the signed app check itself, sends it to Apple, staples the answer to it and zips it. Apple accepted the to-do app on 2026-12-29. Its zip, unpacked and marked as downloaded, passes Gatekeeper's assessment (`spctl`) and the app's 52 steps on the Mac that made it. **Not tried on another Mac yet,** which is the check below. `rk` never sees the login, which `notarytool` keeps in the keychain.
 
 Updates aren't started. They need a public place to download from, and so the owner's decision.
 
