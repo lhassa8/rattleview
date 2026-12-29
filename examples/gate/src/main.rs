@@ -12,7 +12,7 @@ use std::time::Duration;
 
 fn main() {
     if std::env::var_os("CHECK").is_none() {
-        return rattlekit_mac::run::<Gate>();
+        return rattlekit_mac::main::<Gate>("dev.rattlekit.gate");
     }
     checks::run::<Gate>(|d| {
         let ms = Duration::from_millis;

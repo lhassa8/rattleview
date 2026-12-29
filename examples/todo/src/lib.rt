@@ -147,6 +147,7 @@ impl App for Todo {
                 self.asking = Asking::Nothing;
                 self.open(&text);
             }
+            Event::Restored { text } => self.open(&text),
             Event::Failed { message, .. } => self.asking = Asking::Trouble { message },
             Event::Answer { .. } | Event::Saved { .. } | Event::Canceled { .. } => self.asking = Asking::Nothing,
             _ => {}
@@ -205,6 +206,11 @@ impl App for Todo {
                 choices: vec!["OK".to_string()],
             }),
         }
+    }
+
+    #[total]
+    fn save(&self) -> Option<String> {
+        Some(file::write(&self.tasks))
     }
 
     #[total]

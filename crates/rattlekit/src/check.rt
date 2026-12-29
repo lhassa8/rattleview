@@ -1,6 +1,8 @@
 //! How an app checks itself: as a user would act, and with what it then has
 //! to show. The shell does each step on the real controls, in order.
 
+use crate::view::{Color, Font};
+
 #[derive(Clone, PartialEq, Debug, Drop)]
 pub enum Step {
     /// Clicks a button or a checkbox, which has to be enabled.
@@ -11,6 +13,9 @@ pub enum Step {
     Focus { id: u32, item: u32 },
     /// Types where the caret is.
     Type { text: String },
+    /// Types as an input method does, as for Japanese: it shows each of these where the caret is,
+    /// in place of the one before, and the last is what stays.
+    Compose { texts: Vec<String> },
     /// Return, where the caret is.
     Return,
     SelectRow { id: u32, item: u32, row: usize },
@@ -20,9 +25,13 @@ pub enum Step {
     /// Chooses this file, in a folder that is new for these checks. It goes
     /// around AppKit's own file panel, which can't be worked from here.
     File { name: String },
+    /// Quits the app and opens it again, with what it saved.
+    Reopen,
 
     /// A label or a button shows exactly this.
     Shows { text: String },
+    /// A label shows exactly this, and looks so.
+    Looks { text: String, font: Font, color: Color },
     /// None does.
     Hides { text: String },
     /// A field or an editor has this text.
@@ -37,6 +46,8 @@ pub enum Step {
     Caret { id: u32, item: u32, after: usize },
     /// A table's or an outline's number of rows, as AppKit has it.
     Rows { id: u32, item: u32, rows: usize },
+    /// What a table shows in a row's column.
+    Cell { id: u32, item: u32, row: usize, column: usize, text: String },
     /// Neither view covers any of the other, and both are inside the window.
     Apart { id: u32, item: u32, other: u32, other_item: u32 },
 }

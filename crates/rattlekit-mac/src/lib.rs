@@ -14,7 +14,7 @@ use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{
     NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate, NSBackingStoreType, NSView, NSWindow, NSWindowOrderingMode, NSWindowStyleMask,
 };
-use objc2_foundation::{NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
+use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use rattlekit::{App, Dialog, Difference, Event, Menu, Show, Size, View, Window, difference, place};
 
 pub mod checks;
@@ -22,6 +22,7 @@ mod dialogs;
 mod menus;
 mod outline;
 mod steps;
+mod store;
 mod views;
 
 use views::{Content, Native};
@@ -36,6 +37,7 @@ trait Core {
     fn cell(&self, table: u32, row: usize, column: usize) -> String;
     fn menus(&self) -> Vec<Menu>;
     fn dialog(&self) -> Option<Dialog>;
+    fn save(&self) -> Option<String>;
 }
 
 impl<A: App> Core for A {
@@ -58,11 +60,18 @@ impl<A: App> Core for A {
     fn dialog(&self) -> Option<Dialog> {
         App::dialog(self)
     }
+
+    fn save(&self) -> Option<String> {
+        App::save(self)
+    }
 }
 
 /// One window showing one app.
 pub(crate) struct Shell {
     core: RefCell<Box<dyn Core>>,
+    /// Starts the app anew.
+    make: fn() -> Box<dyn Core>,
+    store: store::Store,
     window: Retained<NSWindow>,
     content: Retained<Content>,
     shown: RefCell<View>,
@@ -100,10 +109,18 @@ pub(crate) fn send(event: Event) {
         // The queue isn't borrowed while the app runs.
         let next = shell.waiting.borrow_mut().pop_front();
         let Some(event) = next else { break };
+        let typed_in = match &event {
+            Event::Edit { id, item, .. } => Some((*id, *item)),
+            _ => None,
+        };
         shell.core.borrow_mut().update(event);
         shell.show();
+        if let Some((id, item)) = typed_in {
+            shell.correct(id, item);
+        }
     }
     shell.draining.set(false);
+    store::save_soon(&shell);
 }
 
 impl Shell {
@@ -130,6 +147,35 @@ impl Shell {
         }
         self.show_menus();
         self.show_dialog();
+    }
+
+    /// The app may not take what was typed. Its view then needn't change at
+    /// all, but the control has the typed text.
+    fn correct(&self, id: u32, item: u32) {
+        let Some(native) = self.native(id, item) else { return };
+        let node = self.shown.borrow().nodes().iter().find(|n| n.id == id && n.item == item && matches!(n.show, Show::Field { .. } | Show::Editor { .. })).cloned();
+        if let Some(node) = node {
+            native.show(&node);
+        }
+    }
+
+    /// Quits the app, as far as it can tell, and opens it again.
+    pub(crate) fn reopen(&self) {
+        self.draining.set(true);
+        self.store.save(self.core.borrow().save());
+        self.core.replace((self.make)());
+        if let Some(text) = self.store.restore() {
+            self.core.borrow_mut().update(Event::Restored { text });
+        }
+        // None of its controls stays either.
+        for view in self.natives.borrow().iter().filter_map(Native::outer) {
+            view.removeFromSuperview();
+        }
+        self.shown.replace(rattlekit::column(vec![]));
+        self.natives.replace(Rc::new(vec![Native::Nothing]));
+        self.sizes.replace(vec![Size { width: 0, height: 0 }]);
+        self.show();
+        self.draining.set(false);
     }
 
     /// Shows a view of another shape. A control that the plan keeps stays in
@@ -282,10 +328,17 @@ define_class!(
         fn quits_with_its_window(&self, _app: &NSApplication) -> bool {
             true
         }
+
+        #[unsafe(method(applicationWillTerminate:))]
+        fn quits(&self, _notification: &NSNotification) {
+            if let Some(shell) = shell() {
+                shell.store.save(shell.core.borrow().save());
+            }
+        }
     }
 );
 
-fn open<A: App + 'static>() -> (Retained<NSApplication>, Rc<Shell>) {
+fn open<A: App + 'static>(store: store::Store) -> (Retained<NSApplication>, Rc<Shell>) {
     let mtm = MainThreadMarker::new().expect("rattlekit-mac runs on the main thread");
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
@@ -310,11 +363,17 @@ fn open<A: App + 'static>() -> (Retained<NSApplication>, Rc<Shell>) {
     let content = Content::new(mtm);
     window.setContentView(Some(&content));
 
-    let core = A::new();
-    let menus = App::menus(&core);
+    let make = || Box::new(A::new()) as Box<dyn Core>;
+    let mut core = make();
+    if let Some(text) = store.restore() {
+        core.update(Event::Restored { text });
+    }
+    let menus = core.menus();
     menus::show(&menus, mtm);
     let shell = Rc::new(Shell {
-        core: RefCell::new(Box::new(core)),
+        core: RefCell::new(core),
+        make,
+        store,
         window,
         content,
         shown: RefCell::new(rattlekit::column(vec![])),
@@ -333,20 +392,22 @@ fn open<A: App + 'static>() -> (Retained<NSApplication>, Rc<Shell>) {
     shell.draining.set(false);
     shell.window.center();
     shell.window.makeKeyAndOrderFront(None);
+    shell.store.say_trouble();
     (app, shell)
 }
 
 /// Shows `A` in a window, and runs until the user quits.
-pub fn run<A: App + 'static>() {
-    let (app, _shell) = open::<A>();
+fn run<A: App + 'static>(store: store::Store) {
+    let (app, _shell) = open::<A>(store);
     app.activate();
     app.run();
 }
 
-/// What an app's `main` is: [`run`], or with `CHECK` set, the app's own checks.
-pub fn main<A: App + 'static>() {
+/// What an app's `main` is: shows it in a window until the user quits, or with
+/// `CHECK` set, does the app's own checks. `identifier` says whose saved data is whose.
+pub fn main<A: App + 'static>(identifier: &str) {
     if std::env::var_os("CHECK").is_some() {
-        checks::run::<A>(|driver| driver.steps(A::checks()));
+        checks::steps::<A>();
     }
-    run::<A>();
+    run::<A>(store::Store::of_user(identifier));
 }

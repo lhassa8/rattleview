@@ -14,4 +14,4 @@ pub use crate::app::{App, Dialog, Event, Item, Menu, Window, item, menu, separat
 pub use crate::change::{Difference, apply, difference};
 pub use crate::check::Step;
 pub use crate::place::{Layout, Place, Size, place};
-pub use crate::view::{Line, Node, Show, View, button, column, editor, field, line, outline, row, scroll, space, table, text, toggle};
+pub use crate::view::{Color, Font, Line, Node, Show, View, button, column, editor, field, line, outline, row, scroll, space, styled, table, text, toggle};

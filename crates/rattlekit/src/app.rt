@@ -28,6 +28,9 @@ pub enum Event {
     Canceled { id: u32 },
     /// The file can't be read or written.
     Failed { id: u32, message: String },
+    /// Comes first, if an earlier run left something: what `App::save` gave then. The file may
+    /// have been changed since, so this can hold any text.
+    Restored { text: String },
 }
 
 #[derive(Clone, PartialEq, Debug, Drop)]
@@ -95,6 +98,13 @@ pub trait App: Drop {
     /// `None`; an app that still asks after the answer is asking again.
     #[total]
     fn dialog(&self) -> Option<Dialog> {
+        None
+    }
+
+    /// What to keep for the next run, or `None` for an app that keeps nothing. The shell writes it
+    /// a second after something happened, and when the app quits.
+    #[total]
+    fn save(&self) -> Option<String> {
         None
     }
 

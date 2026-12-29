@@ -35,10 +35,12 @@ pub trait App: Drop {
     #[total] fn cell(&self, table: u32, row: usize, column: usize) -> String;
     #[total] fn menus(&self) -> Vec<Menu>;
     #[total] fn dialog(&self) -> Option<Dialog>;
+    #[total] fn save(&self) -> Option<String>;
     #[total] fn checks() -> Vec<Step>;
 }
 ```
 
+- **An app's data for its next run is a text** that `save` gives, and that comes back as an event. The file may hold anything, so what an app does with it is proved for any text.
 - **None has a `requires`,** so the shell can't call one wrongly. What an app relies on is an invariant of its own type (`ghost within: { count ≤ 1000 }`).
 - **All are `#[total]`.** So proved app logic can't panic or hang the window, other than by running out of stack or memory. A trait can't ask that of its methods, so each app's own say it, and the program that an app's verdict is about needs it.
 - **Menus, questions and self-checks are data too,** so an app has no Rust in it at all. An app touches files only through a dialog: the shell reads or writes the one that the user chose.
@@ -50,7 +52,7 @@ pub trait App: Drop {
 | `crates/rattlekit/model` | **AnTT** | The proofs about that difference |
 | `crates/rattlekit-mac` | Rust | The shell: windows, controls, menus, dialogs, and doing an app's checks |
 | `crates/rk` | Rust | The command that makes, runs, checks and bundles apps |
-| `examples/` | **Rattle** | `counter`, `todo` and `notes`; and `gate`, which measures, with a `main.rs` |
+| `examples/` | **Rattle** | `counter`, `todo`, `notes` and `spending`; and `gate`, which measures, with a `main.rs` |
 
 ### How the window follows the view
 
@@ -70,12 +72,13 @@ pub trait App: Drop {
 |---|---|
 | Making the computed changes to the old view gives the new one, for any two lists of the same length (`changes_give_new`) | **Proved** in AnTT, with no holes. It is about the algorithm. |
 | When views come, go or move, no old control is used twice, and each one used is of the right kind and key (`plan_is_sound`) | **Proved** in AnTT, likewise about the algorithm |
-| No function of `rattlekit` or of the three examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
-| `Counter` stays within 0 to 1000 | **Proved** likewise. Four broken copies are refused: with no limit, with an overflow, with an endless loop, and with a method that isn't `#[total]`. |
+| No function of `rattlekit` or of the four examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
+| `Counter` stays within 0 to 1000, whatever its saved file holds | **Proved** likewise. Five broken copies are refused: with no limit, with none for saved data, with an overflow, with an endless loop, and with a method that isn't `#[total]`. |
+| The chosen row of `Spending` is always one of its list's | **Proved** likewise. A copy that forgets to clear it is refused. |
 | The Rattle code of `difference` is those algorithms | Not proved. 200,000 random pairs of views agree. |
 | Views in a row or column are inside it, and don't cover each other | Not proved. 50,000 random views agree, each in a window with room for it. |
 | That the apps do the right thing beyond that, such as that the to-do list deletes only what it should | Not proved, and not stated. `rk check` tests some of it. |
-| The arm64 program does what the Rattle source means | Trusted, and tested: on Rattle's own programs, and on 300,000 random events for each example, where Rattle's binary and the Mac build agree |
+| The arm64 program does what the Rattle source means | Trusted, and tested: on Rattle's own programs, and on 100,000 or more random events for each example (`rk compare`), where Rattle's binary and the Mac build agree |
 | The shell, objc2, AppKit | Trusted. Ordinary Rust. |
 
 A verdict is about the source as Rattle's compiler reads it, and **not about the arm64 binary**. We say "proved source", never "verified app".
@@ -107,7 +110,10 @@ An app is a folder with `rk.toml` and `src/lib.rt`, which says `pub type Main = 
 2. `rk run` builds it and opens it. Errors name the `.rt` file and line.
 3. `rk check` does the app's `checks` on its real window: clicks, typing, menus, and what has to show then.
 4. `rk bundle` makes an optimized `.app`, not signed. `rk ship` signs and notarises it (phase 4).
-5. `scripts/prove.sh` proves the kit and the examples. There is no `rk prove` for other apps yet, so their green build means *built and tested*, not proved.
+5. `rk prove` proves it, and says in plain words what it can't. A green build without that means *built and tested*, not proved.
+6. `rk compare` sends it the same random events in Rattle's build and in the Mac's.
+
+[The guide](docs/GUIDE.md) goes through all of it.
 
 `rk` uses the kit in the checkout it was built from.
 
@@ -142,10 +148,9 @@ Views that come and go, our own layout, menus, dialogs, outlines, a text editor,
 What it doesn't do yet:
 
 - **File panels are only half checked.** `rk check` opens the real one, but then chooses a file around it: AppKit runs it in another process. the owner saved and opened a list by hand in the notarised to-do app, and both work.
-- **Typing is checked from AppKit's `insertText` on,** not from the keyboard, and input methods (Japanese, say) weren't tried.
-- **Nothing is saved by itself,** and an app isn't asked before its window closes. An app keeps only what the user saves.
+- **Typing is checked from AppKit's `insertText` and `setMarkedText` on,** not from the keyboard. So an input method's calls are checked (phase 5), and a real one, for Japanese say, wasn't tried.
 - **Long lists of controls are slow.** Adding a row to 1,000 rows of three controls takes about 42 ms, some of it the menu's own. A long list belongs in a table, which has no such limit but only shows text.
-- **One window per app.** No pictures, colours, fonts, dark-mode choices, drag and drop, or timers.
+- **One window per app.** No pictures, drag and drop, or timers.
 
 ### Phase 2: the proofs. Done, 2026-12-28
 
@@ -158,7 +163,7 @@ What the compiler asked for:
 - Invariants or measures for the loops of eleven functions, in `crates/rattlekit/proofs/Invariants.antt`, and four functions' contracts. The default tactic proves the rest.
 - `todo` counted what is left as `len - done`, which can't be shown not to overflow, since `filter(..).count()` has no contract in Rattle's library. It now counts what is left.
 
-Still open: that `difference` is the model's algorithm, and an `rk prove` for any app.
+Still open: that `difference` is the model's algorithm.
 
 ### Phase 3: the two builds agree. Done, 2026-12-29
 
@@ -166,14 +171,13 @@ Run the same events through the Rattle binary and the Mac build, and compare the
 
 **Check:** 100,000 random events for each example, with no difference. **Passed**, with three seeds. `scripts/agree.sh` runs it in about a minute.
 
-One program, `scripts/agree/main.rs`, is built both ways. It makes up the events, most of them what a user could do to the views on screen, and one in eight anything at all, with text that two libraries could treat differently. After each event it prints the views, how they changed, where they go, the menus and the question, and the two outputs have to be equal byte for byte. A Mac copy of the to-do list with `trim_start` for `trim` is caught.
+One program, `crates/rk/src/compare.rs`, is built both ways. It makes up the events, most of them what a user could do to the views on screen, and one in eight anything at all, with text that two libraries could treat differently. After each event it prints the views, how they changed, where they go, the menus and the question, and the two outputs have to be equal byte for byte. A Mac copy of the to-do list with `trim_start` for `trim` is caught.
 
 What it doesn't show:
 
 - **It's a test, not a proof.** Another event could still differ.
 - **The shell isn't in it.** AppKit's side, `rattlekit-mac`, has only `rk check`. The controls' sizes are random here.
 - **Rattle's binary ran through Rosetta,** not on an x86-64 processor.
-- **Only the examples are compared.** There is no `rk` command for another app.
 
 ### Phase 4: shipping
 
@@ -184,6 +188,19 @@ Signing, notarising, and updates. Needs the owner.
 Updates aren't started. They need a public place to download from, and so the owner's decision.
 
 **Check:** a notarised example opens on a Mac that has never seen it. **Passed**, 2026-12-29, with `todo`.
+
+### Phase 5: a beta. Done, 2026-12-29
+
+Someone with this repository can write a new app, prove it, and use it every day.
+
+**Check:** the app that [the guide](docs/GUIDE.md) builds passes `rk check`, `rk prove`, `rk compare` and `rk bundle`. **Passed**, with `examples/spending`. `scripts/guide.py` keeps the guide's code the same as the app's.
+
+- **`rk prove` and `rk compare`** work for any app. Proving one takes about half a minute, and a second or two if nothing changed.
+- **Apps keep their data,** written a second after a change and on quitting. A file that can't be read is left alone, and the user is told.
+- **Fonts and colours** by what they mean, for light and dark mode.
+- **A field shows what the app says,** also when the app refuses what was typed. Text that an input method still works on is left alone.
+
+What it lacks: updates, more than one window, pictures, timers, drag and drop, and the network. Nobody but Claude has written an app with it yet.
 
 ## Undecided
 

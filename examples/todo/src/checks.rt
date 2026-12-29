@@ -89,5 +89,19 @@ pub fn steps() -> Vec<Step> {
         Step::File { name: "not there.txt".to_string() },
         Step::Answer { title: "OK".to_string() },
         title(5, "Bread, rye 漢🎉!"),
+
+        // Typed with an input method, which shows its guesses in the field first.
+        Step::Focus { id: TITLE, item: 4 },
+        Step::Compose { texts: vec!["n".to_string(), "に".to_string(), "にほん".to_string(), "日本".to_string()] },
+        title(4, "日本"),
+        // The list is there again in the next run, with new keys, and what was only typed isn't.
+        Step::Focus { id: DRAFT, item: 0 },
+        typed("Eggs"),
+        Step::Reopen,
+        Step::Holds { id: DRAFT, item: 0, text: String::new() },
+        title(1, "日本"),
+        title(2, "Bread, rye 漢🎉!"),
+        Step::On { id: DONE, item: 2, on: true },
+        shows("1 left"),
     ]
 }

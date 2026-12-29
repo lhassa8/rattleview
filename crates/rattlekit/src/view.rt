@@ -20,7 +20,7 @@ pub enum Show {
     Scroll,
     /// Nothing, as large as there is room for.
     Space,
-    Text { text: String },
+    Text { text: String, font: Font, color: Color },
     Button { title: String, enabled: bool },
     Toggle { title: String, on: bool },
     Field { text: String, hint: String },
@@ -31,6 +31,30 @@ pub enum Show {
     Table { titles: Vec<String>, rows: usize, version: u64 },
     /// Lines that open and close.
     Outline { lines: Vec<Line> },
+}
+
+/// Sizes and weights that go together, as on the rest of the Mac.
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+pub enum Font {
+    Body,
+    Title,
+    Heading,
+    Small,
+    /// Every letter as wide as the next.
+    Code,
+}
+
+/// Colours by what they mean. Each suits both light and dark mode.
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+pub enum Color {
+    Normal,
+    /// For what matters less.
+    Quiet,
+    /// The one that the user chose for the Mac.
+    Accent,
+    Red,
+    Orange,
+    Green,
 }
 
 /// A line of an outline. It's in the closest line above it of a lower `level`.
@@ -119,7 +143,12 @@ pub fn space() -> View {
 
 #[total]
 pub fn text(text: String) -> View {
-    View::leaf(0, Show::Text { text })
+    styled(text, Font::Body, Color::Normal)
+}
+
+#[total]
+pub fn styled(text: String, font: Font, color: Color) -> View {
+    View::leaf(0, Show::Text { text, font, color })
 }
 
 #[total]

@@ -16,6 +16,7 @@ cargo build -q --release --all-targets || exit 1
 names=() pids=()
 start() { local name=$1; shift; "$@" > "$logs/$name" 2>&1 & names+=("$name") pids+=($!); }
 start tests cargo test -q --release
+start guide scripts/guide.py
 start clippy cargo clippy -q --release --all-targets -- -D warnings
 [ "${2:-}" ] && start model scripts/prove-model.sh "$2" "$1/antt"
 [ "${1:-}" ] && start corpus scripts/corpus.py "$1/rattle"
@@ -34,7 +35,7 @@ export CARGO_TARGET_DIR=$PWD/target/apps
 rk=target/release/rk
 fresh=$logs/fresh
 "$rk" new "$fresh" > /dev/null || failed=1
-for app in examples/counter examples/todo examples/notes "$fresh"; do
+for app in $(dirname examples/*/rk.toml) "$fresh"; do
   name=rk-$(basename "$app")
   "$rk" check "$app" > "$logs/$name" 2>&1; status=$?
   finish "$name" $status

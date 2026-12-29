@@ -5,12 +5,12 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBorderType, NSButton, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSLineBreakMode, NSMenuItem,
-    NSOutlineView, NSScrollView, NSTableColumn, NSTableView, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
-    NSTextFieldDelegate, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
+    NSBorderType, NSButton, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSLineBreakMode, NSMenuItem,
+    NSOutlineView, NSScrollView, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
+    NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
-use objc2_foundation::{NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRect, NSSize, NSString};
-use rattlekit::{Event, Node, Show, Size};
+use objc2_foundation::{NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSString};
+use rattlekit::{Color, Event, Font, Node, Show, Size};
 use std::cell::Cell;
 
 use crate::outline::{OutlineTarget, outline};
@@ -214,6 +214,39 @@ impl Target {
     }
 }
 
+/// Changes the text that the user is in, with the caret as far from the end as it was.
+fn keep_caret(editor: Option<&NSTextView>, change: impl FnOnce()) {
+    let from_end = editor.map(|e| e.string().length().saturating_sub(e.selectedRange().location + e.selectedRange().length));
+    change();
+    if let Some((editor, from_end)) = editor.zip(from_end) {
+        editor.setSelectedRange(NSRange::new(editor.string().length().saturating_sub(from_end), 0));
+    }
+}
+
+pub(crate) fn font_of(font: Font) -> Retained<NSFont> {
+    // SAFETY: AppKit's own constants.
+    let (regular, semibold) = unsafe { (NSFontWeightRegular, NSFontWeightSemibold) };
+    match font {
+        Font::Body => NSFont::systemFontOfSize(NSFont::systemFontSize()),
+        Font::Title => NSFont::systemFontOfSize_weight(22.0, semibold),
+        Font::Heading => NSFont::systemFontOfSize_weight(15.0, semibold),
+        Font::Small => NSFont::systemFontOfSize(NSFont::smallSystemFontSize()),
+        Font::Code => NSFont::monospacedSystemFontOfSize_weight(12.0, regular),
+    }
+}
+
+/// AppKit's own colours, which follow the Mac's light or dark mode.
+pub(crate) fn color_of(color: Color) -> Retained<NSColor> {
+    match color {
+        Color::Normal => NSColor::labelColor(),
+        Color::Quiet => NSColor::secondaryLabelColor(),
+        Color::Accent => NSColor::controlAccentColor(),
+        Color::Red => NSColor::systemRedColor(),
+        Color::Orange => NSColor::systemOrangeColor(),
+        Color::Green => NSColor::systemGreenColor(),
+    }
+}
+
 fn state(on: bool) -> NSInteger {
     if on { NSControlStateValueOn } else { NSControlStateValueOff }
 }
@@ -223,7 +256,11 @@ impl Native {
     pub(crate) fn show(&self, node: &Node) {
         match (self, &node.show) {
             (Native::Nothing, _) | (Native::Scroll(..), Show::Scroll) => {}
-            (Native::Text(label), Show::Text { text }) => label.setStringValue(&NSString::from_str(text)),
+            (Native::Text(label), Show::Text { text, font, color }) => {
+                label.setStringValue(&NSString::from_str(text));
+                label.setFont(Some(&font_of(*font)));
+                label.setTextColor(Some(&color_of(*color)));
+            }
             (Native::Button(button), Show::Button { title, enabled }) => {
                 button.setTitle(&NSString::from_str(title));
                 button.setEnabled(*enabled);
@@ -234,14 +271,15 @@ impl Native {
             }
             (Native::Field(field, _), Show::Field { text, hint }) => {
                 // Setting the text moves the caret, so leave what's being typed.
-                if field.stringValue().to_string() != *text {
-                    field.setStringValue(&NSString::from_str(text));
+                let editor = field.currentEditor().and_then(|e| e.downcast::<NSTextView>().ok());
+                if field.stringValue().to_string() != *text && !editor.as_ref().is_some_and(|e| e.hasMarkedText()) {
+                    keep_caret(editor.as_deref(), || field.setStringValue(&NSString::from_str(text)));
                 }
                 field.setPlaceholderString(Some(&NSString::from_str(hint)));
             }
             (Native::Editor(editor, _), Show::Editor { text }) => {
-                if editor.string().to_string() != *text {
-                    editor.setString(&NSString::from_str(text));
+                if editor.string().to_string() != *text && !editor.hasMarkedText() {
+                    keep_caret(Some(editor), || editor.setString(&NSString::from_str(text)));
                 }
             }
             (Native::Table(table, target, _), Show::Table { rows, .. }) => target.reload(table, *rows),
@@ -318,8 +356,10 @@ impl Native {
                 scroll.setDocumentView(Some(&content));
                 Native::Scroll(scroll, content)
             }
-            Show::Text { text } => {
+            Show::Text { text, font, color } => {
                 let label = NSTextField::labelWithString(&NSString::from_str(text), mtm);
+                label.setFont(Some(&font_of(*font)));
+                label.setTextColor(Some(&color_of(*color)));
                 label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
                 Native::Text(label)
             }
@@ -402,6 +442,8 @@ fn table(id: u32, item: u32, titles: &[String], rows: usize, mtm: MainThreadMark
         table.addTableColumn(&column);
     }
     table.setStyle(NSTableViewStyle::FullWidth);
+    // The first says what a row is, and gets the room that is left.
+    table.setColumnAutoresizingStyle(NSTableViewColumnAutoresizingStyle::FirstColumnOnlyAutoresizingStyle);
     table.setUsesAlternatingRowBackgroundColors(true);
     // One height for all rows: AppKit then never measures a million of them.
     table.setRowHeight(20.0);

@@ -40,6 +40,12 @@ impl App for Counter {
                 self.count = if LIMIT - self.count < step { LIMIT } else { self.count + step };
             }
             Event::Toggle { id: BY_TEN, on, .. } => self.by_ten = on,
+            // Any text can be in the file, and still the limit holds.
+            Event::Restored { text } => {
+                if let Ok(count) = text.parse::<u32>() {
+                    self.count = count.min(LIMIT);
+                }
+            }
             _ => {}
         }
     }
@@ -54,6 +60,11 @@ impl App for Counter {
                 toggle(BY_TEN, "By ten", self.by_ten),
             ]),
         ])
+    }
+
+    #[total]
+    fn save(&self) -> Option<String> {
+        Some(format!("{}", self.count))
     }
 
     #[total]
@@ -74,6 +85,10 @@ impl App for Counter {
         }
         steps.push(shows("Count: 1000"));
         steps.push(Step::Enabled { id: UP, item: 0, enabled: false });
+        steps.push(Step::Reopen);
+        steps.push(shows("Count: 1000"));
+        steps.push(click(DOWN));
+        steps.push(shows("Count: 999"));
         steps
     }
 }

@@ -1,12 +1,12 @@
 //! Sends an app random events, and prints each event and all that the shell would then read: the
-//! views, how they changed, where they go, the menus and the question. `scripts/agree.sh` builds this
-//! file with Rattle and for the Mac, and what the two print has to be the same.
+//! views, how they changed, where they go, the menus and the question. `rk compare` builds this file
+//! with Rattle and for the Mac, and what the two print has to be the same.
 //!
 //! It is Rust that Rattle accepts too. Text is printed by its characters' numbers, so that neither
 //! library's way to show a string matters.
 
-use APP::Main;
-use rattlekit::{App, Dialog, Difference, Event, Menu, Node, Show, Size, Step, View, apply, difference, place};
+use myapp::Main;
+use rattlekit::{App, Color, Dialog, Difference, Event, Font, Menu, Node, Show, Size, Step, View, apply, difference, place};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;
@@ -67,7 +67,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(11) {
+        match self.below(12) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -78,6 +78,7 @@ impl Random {
             7 => Event::Opened { id, name: self.text(), text: self.text() },
             8 => Event::Saved { id, name: self.text() },
             9 => Event::Canceled { id },
+            10 => Event::Restored { text: self.text() },
             _ => Event::Failed { id, message: self.text() },
         }
     }
@@ -241,6 +242,10 @@ impl Out {
                 self.both("failed", *id, 0);
                 self.text(message);
             }
+            Event::Restored { text } => {
+                self.word("restored");
+                self.text(text);
+            }
         }
     }
 
@@ -258,9 +263,10 @@ impl Out {
             }
             Show::Scroll => self.word("scroll"),
             Show::Space => self.word("space"),
-            Show::Text { text } => {
+            Show::Text { text, font, color } => {
                 self.word("text");
                 self.text(text);
+                self.look(*font, *color);
             }
             Show::Button { title, enabled } => {
                 self.word("button");
@@ -298,6 +304,24 @@ impl Out {
                 }
             }
         }
+    }
+
+    fn look(&mut self, font: Font, color: Color) {
+        self.word(match font {
+            Font::Body => "body",
+            Font::Title => "title",
+            Font::Heading => "heading",
+            Font::Small => "small",
+            Font::Code => "code",
+        });
+        self.word(match color {
+            Color::Normal => "normal",
+            Color::Quiet => "quiet",
+            Color::Accent => "accent",
+            Color::Red => "red",
+            Color::Orange => "orange",
+            Color::Green => "green",
+        });
     }
 
     fn view(&mut self, view: &View) {
@@ -412,6 +436,18 @@ impl Out {
                 self.word("type");
                 self.text(text);
             }
+            Step::Compose { texts } => {
+                self.word("compose");
+                for text in texts.iter() {
+                    self.text(text);
+                }
+            }
+            Step::Reopen => self.word("reopen"),
+            Step::Looks { text, font, color } => {
+                self.word("looks");
+                self.text(text);
+                self.look(*font, *color);
+            }
             Step::Return => self.word("return"),
             Step::SelectRow { id, item, row } => {
                 self.both("row", *id, *item);
@@ -458,6 +494,12 @@ impl Out {
                 self.both("rows", *id, *item);
                 self.number(*rows as u64);
             }
+            Step::Cell { id, item, row, column, text } => {
+                self.both("cell", *id, *item);
+                self.number(*row as u64);
+                self.number(*column as u64);
+                self.text(text);
+            }
             Step::Apart { id, item, other, other_item } => {
                 self.both("apart", *id, *item);
                 self.both("from", *other, *other_item);
@@ -490,10 +532,17 @@ fn main() {
     // Some users do the same thing many times over, which is how a counter gets to its limit.
     let mut last = random.any();
     let mut turns = 1;
+    let mut kept = None;
     for at in 0..EVENTS {
         if at % LIFE == 0 {
             turns = [1, 1, 2, 60][random.below(4) as usize];
             app = Main::new();
+            // Every other life goes on with what the one before it saved.
+            if let Some(text) = kept.take() {
+                if random.one_in(2) {
+                    app.update(Event::Restored { text });
+                }
+            }
             view = app.view();
             out.word("new");
             out.view(&view);
@@ -511,11 +560,21 @@ fn main() {
         out.layout(&next, &mut random);
         out.menus(&app.menus());
         out.dialog(&app.dialog());
+        out.word("saves");
+        let saved = app.save();
+        // Long, and mostly as it was.
+        if saved == kept {
+            out.word("the same");
+        } else if let Some(saved) = &saved {
+            out.text(saved);
+        }
+        out.end();
         out.word("cell");
         out.text(&app.cell(random.number(), random.place(), random.place()));
         out.end();
         out.print();
         view = next;
+        kept = saved;
     }
     out.word("done");
     out.number(EVENTS);

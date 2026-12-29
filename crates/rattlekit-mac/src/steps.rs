@@ -1,6 +1,6 @@
 //! Does an app's own checks (`App::checks`) on its real controls.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use objc2::MainThreadOnly;
 use objc2_app_kit::{NSControlStateValueOn, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
@@ -9,22 +9,19 @@ use rattlekit::Step;
 
 use crate::checks::Driver;
 use crate::menus;
-use crate::views::Native;
+use crate::views::{Native, color_of, font_of};
 
 impl Driver {
     /// Does each step, and reports it.
-    pub fn steps(&mut self, steps: Vec<Step>) {
-        let folder = std::env::temp_dir().join(format!("rattlekit-checks-{}", std::process::id()));
-        std::fs::create_dir_all(&folder).expect("a folder for the checks' files");
+    pub(crate) fn steps(&mut self, steps: Vec<Step>, folder: &Path) {
         if steps.is_empty() {
             self.check("has checks", false, "the app has none: give it `fn checks`");
         }
         for step in steps {
-            let (pass, seen) = self.step(&step, &folder);
+            let (pass, seen) = self.step(&step, folder);
             self.check(&format!("{step:?}"), pass, seen);
             self.settle(20);
         }
-        let _ = std::fs::remove_dir_all(folder);
     }
 
     /// The text view that has the caret.
@@ -38,7 +35,7 @@ impl Driver {
         Some(view.convertRect_toView(view.alignmentRectForFrame(view.bounds()), None))
     }
 
-    fn step(&self, step: &Step, folder: &std::path::Path) -> (bool, String) {
+    fn step(&self, step: &Step, folder: &Path) -> (bool, String) {
         let native = |id: &u32, item: &u32| self.shell.native(*id, *item);
         let done = |done: bool, why: &str| (done, if done { String::new() } else { why.to_string() });
         match step {
@@ -76,6 +73,23 @@ impl Driver {
                 }
                 done(view.is_some(), "no field or editor has the caret")
             }
+            Step::Compose { texts } => {
+                let view = self.caret();
+                let selection = NSRange::new(NSNotFound as usize, 0);
+                for (at, text) in texts.iter().enumerate() {
+                    let Some(view) = self.caret() else { break };
+                    let new = NSString::from_str(text);
+                    // SAFETY: a string, and the range that means what is marked now, or else the selection.
+                    unsafe {
+                        if at + 1 == texts.len() {
+                            view.insertText_replacementRange(&new, selection);
+                        } else {
+                            view.setMarkedText_selectedRange_replacementRange(&new, NSRange::new(new.length(), 0), selection);
+                        }
+                    }
+                }
+                done(view.is_some(), "no field or editor has the caret")
+            }
             Step::Return => {
                 let view = self.caret();
                 if let Some(view) = &view {
@@ -108,6 +122,21 @@ impl Driver {
                 done(self.shell.dialogs.choose_file(&path, &self.shell.window), "no question for a file")
             }
 
+            Step::Reopen => {
+                self.shell.reopen();
+                (true, String::new())
+            }
+
+            Step::Looks { text, font, color } => {
+                let natives = self.shell.natives.borrow();
+                let looks: Vec<bool> = natives.iter().filter_map(|n| match n {
+                    Native::Text(label) if label.stringValue().to_string() == *text => {
+                        Some(label.font().as_deref() == Some(&*font_of(*font)) && label.textColor().as_deref() == Some(&*color_of(*color)))
+                    }
+                    _ => None,
+                }).collect();
+                (looks.contains(&true), if looks.is_empty() { "no label shows it".into() } else { "it looks otherwise".into() })
+            }
             Step::Shows { text } => (self.labels().contains(text), format!("{:?}", self.labels())),
             Step::Hides { text } => (!self.labels().contains(text), format!("{:?}", self.labels())),
             Step::Holds { id, item, text } => {
@@ -149,6 +178,15 @@ impl Driver {
                     _ => None,
                 };
                 (now == Some(*rows as isize), format!("{now:?}"))
+            }
+            Step::Cell { id, item, row, column, text } => {
+                let shown = match native(id, item) {
+                    Some(Native::Table(table, ..)) if (*row as isize) < table.numberOfRows() && (*column as isize) < table.numberOfColumns() => {
+                        crate::checks::cell(&table, &self.shell, *row, *column)
+                    }
+                    _ => None,
+                };
+                (shown.as_ref() == Some(text), format!("{shown:?}"))
             }
             Step::Apart { id, item, other, other_item } => {
                 let Some((a, b)) = self.frame(*id, *item).zip(self.frame(*other, *other_item)) else { return (false, "no such view".into()) };

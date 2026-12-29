@@ -1,0 +1,241 @@
+//! What was spent, against a budget. The guide (docs/GUIDE.md) builds this app.
+
+pub mod money;
+
+use rattlekit::{App, Color, Dialog, Event, Font, Menu, Step, View, Window, button, column, field, item, menu, row, space, styled, table};
+
+const WHAT: u32 = 1;
+const AMOUNT: u32 = 2;
+const ADD: u32 = 3;
+const LIST: u32 = 4;
+const DELETE: u32 = 5;
+const DELETE_ALL: u32 = 6;
+
+/// In cents.
+const BUDGET: u64 = 500_00;
+
+#[derive(Clone, PartialEq, Drop)]
+struct Entry {
+    what: String,
+    cents: u32,
+}
+
+#[derive(Drop)]
+pub struct Spending {
+    entries: Vec<Entry>,
+    what: String,
+    amount: String,
+    chosen: Option<usize>,
+    /// Another number for each change of the list, so that the table asks again.
+    version: u64,
+    asking: bool,
+    /// The chosen row is one of the list's.
+    ghost chosen_is_there: { (row : ℕ) → chosen ≡ Some row → row < length entries },
+}
+
+/// What `rk` runs.
+pub type Main = Spending;
+
+/// The entries in what `save` wrote: a line for each, with its amount first.
+#[total]
+fn read(text: &str) -> Vec<Entry> {
+    let mut entries = Vec::new();
+    for line in text.lines() {
+        if let Some((amount, what)) = line.split_once(" ") {
+            if let Some(cents) = money::read(amount) {
+                entries.push(Entry { what: what.to_string(), cents });
+            }
+        }
+    }
+    entries
+}
+
+impl Spending {
+    #[total]
+    fn add(&mut self) {
+        let what = self.what.trim().to_string();
+        if what.is_empty() {
+            return;
+        }
+        if let Some(cents) = money::read(&self.amount) {
+            self.entries.push(Entry { what, cents });
+            self.version = self.version.wrapping_add(1);
+            self.what = String::new();
+            self.amount = String::new();
+        }
+    }
+
+    #[total]
+    fn delete(&mut self) {
+        if let Some(row) = self.chosen {
+            // Can't panic: the invariant says that there is such a row.
+            self.chosen = None;
+            self.entries.remove(row);
+            self.version = self.version.wrapping_add(1);
+        }
+    }
+
+    #[total]
+    fn total(&self) -> u64 {
+        let mut total = 0u64;
+        for entry in self.entries.iter() {
+            total = total.saturating_add(entry.cents as u64);
+        }
+        total
+    }
+}
+
+impl App for Spending {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Spending".to_string(), width: 440, height: 420 }
+    }
+
+    #[total]
+    fn new() -> Spending {
+        Spending { entries: Vec::new(), what: String::new(), amount: String::new(), chosen: None, version: 0, asking: false }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Edit { id: WHAT, text, .. } => self.what = text,
+            Event::Edit { id: AMOUNT, text, .. } => {
+                // Anything else isn't taken, and the field goes back to what it had.
+                if text.is_empty() || money::read(&text).is_some() {
+                    self.amount = text;
+                }
+            }
+            Event::Click { id: ADD, .. } | Event::Submit { .. } => self.add(),
+            Event::Select { id: LIST, row, .. } => {
+                self.chosen = match row {
+                    Some(row) if row < self.entries.len() => Some(row),
+                    _ => None,
+                };
+            }
+            Event::Click { id: DELETE, .. } => self.delete(),
+            Event::Click { id: DELETE_ALL, .. } => self.asking = true,
+            Event::Answer { id: DELETE_ALL, choice } => {
+                self.asking = false;
+                if choice == 0 {
+                    self.chosen = None;
+                    self.entries.clear();
+                    self.version = self.version.wrapping_add(1);
+                }
+            }
+            Event::Restored { text } => {
+                self.chosen = None;
+                self.entries = read(&text);
+            }
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let total = self.total();
+        let ready = !self.what.trim().is_empty() && money::read(&self.amount).is_some();
+        let (left, color) = if total > BUDGET {
+            (format!("{} over", money::write(total - BUDGET)), Color::Red)
+        } else {
+            (format!("{} left", money::write(BUDGET - total)), Color::Green)
+        };
+        column(vec![
+            row(vec![styled(money::write(total), Font::Title, Color::Normal), space(), styled(left, Font::Heading, color)]),
+            styled(format!("of {} this month", money::write(BUDGET)), Font::Small, Color::Quiet),
+            row(vec![field(WHAT, &self.what, "What for?"), field(AMOUNT, &self.amount, "0.00"), button(ADD, "Add", ready)]),
+            table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version),
+            row(vec![space(), button(DELETE, "Delete", self.chosen.is_some())]),
+        ])
+    }
+
+    #[total]
+    fn cell(&self, _table: u32, row: usize, column: usize) -> String {
+        match (self.entries.get(row), column) {
+            (Some(entry), 0) => entry.what.clone(),
+            (Some(entry), 1) => money::write(entry.cents as u64),
+            _ => String::new(),
+        }
+    }
+
+    #[total]
+    fn menus(&self) -> Vec<Menu> {
+        vec![menu("List", vec![item(DELETE_ALL, "Delete All…", "", !self.entries.is_empty())])]
+    }
+
+    #[total]
+    fn dialog(&self) -> Option<Dialog> {
+        if self.asking {
+            Some(Dialog::Ask {
+                id: DELETE_ALL,
+                title: "Delete all entries?".to_string(),
+                message: "You can’t undo this.".to_string(),
+                choices: vec!["Delete".to_string(), "Cancel".to_string()],
+            })
+        } else {
+            None
+        }
+    }
+
+    #[total]
+    fn save(&self) -> Option<String> {
+        let mut text = String::new();
+        for entry in self.entries.iter() {
+            text.push_str(&money::write(entry.cents as u64));
+            text.push_str(" ");
+            // A line is one entry.
+            text.push_str(&entry.what.replace("\n", " "));
+            text.push_str("\n");
+        }
+        Some(text)
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        let typed = |text: &str| Step::Type { text: text.to_string() };
+        let shows = |text: &str| Step::Shows { text: text.to_string() };
+        let cell = |row: usize, column: usize, text: &str| Step::Cell { id: LIST, item: 0, row, column, text: text.to_string() };
+        let click = |id: u32| Step::Click { id, item: 0 };
+        let focus = |id: u32| Step::Focus { id, item: 0 };
+        vec![
+            shows("0.00"),
+            Step::Looks { text: "500.00 left".to_string(), font: Font::Heading, color: Color::Green },
+            Step::Enabled { id: ADD, item: 0, enabled: false },
+            focus(WHAT),
+            typed("Rent"),
+            focus(AMOUNT),
+            // Only an amount is taken.
+            typed("4x5-0.5.09"),
+            Step::Holds { id: AMOUNT, item: 0, text: "450.50".to_string() },
+            Step::Caret { id: AMOUNT, item: 0, after: 6 },
+            Step::Return,
+            Step::Rows { id: LIST, item: 0, rows: 1 },
+            cell(0, 0, "Rent"),
+            cell(0, 1, "450.50"),
+            shows("49.50 left"),
+            focus(WHAT),
+            typed("Books"),
+            focus(AMOUNT),
+            typed("60"),
+            click(ADD),
+            Step::Looks { text: "10.50 over".to_string(), font: Font::Heading, color: Color::Red },
+            // The last row goes, and with it the choice.
+            Step::Enabled { id: DELETE, item: 0, enabled: false },
+            Step::SelectRow { id: LIST, item: 0, row: 1 },
+            Step::Enabled { id: DELETE, item: 0, enabled: true },
+            Step::Reopen,
+            Step::Rows { id: LIST, item: 0, rows: 2 },
+            cell(1, 0, "Books"),
+            Step::Enabled { id: DELETE, item: 0, enabled: false },
+            Step::SelectRow { id: LIST, item: 0, row: 0 },
+            click(DELETE),
+            cell(0, 0, "Books"),
+            shows("440.00 left"),
+            Step::Choose { title: "Delete All…".to_string() },
+            Step::Answer { title: "Delete".to_string() },
+            Step::Rows { id: LIST, item: 0, rows: 0 },
+            Step::Reopen,
+            shows("500.00 left"),
+        ]
+    }
+}

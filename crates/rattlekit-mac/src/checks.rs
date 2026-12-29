@@ -15,6 +15,7 @@ use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSIndexSet, NSNotification,
 use objc2_quartz_core::CATransaction;
 use rattlekit::App;
 
+use crate::store::Store;
 use crate::views::Native;
 use crate::{Shell, open};
 
@@ -30,7 +31,22 @@ pub struct Driver {
 /// Opens `A`, runs `checks`, and ends the process.
 pub fn run<A: App + 'static>(checks: impl FnOnce(&mut Driver)) -> ! {
     let start = Instant::now();
-    let (app, shell) = open::<A>();
+    run_with::<A>(start, Store::at(None), checks)
+}
+
+/// Does the app's own checks (`App::checks`), with a new folder for its files.
+pub(crate) fn steps<A: App + 'static>() -> ! {
+    let folder = std::env::temp_dir().join(format!("rattlekit-checks-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).expect("a folder for the checks' files");
+    let store = Store::at(Some(folder.join("saved/data.txt")));
+    run_with::<A>(Instant::now(), store, |driver| {
+        driver.steps(A::checks(), &folder);
+        let _ = std::fs::remove_dir_all(&folder);
+    })
+}
+
+fn run_with<A: App + 'static>(start: Instant, store: Store, checks: impl FnOnce(&mut Driver)) -> ! {
+    let (app, shell) = open::<A>(store);
     app.finishLaunching();
     draw(&shell);
     let mut driver = Driver { app, shell, failed: 0, opened_in: start.elapsed() };
@@ -83,6 +99,14 @@ impl Display for Times {
         let (p50, p99, max) = (self.percentile(50), self.percentile(99), self.percentile(100));
         write!(f, "p50 {p50:.2?}, p99 {p99:.2?}, max {max:.2?} of {} (with waiting: p99 {:.2?})", self.work.len(), percentile(&self.passed, 99))
     }
+}
+
+/// The text that a table shows in a cell, scrolling to it.
+pub(crate) fn cell(table: &NSTableView, shell: &Shell, row: usize, column: usize) -> Option<String> {
+    table.scrollRowToVisible(row as isize);
+    draw(shell);
+    let view = table.viewAtColumn_row_makeIfNecessary(column as isize, row as isize, false)?;
+    Some(view.downcast::<NSTextField>().ok()?.stringValue().to_string())
 }
 
 impl Driver {
@@ -188,11 +212,7 @@ impl Driver {
 
     /// The text that the first table shows in a cell, scrolling to it.
     pub fn cell(&self, row: usize, column: usize) -> Option<String> {
-        let table = self.table()?;
-        table.scrollRowToVisible(row as isize);
-        draw(&self.shell);
-        let view = table.viewAtColumn_row_makeIfNecessary(column as isize, row as isize, false)?;
-        Some(view.downcast::<NSTextField>().ok()?.stringValue().to_string())
+        cell(&*self.table()?, &self.shell, row, column)
     }
 
     /// Selects a row of the first table.

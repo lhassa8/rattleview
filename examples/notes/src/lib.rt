@@ -32,6 +32,46 @@ fn title(note: &Note) -> String {
     }
 }
 
+/// All of the notes as text: a line that says which kind starts each, and its own lines follow,
+/// with a tab before every one.
+#[total]
+fn write(notes: &[Note]) -> String {
+    let mut text = String::new();
+    for note in notes.iter() {
+        text.push_str(if note.level == 0 { "folder" } else { "note" });
+        for line in note.body.split('\n') {
+            text.push_str("\n\t");
+            text.push_str(line);
+        }
+        text.push_str("\n");
+    }
+    text
+}
+
+/// The notes in what `write` gave, with new `line`s. Leaves out what it doesn't know.
+#[total]
+fn read(text: &str) -> Vec<Note> {
+    let mut notes: Vec<Note> = Vec::new();
+    let mut last_line = 0u32;
+    let mut is_first = true;
+    for line in text.split('\n') {
+        if let Some(body) = line.strip_prefix("\t") {
+            if let Some(note) = notes.last_mut() {
+                if !is_first {
+                    note.body.push_str("\n");
+                }
+                note.body.push_str(body);
+                is_first = false;
+            }
+        } else if (line == "folder" || line == "note") && last_line < u32::MAX {
+            last_line += 1;
+            notes.push(Note { line: last_line, level: if line == "folder" { 0 } else { 1 }, body: String::new() });
+            is_first = true;
+        }
+    }
+    notes
+}
+
 impl App for Notes {
     #[total]
     fn window() -> Window {
@@ -53,6 +93,13 @@ impl App for Notes {
                     if note.line == item {
                         note.body = text.clone();
                     }
+                }
+            }
+            Event::Restored { text } => {
+                let notes = read(&text);
+                if let Some(last) = notes.last() {
+                    self.last_line = last.line;
+                    self.notes = notes;
                 }
             }
             Event::Click { id: NEW, .. } => {
@@ -86,6 +133,11 @@ impl App for Notes {
     }
 
     #[total]
+    fn save(&self) -> Option<String> {
+        Some(write(&self.notes))
+    }
+
+    #[total]
     fn checks() -> Vec<Step> {
         vec![
             Step::Shows { text: "Choose a note.".to_string() },
@@ -107,6 +159,13 @@ impl App for Notes {
             Step::PickLine { id: NOTES, item: 0, line: 4 },
             Step::Holds { id: BODY, item: 4, text: String::new() },
             Step::Gone { id: BODY, item: 2 },
+            Step::PickLine { id: NOTES, item: 0, line: 2 },
+            Step::Holds { id: BODY, item: 2, text: "Shopping\nMilk\nEggs ×12".to_string() },
+            // All of them are there in the next run, also the empty one.
+            Step::Reopen,
+            Step::Rows { id: NOTES, item: 0, rows: 4 },
+            Step::PickLine { id: NOTES, item: 0, line: 4 },
+            Step::Holds { id: BODY, item: 4, text: String::new() },
             Step::PickLine { id: NOTES, item: 0, line: 2 },
             Step::Holds { id: BODY, item: 2, text: "Shopping\nMilk\nEggs ×12".to_string() },
         ]

@@ -1,45 +1,52 @@
 #!/bin/bash
-# Proves the kit and the apps, and checks that broken copies of the counter get no proof. Runs in the
+# Proves the kit and the apps, and checks that broken copies of them get no proof. Runs in the
 # container that scripts/prove.sh starts, where this repository is at $REPO.
 #
 #   kit.sh            everything
 #   kit.sh APP...     only those examples
 source "${REPO:?}/scripts/prove/steps.sh"
 source "$REPO/scripts/prove/apps.sh"
+SHARED=$OUT LOGS=$(mktemp -d)
 
-# app CRATE FOLDER: proves an app's crate, and then a program with a total `main` that runs the app's
-# methods. A trait can't say that its methods end, so that `main` is what needs each app's to.
-app() {
-  local crate=$1 main=main_$1
-  prove_app "$crate" "$2" || return 1
-  mkdir -p "$OUT/$main.crate/src" "$OUT/$main.crate/proofs"
-  sed "s/APP/$crate/" "$REPO/scripts/prove/main.rt" > "$OUT/$main.crate/src/main.rt"
-  cp "$REPO/scripts/prove/main.antt" "$OUT/$main.crate/proofs/Lib.antt"
-  program_for "$crate" "$main" || return 1
-  "$OUT/$main" || { echo "the proved program of $crate exits with $?"; return 1; }
-  echo "PROVED $crate"
+# proved NAME FOLDER
+proved() {
+  if (into "$1" && prove_app "$2") > "$LOGS/$1" 2>&1; then echo "PROVED $1"; else echo "FAIL: $1 isn't proved:"; head -60 "$LOGS/$1"; return 1; fi
 }
 
-# refused NAME PATTERN SED: a copy of the counter, edited so, has to fail with a message like that.
+# refused APP NAME PATTERN SED: a copy of that example, edited so, has to fail with a message like that.
 refused() {
-  local name=broken_$1 at=$OUT/broken_$1.crate log=$OUT/broken_$1.txt
-  rm -rf "$at"; cp -R "$REPO/examples/counter" "$at"; rm -rf "$at/target"
+  local from=$REPO/examples/$1/src; shift
+  local at=$LOGS/$1.app log=$LOGS/broken_$1
+  mkdir "$at"; cp -R "$from" "$at/src"
   sed -i "$3" "$at/src/lib.rt"
-  ! cmp -s "$at/src/lib.rt" "$REPO/examples/counter/src/lib.rt" || { echo "the edit for $1 changed nothing"; return 1; }
-  if (app "$name" "$at") > "$log" 2>&1; then echo "FAIL: $1 is proved"; return 1; fi
+  ! cmp -s "$at/src/lib.rt" "$from/lib.rt" || { echo "FAIL: the edit for $1 changed nothing"; return 1; }
+  if (into "broken_$1" && prove_app "$at") > "$log" 2>&1; then echo "FAIL: $1 is proved"; return 1; fi
   grep -q "$2" "$log" || { echo "FAIL: $1 is refused, but not for that:"; head -30 "$log"; return 1; }
   echo "REFUSED $1: $(grep -m1 "$2" "$log" | sed 's/^ *//' | cut -c1-150)"
 }
 
-logic
-library
-prove_library rattlekit
+prove_kit
 echo "PROVED rattlekit"
-apps=("$@"); [ $# -gt 0 ] || apps=(counter todo notes)
-for it in "${apps[@]}"; do app "$it" "$REPO/examples/$it"; done
+apps=("$@")
+[ $# -gt 0 ] || for it in "$REPO"/examples/*/rk.toml; do it=${it%/rk.toml}; apps+=("${it##*/}"); done
+# They need nothing of each other, so some run at once: as many as the memory is for.
+jobs=() bad=0
+start() { while [ "$(jobs -rp | wc -l)" -ge "${AT_ONCE:-4}" ]; do sleep 0.1; done; OUT=$SHARED "$@" & jobs+=($!); }
+for it in "${apps[@]}"; do start proved "$it" "$REPO/examples/$it"; done
+# What `rk new` starts an app with.
+mkdir -p "$LOGS/fresh/src"; cp "$REPO/crates/rk/src/new.rt" "$LOGS/fresh/src/lib.rt"
+[ $# -gt 0 ] || start proved a_new_app "$LOGS/fresh"
 if [[ " ${apps[*]} " = *" counter "* ]]; then
-  refused no_limit 'within\|invariant_of' 's/self.count = if LIMIT - self.count < step { LIMIT } else { self.count + step };/self.count = self.count.saturating_add(step);/'
-  refused overflow 'overflow_sub' 's/if self.count < step { 0 } else { self.count - step }/self.count - step/'
-  refused endless 'smaller\|measure' 's/^        let step = if self.by_ten { 10 } else { 1 };/        let step = if self.by_ten { 10 } else { 1 }; while step > 0 {}/'
-  refused not_total '`Counter::update` lets it run forever or panic' '/fn update/{x;s/.*//;x}; /#\[total\]/{N;/fn update/s/ *#\[total\]\n//}'
+  start refused counter no_limit 'within\|invariant_of' 's/self.count = if LIMIT - self.count < step { LIMIT } else { self.count + step };/self.count = self.count.saturating_add(step);/'
+  start refused counter overflow 'overflow_sub' 's/if self.count < step { 0 } else { self.count - step }/self.count - step/'
+  start refused counter endless 'smaller\|measure' 's/^        let step = if self.by_ten { 10 } else { 1 };/        let step = if self.by_ten { 10 } else { 1 }; while step > 0 {}/'
+  start refused counter not_total '`Counter::update` lets it run forever or panic' '/fn update/{x;s/.*//;x}; /#\[total\]/{N;/fn update/s/ *#\[total\]\n//}'
+  start refused counter unlimited_data 'invariant_of' 's/count.min(LIMIT)/count/'
 fi
+if [[ " ${apps[*]} " = *" spending "* ]]; then
+  start refused spending stale_choice 'invariant_of' 's/^            self.chosen = None;$//'
+fi
+for it in "${jobs[@]}"; do wait "$it" || bad=1; done
+rm -rf "$LOGS"
+echo "most memory at once: $(($(cat /sys/fs/cgroup/memory.peak 2> /dev/null || echo 0) / 1048576)) MB"
+exit $bad

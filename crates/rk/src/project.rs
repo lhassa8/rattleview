@@ -6,7 +6,9 @@ use std::path::{Path, PathBuf};
 use rattle_erase::build::{erase_tree, write_if_changed};
 
 /// The kit's crates, in the checkout that `rk` was built from.
-const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+pub const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/..");
+/// As in Rattle, arithmetic never wraps silently, and a panic ends the process.
+pub const PROFILES: &str = "[profile.dev]\noverflow-checks = true\npanic = \"abort\"\n\n[profile.release]\noverflow-checks = true\npanic = \"abort\"\n\n[workspace]\n";
 pub const OLDEST_MACOS: &str = "14.0";
 
 #[derive(Debug, PartialEq)]
@@ -98,20 +100,10 @@ path = "main.rs"
 rattlekit = {{ path = '{CRATES}/rattlekit' }}
 rattlekit-mac = {{ path = '{CRATES}/rattlekit-mac' }}
 
-# As in Rattle, arithmetic never wraps silently, and a panic ends the process.
-[profile.dev]
-overflow-checks = true
-panic = "abort"
-
-[profile.release]
-overflow-checks = true
-panic = "abort"
-
-[workspace]
-"#
+{PROFILES}"#
         );
         write_if_changed(&made.join("Cargo.toml"), &manifest)?;
-        write_if_changed(&made.join("main.rs"), "fn main() {\n    rattlekit_mac::main::<rattle_app::Main>();\n}\n")?;
+        write_if_changed(&made.join("main.rs"), &format!("fn main() {{\n    rattlekit_mac::main::<rattle_app::Main>(\"{}\");\n}}\n", self.identifier))?;
         let lock = made.join("Cargo.lock");
         if !lock.exists() {
             // The versions that the kit is tested with.

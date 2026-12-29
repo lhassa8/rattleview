@@ -32,11 +32,19 @@ below() {
   visit "$1"
 }
 
+# digest INPUT: what an input is, for a key. What a step wrote has a key already, which says all that it was made
+# from, and is quicker to read than the hundreds of megabytes that some are.
+digest() {
+  local key=$1.key
+  case $1 in *.contracts.*) key=${1%.*}.key ;; esac
+  if [ -f "$key" ]; then echo "$1"; cat "$key"; else find -L "$1" -type f -print0 | sort -z | xargs -0 -r sha256sum; fi
+}
+
 # run OUTPUT INPUT... -- STEP ARGUMENT...
 run() {
   local output=$1 inputs=() key start=$SECONDS; shift
   while [ "$1" != -- ]; do inputs+=("$1"); shift; done; shift
-  key=$({ sha256sum < "$RATTLE"; printf '%s\0' "$@"; for it in "${inputs[@]}"; do find -L "$it" -type f -print0 | sort -z | xargs -0 -r sha256sum; done; } | sha256sum)
+  key=$({ stat -c '%s %Y' "$RATTLE"; printf '%s\0' "$@"; for it in "${inputs[@]}"; do digest "$it"; done; } | sha256sum)
   if [ -e "$output" ] && [ "$(cat "$output.key" 2> /dev/null)" = "$key" ]; then return; fi
   rm -rf "$output" "$output.key" "$output.cache"
   if ! "$RATTLE" "$1" --output "$output" "${@:2}" > "$output.log" 2>&1; then

@@ -188,6 +188,17 @@ impl Eraser<'_> {
             end += 1;
         }
         self.cut(at, end);
+        // Its doc comment goes too: rustc refuses one that has nothing below it.
+        let start = self.tokens[at].start;
+        let mut above = self.text[..start].rfind('\n').map_or(0, |i| i + 1);
+        while above > 0 {
+            let line = self.text[..above - 1].rfind('\n').map_or(0, |i| i + 1);
+            if !self.text[line..above].trim_start().starts_with("///") {
+                break;
+            }
+            self.cuts.push((line, above));
+            above = line;
+        }
         Ok(end)
     }
 
@@ -330,6 +341,7 @@ mod tests {
     #[test]
     fn ghosts() {
         assert_eq!(squeezed("struct E { n: u8, ghost even: { n % 2 ≡ 0 }, }"), "struct E { n: u8, }");
+        assert_eq!(squeezed("struct E {\n/// N.\nn: u8,\n/// Even,\n  /// always.\nghost even: { n % 2 ≡ 0 },\n}"), "struct E { /// N. n: u8, }");
         assert_eq!(squeezed("ghost { from std.List use map }; fn f() {}"), "fn f() {}");
         assert_eq!(squeezed("impl<T> Model for S<T> { ghost Value = { List T }; } fn f() {}"), "fn f() {}");
         assert_eq!(squeezed("impl Score for Card { ghost value = { λ it. it.rank }; fn s() {} }"), "impl Score for Card { fn s() {} }");

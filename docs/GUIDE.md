@@ -1,0 +1,142 @@
+# Writing an app
+
+This builds [`examples/spending`](../examples/spending): a list of what was spent, against a budget. You need no Rattle to start. It reads like Rust, and most proofs are found for you.
+
+You need macOS on Apple silicon and Rust 1.88 or later. `rk prove` and `rk compare` also need Docker and Rattle's compiler ([how to build it](../README.md)); everything else works without them.
+
+```bash
+cargo install --path crates/rk
+rk new spending
+cd spending
+rk run
+```
+
+`rk new` makes `rk.toml` (the app's name, its identifier and its version) and `src/lib.rt`, a small app that works. Change it as you read on. `rk run` builds and opens it, and names the line if something is wrong.
+
+## An app is data, and functions that always end
+
+```rattle
+#[derive(Drop)]
+pub struct Spending {
+    entries: Vec<Entry>,
+    what: String,
+    amount: String,
+    chosen: Option<usize>,
+```
+
+- **`new`** gives the app as it starts.
+- **`update`** gets an `Event`, such as a click or typed text, and is the only place that changes the app.
+- **`view`** gives what the window has to show. You never touch a control: the kit changes those on screen to match, and they keep their focus and caret.
+
+`pub type Main = Spending;` tells `rk` which type is the app. Write `#[total]` above every function. It says that the function always ends and never panics, and `rk prove` holds you to it.
+
+## Views
+
+```rattle
+        column(vec![
+            row(vec![styled(money::write(total), Font::Title, Color::Normal), space(), styled(left, Font::Heading, color)]),
+            styled(format!("of {} this month", money::write(BUDGET)), Font::Small, Color::Quiet),
+            row(vec![field(WHAT, &self.what, "What for?"), field(AMOUNT, &self.amount, "0.00"), button(ADD, "Add", ready)]),
+            table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version),
+            row(vec![space(), button(DELETE, "Delete", self.chosen.is_some())]),
+        ])
+```
+
+| View | Its events |
+|---|---|
+| `text(string)`, `styled(string, font, color)` | |
+| `button(id, title, enabled)` | `Click` |
+| `toggle(id, title, on)`, a checkbox | `Toggle` |
+| `field(id, text, hint)`, one line | `Edit`, and `Submit` for Return |
+| `editor(id, text)`, many lines | `Edit` |
+| `table(id, titles, rows, version)`, whose text `cell` gives | `Select` |
+| `outline(id, lines)`, lines that open and close | `Pick` |
+| `row(views)`, `column(views)`, `scroll(id, view)`, `space()` | |
+
+- **Give each control an `id` of its own.** Controls that repeat, one for each item of a list, also say which item: `row(...).of(task.key)`. See `examples/todo`.
+- **Fonts** are `Body`, `Title`, `Heading`, `Small` and `Code`. **Colours** are `Normal`, `Quiet`, `Accent`, `Red`, `Orange` and `Green`, and each suits light and dark mode.
+- **A table asks for its text** through `cell(table, row, column)`, so a million rows are fine. Change `version` whenever that text changes. A long list belongs in a table: about 1,000 rows of controls get slow.
+
+## Events
+
+```rattle
+            Event::Edit { id: AMOUNT, text, .. } => {
+                // Anything else isn't taken, and the field goes back to what it had.
+                if text.is_empty() || money::read(&text).is_some() {
+                    self.amount = text;
+                }
+            }
+```
+
+A field shows what `view` says. So an app that doesn't take what was typed has a field that refuses it.
+
+## Menus, questions and files
+
+`menus` gives the app's own menus, and choosing an item is a `Click` with its `id`. The Mac's usual ones are there anyway. `dialog` gives the question to show now:
+
+- `Dialog::Ask` has choices, and the answer is an `Event::Answer`.
+- `Dialog::Open` and `Dialog::Save` have the user choose a file, and give `Opened`, `Saved`, `Canceled` or `Failed`. An app reads and writes files in no other way.
+
+## Keeping data
+
+```rattle
+    fn save(&self) -> Option<String> {
+```
+
+Give a text from `save`, and it's written a second after each change and when the app quits. In the next run it comes back before anything else, as `Event::Restored`. **Take care with that text:** the file may be old or changed, so leave out what you can't read.
+
+The file is `~/Library/Application Support/IDENTIFIER/data.txt`. `rk run` has its own, in `IDENTIFIER.dev`, so work on an app can't spoil what you use it for. Beside it, `data before.txt` is what the last start found.
+
+## Checks
+
+```rattle
+            focus(AMOUNT),
+            // Only an amount is taken.
+            typed("4x5-0.5.09"),
+            Step::Holds { id: AMOUNT, item: 0, text: "450.50".to_string() },
+```
+
+`checks` says what to do to the app, and what it then has to show. `rk check` does it on the real window, so don't type meanwhile. `Step::Reopen` quits and starts again, with what was saved. [`check.rt`](../crates/rattlekit/src/check.rt) has all the steps. Checks never touch your real data.
+
+## Proofs
+
+`rk prove` asks Rattle whether anything in the app can panic, overflow or run forever, for any input at all. If it can't tell, it says where:
+
+```
+src/lib.rt:20: this could go below what its type holds
+    count - step
+    needs: step ≤ count
+```
+
+Mostly it has found a real mistake. What helps:
+
+- **Test it first:** `if count < step { 0 } else { count - step }`.
+- **Or use what can't fail:** `saturating_sub`, `wrapping_add`, `checked_mul(10)?`, `list.get(i)`.
+- **Use `for`, not `while`.** A `for` over a list always ends. For a `while`, `rk prove` prints a proof file to fill in, with what gets smaller each time.
+- **Or say what always holds,** with an invariant:
+
+```rattle
+    /// The chosen row is one of the list's.
+    ghost chosen_is_there: { (row : ℕ) → chosen ≡ Some row → row < length entries },
+```
+
+This is why the app below can remove the chosen row with no test, though `remove` panics for a row that isn't there. Rattle proves that nothing ever breaks the invariant. Forget `self.chosen = None`, and there is no proof.
+
+```rattle
+        if let Some(row) = self.chosen {
+            // Can't panic: the invariant says that there is such a row.
+            self.chosen = None;
+            self.entries.remove(row);
+```
+
+An invariant is about numbers and lists as mathematics has them: `≤`, `≡` for equal, `×` for and, `length entries`. A field's name stands for its value. [Rattle's guide](https://github.com/anthropics/rattle) has the rest.
+
+**What a proof doesn't say:** that the app does what you meant, or that the Mac's program is right. rustc compiles that one, and `rk compare` tests it: the app gets 100,000 random events in Rattle's build and in the Mac's, and both have to show the same.
+
+## Giving it to others
+
+`rk bundle` makes `target/NAME.app` for this Mac. `rk ship FOLDER PROFILE` signs it, has Apple notarise it, and makes a zip that opens on other Macs. That needs a Developer ID certificate, and a login that `xcrun notarytool store-credentials PROFILE` keeps. Give your app an `identifier` of your own first, since its data goes by that.
+
+## What there isn't yet
+
+More than one window, pictures, timers, drag and drop, the network, or updates.

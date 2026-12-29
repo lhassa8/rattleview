@@ -4,6 +4,7 @@
 //! made from them in the app's `target/rk`, and is never edited by hand.
 
 mod project;
+mod prove;
 mod ship;
 
 use std::io::{BufRead, BufReader, IsTerminal};
@@ -20,6 +21,11 @@ Mac apps written in Rattle.
   rk new FOLDER      makes a small app to start from
   rk run [FOLDER]    builds the app and opens it
   rk check [FOLDER]  builds the app and has it check itself (App::checks)
+  rk prove [FOLDER]  proves that nothing in the app can panic, overflow or run
+                     forever, and that its invariants hold (needs Docker)
+  rk compare [FOLDER [EVENTS [SEED]]]
+                     proves it, and sends it the same random events in
+                     Rattle's build and in the Mac's: both have to show the same
   rk bundle [FOLDER] makes target/NAME.app, optimized and not signed
   rk ship FOLDER PROFILE
                      bundles it, signs it, has Apple notarise it, and makes
@@ -27,7 +33,7 @@ Mac apps written in Rattle.
                      gave `xcrun notarytool store-credentials PROFILE`
 
 FOLDER is the current one if you leave it out.
-A build says nothing about proofs: contracts aren't checked yet.";
+Only `rk prove` and `rk compare` look at contracts. The others just build.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -38,6 +44,12 @@ fn main() -> ExitCode {
         ["run", folder] => run(folder, false),
         ["check"] => run(".", true),
         ["check", folder] => run(folder, true),
+        ["prove"] => prove("."),
+        ["prove", folder] => prove(folder),
+        ["compare"] => compare(".", "100000", "1"),
+        ["compare", folder] => compare(folder, "100000", "1"),
+        ["compare", folder, events] => compare(folder, events, "1"),
+        ["compare", folder, events, seed] => compare(folder, events, seed),
         ["bundle"] => unsigned("."),
         ["bundle", folder] => unsigned(folder),
         ["ship", folder, profile] => ship(folder, profile),
@@ -55,6 +67,15 @@ fn main() -> ExitCode {
     }
 }
 
+fn prove(folder: &str) -> Result<(), String> {
+    prove::prove(&Project::read(Path::new(folder))?)
+}
+
+fn compare(folder: &str, events: &str, seed: &str) -> Result<(), String> {
+    let number = |text: &str| text.parse().ok().filter(|n| *n > 0).ok_or(format!("`{text}` isn't a number above 0"));
+    prove::compare(&Project::read(Path::new(folder))?, number(events)?, number(seed)?)
+}
+
 /// Builds the app, and becomes it.
 fn run(folder: &str, check: bool) -> Result<(), String> {
     let program = build(&Project::read(Path::new(folder))?, false)?;
@@ -69,12 +90,16 @@ fn run(folder: &str, check: bool) -> Result<(), String> {
 
 /// Builds the app, and gives its program.
 fn build(project: &Project, release: bool) -> Result<PathBuf, String> {
-    let made = project.generate()?;
+    Ok(cargo(project, &project.generate()?, release)?.join(project.program()))
+}
+
+/// Builds the package in `made`, and gives the folder of its program.
+fn cargo(project: &Project, made: &Path, release: bool) -> Result<PathBuf, String> {
     // Several apps may share one, and with it the built kit.
     let target = env::var_os("CARGO_TARGET_DIR").map_or_else(|| project.folder.join("target/build"), PathBuf::from);
     let target = std::path::absolute(target).map_err(|e| e.to_string())?;
     let mut command = Command::new("cargo");
-    command.args(["build", "--quiet", "--target-dir"]).arg(&target).current_dir(&made).stderr(Stdio::piped());
+    command.args(["build", "--quiet", "--target-dir"]).arg(&target).current_dir(made).stderr(Stdio::piped());
     if release {
         command.arg("--release").env("MACOSX_DEPLOYMENT_TARGET", project::OLDEST_MACOS);
     }
@@ -89,7 +114,7 @@ fn build(project: &Project, release: bool) -> Result<PathBuf, String> {
     if !cargo.wait().map_err(|e| e.to_string())?.success() {
         return Err("the app doesn't build".into());
     }
-    Ok(target.join(if release { "release" } else { "debug" }).join(project.program()))
+    Ok(target.join(if release { "release" } else { "debug" }))
 }
 
 fn unsigned(folder: &str) -> Result<(), String> {
