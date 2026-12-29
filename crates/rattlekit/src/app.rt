@@ -31,6 +31,9 @@ pub enum Event {
     /// Comes first, if an earlier run left something: what `App::save` gave then. The file may
     /// have been changed since, so this can hold any text.
     Restored { text: String },
+    /// `App::timer` asked for it. So many milliseconds passed since the last one, or since the
+    /// timer began. It can be far more than was asked for, as after the Mac slept.
+    Tick { ms: u64 },
 }
 
 #[derive(Clone, PartialEq, Debug, Drop)]
@@ -98,6 +101,13 @@ pub trait App: Drop {
     /// `None`; an app that still asks after the answer is asking again.
     #[total]
     fn dialog(&self) -> Option<Dialog> {
+        None
+    }
+
+    /// How many milliseconds to let pass between one `Event::Tick` and the next, or `None` for
+    /// none. The timer goes on as long as this stays the same, and starts anew when it changes.
+    #[total]
+    fn timer(&self) -> Option<u32> {
         None
     }
 

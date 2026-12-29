@@ -8,7 +8,7 @@ mod erased {
 use erased::*;
 
 use rattlekit_mac::checks;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 fn main() {
     if std::env::var_os("CHECK").is_none() {
@@ -47,6 +47,21 @@ fn main() {
         d.check("the selected row stays", d.shows("Order 999996"), format!("{:?}", &d.texts()[..2]));
         d.type_text("naïve 漢字 🎉");
         d.check("typed text reaches the app", d.shows("Finding: naïve 漢字 🎉"), format!("{:?}", &d.texts()[..2]));
+        let clock = |d: &rattlekit_mac::checks::Driver| {
+            let text = d.texts().into_iter().find(|t| t.ends_with(" ticks")).unwrap_or_default();
+            let numbers: Vec<u64> = text.split(' ').filter_map(|word| word.parse().ok()).collect();
+            (numbers[0], numbers[1])
+        };
+        let start = Instant::now();
+        d.click("Clock");
+        d.settle(1500);
+        let (told, turns) = clock(d);
+        let passed = start.elapsed().as_millis() as u64;
+        d.check("a timer tells how much time passed", told <= passed && passed - told < 200, format!("{told} of {passed} ms"));
+        d.check("a timer ticks as often as it's asked to", (12..=15).contains(&turns), turns);
+        d.click("Clock");
+        d.settle(400);
+        d.check("a timer stops", clock(d) == (told, turns) || clock(d).1 == turns + 1, format!("{:?}", clock(d)));
         d.check("nothing was made twice", d.made() == made, d.made() - made);
     });
 }

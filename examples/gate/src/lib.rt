@@ -7,6 +7,7 @@ const REVERSE: u32 = 1;
 const TICK: u32 = 2;
 const FIND: u32 = 3;
 const ORDERS: u32 = 4;
+const CLOCK: u32 = 5;
 const ROWS: usize = 1_000_000;
 
 #[derive(Drop)]
@@ -16,6 +17,9 @@ pub struct Gate {
     version: u64,
     chosen: Option<usize>,
     found: String,
+    clock: bool,
+    turns: u32,
+    passed: u64,
 }
 
 impl Gate {
@@ -34,7 +38,7 @@ impl App for Gate {
 
     #[total]
     fn new() -> Gate {
-        Gate { reversed: false, ticks: 0, version: 0, chosen: None, found: String::new() }
+        Gate { reversed: false, ticks: 0, version: 0, chosen: None, found: String::new(), clock: false, turns: 0, passed: 0 }
     }
 
     #[total]
@@ -46,6 +50,11 @@ impl App for Gate {
             }
             Event::Click { id: TICK, .. } => self.ticks = self.ticks.wrapping_add(1),
             Event::Select { id: ORDERS, row, .. } => self.chosen = row,
+            Event::Click { id: CLOCK, .. } => self.clock = !self.clock,
+            Event::Tick { ms } => {
+                self.turns = self.turns.wrapping_add(1);
+                self.passed = self.passed.wrapping_add(ms);
+            }
             Event::Edit { id: FIND, text, .. } => self.found = text,
             _ => {}
         }
@@ -75,7 +84,13 @@ impl App for Gate {
             ]),
             table(ORDERS, vec!["Order".to_string(), "Customer".to_string(), "Total".to_string()], ROWS, self.version),
             column(lines),
+            row(vec![button(CLOCK, "Clock", true), text(format!("{} ms in {} ticks", self.passed, self.turns))]),
         ])
+    }
+
+    #[total]
+    fn timer(&self) -> Option<u32> {
+        if self.clock { Some(100) } else { None }
     }
 
     #[total]

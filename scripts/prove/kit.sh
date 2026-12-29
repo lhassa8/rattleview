@@ -46,6 +46,9 @@ fi
 if [[ " ${apps[*]} " = *" spending "* ]]; then
   start refused spending stale_choice 'invariant_of' 's/^            self.chosen = None;$//'
 fi
+if [[ " ${apps[*]} " = *" countdown "* ]]; then
+  start refused countdown long_sleep 'overflow_sub' 's/self.left.saturating_sub(ms)/self.left - ms/'
+fi
 for it in "${jobs[@]}"; do wait "$it" || bad=1; done
 rm -rf "$LOGS"
 echo "most memory at once: $(($(cat /sys/fs/cgroup/memory.peak 2> /dev/null || echo 0) / 1048576)) MB"

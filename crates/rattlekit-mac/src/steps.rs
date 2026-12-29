@@ -5,7 +5,7 @@ use std::path::{Path, PathBuf};
 use objc2::MainThreadOnly;
 use objc2_app_kit::{NSControlStateValueOn, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
 use objc2_foundation::{NSIndexSet, NSNotFound, NSRange, NSRect, NSString};
-use rattlekit::Step;
+use rattlekit::{Event, Step};
 
 use crate::checks::Driver;
 use crate::menus;
@@ -122,6 +122,13 @@ impl Driver {
                 done(self.shell.dialogs.choose_file(&path, &self.shell.window), "no question for a file")
             }
 
+            Step::Tick { ms } => {
+                let is_on = self.shell.core.borrow().timer().is_some();
+                if is_on {
+                    crate::send(Event::Tick { ms: *ms });
+                }
+                done(is_on, "the app's timer isn't on")
+            }
             Step::Reopen => {
                 self.shell.reopen();
                 (true, String::new())

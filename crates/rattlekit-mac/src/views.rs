@@ -228,6 +228,8 @@ pub(crate) fn font_of(font: Font) -> Retained<NSFont> {
     let (regular, semibold) = unsafe { (NSFontWeightRegular, NSFontWeightSemibold) };
     match font {
         Font::Body => NSFont::systemFontOfSize(NSFont::systemFontSize()),
+        // Its digits are as wide as each other, so that a clock doesn't jump about.
+        Font::Large => NSFont::monospacedDigitSystemFontOfSize_weight(48.0, regular),
         Font::Title => NSFont::systemFontOfSize_weight(22.0, semibold),
         Font::Heading => NSFont::systemFontOfSize_weight(15.0, semibold),
         Font::Small => NSFont::systemFontOfSize(NSFont::smallSystemFontSize()),

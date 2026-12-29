@@ -14,5 +14,6 @@ fn main() {
     let _menus = app.menus();
     let _dialog = app.dialog();
     let _saved = app.save();
+    let _timer = app.timer();
     let _checks = Main::checks();
 }

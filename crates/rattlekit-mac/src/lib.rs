@@ -18,6 +18,7 @@ use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRe
 use rattlekit::{App, Dialog, Difference, Event, Menu, Show, Size, View, Window, difference, place};
 
 pub mod checks;
+mod clock;
 mod dialogs;
 mod menus;
 mod outline;
@@ -38,6 +39,7 @@ trait Core {
     fn menus(&self) -> Vec<Menu>;
     fn dialog(&self) -> Option<Dialog>;
     fn save(&self) -> Option<String>;
+    fn timer(&self) -> Option<u32>;
 }
 
 impl<A: App> Core for A {
@@ -64,6 +66,10 @@ impl<A: App> Core for A {
     fn save(&self) -> Option<String> {
         App::save(self)
     }
+
+    fn timer(&self) -> Option<u32> {
+        App::timer(self)
+    }
 }
 
 /// One window showing one app.
@@ -72,6 +78,7 @@ pub(crate) struct Shell {
     /// Starts the app anew.
     make: fn() -> Box<dyn Core>,
     store: store::Store,
+    clock: clock::Clock,
     window: Retained<NSWindow>,
     content: Retained<Content>,
     shown: RefCell<View>,
@@ -147,6 +154,8 @@ impl Shell {
         }
         self.show_menus();
         self.show_dialog();
+        let timer = self.core.borrow().timer();
+        self.clock.set(timer);
     }
 
     /// The app may not take what was typed. Its view then needn't change at
@@ -338,7 +347,7 @@ define_class!(
     }
 );
 
-fn open<A: App + 'static>(store: store::Store) -> (Retained<NSApplication>, Rc<Shell>) {
+fn open<A: App + 'static>(store: store::Store, clock: clock::Clock) -> (Retained<NSApplication>, Rc<Shell>) {
     let mtm = MainThreadMarker::new().expect("rattlekit-mac runs on the main thread");
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
@@ -374,6 +383,7 @@ fn open<A: App + 'static>(store: store::Store) -> (Retained<NSApplication>, Rc<S
         core: RefCell::new(core),
         make,
         store,
+        clock,
         window,
         content,
         shown: RefCell::new(rattlekit::column(vec![])),
@@ -398,7 +408,7 @@ fn open<A: App + 'static>(store: store::Store) -> (Retained<NSApplication>, Rc<S
 
 /// Shows `A` in a window, and runs until the user quits.
 fn run<A: App + 'static>(store: store::Store) {
-    let (app, _shell) = open::<A>(store);
+    let (app, _shell) = open::<A>(store, clock::Clock::default());
     app.activate();
     app.run();
 }

@@ -11,6 +11,8 @@ logs=$(mktemp -d); trap 'rm -rf "$logs"' EXIT
 names=() pids=()
 for app in examples/*/rk.toml; do
   app=${app%/rk.toml}
+  # Docker has the memory for about three proofs at once.
+  while [ "$(jobs -rp | wc -l)" -ge 3 ]; do sleep 0.2; done
   "$rk" compare "$app" "$events" "$seed" > "$logs/${app##*/}" 2>&1 & names+=("${app##*/}") pids+=($!)
 done
 bad=0

@@ -6,7 +6,7 @@ use std::path::Path;
 use block2::RcBlock;
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSSavePanel, NSWindow};
+use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSApplication, NSBeep, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSRequestUserAttentionType, NSSavePanel, NSWindow};
 use objc2_foundation::{NSString, NSStringEncoding};
 use rattlekit::{Dialog, Event};
 
@@ -50,6 +50,12 @@ impl Dialogs {
             sheet.window().orderOut(None);
         }
         let Some(dialog) = dialog else { return };
+        let app = NSApplication::sharedApplication(window.mtm());
+        if !app.isActive() && std::env::var_os("CHECK").is_none() {
+            // As when a timer ends while the user is in another app.
+            app.requestUserAttention(NSRequestUserAttentionType::InformationalRequest);
+            NSBeep();
+        }
         let number = self.number.get();
         let answered = RcBlock::new(move |response: NSModalResponse| {
             if let Some(shell) = shell() {

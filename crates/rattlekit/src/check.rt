@@ -25,6 +25,9 @@ pub enum Step {
     /// Chooses this file, in a folder that is new for these checks. It goes
     /// around AppKit's own file panel, which can't be worked from here.
     File { name: String },
+    /// Lets this much time pass at once, as one tick. The app's timer has to be on. It doesn't
+    /// run by itself during checks, so that they go the same way each time.
+    Tick { ms: u64 },
     /// Quits the app and opens it again, with what it saved.
     Reopen,
 

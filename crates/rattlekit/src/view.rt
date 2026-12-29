@@ -37,6 +37,8 @@ pub enum Show {
 #[derive(Clone, Copy, PartialEq, Debug, Drop)]
 pub enum Font {
     Body,
+    /// For the one thing that a window is about, such as a clock.
+    Large,
     Title,
     Heading,
     Small,

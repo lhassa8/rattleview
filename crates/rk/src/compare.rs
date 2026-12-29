@@ -64,10 +64,20 @@ impl Random {
         }
     }
 
+    /// Mostly about as long as a timer waits, or far longer, as after sleep.
+    fn time(&mut self) -> u64 {
+        match self.below(16) {
+            0 => u64::MAX,
+            1 => self.next() >> self.below(64),
+            2 => 0,
+            _ => self.below(3000),
+        }
+    }
+
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(12) {
+        match self.below(13) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -79,6 +89,7 @@ impl Random {
             8 => Event::Saved { id, name: self.text() },
             9 => Event::Canceled { id },
             10 => Event::Restored { text: self.text() },
+            11 => Event::Tick { ms: self.time() },
             _ => Event::Failed { id, message: self.text() },
         }
     }
@@ -130,6 +141,9 @@ impl Random {
     fn event(&mut self, app: &Main, view: &View) -> Event {
         if self.one_in(8) {
             return self.any();
+        }
+        if app.timer().is_some() && self.one_in(2) {
+            return Event::Tick { ms: self.time() };
         }
         if let Some(dialog) = app.dialog() {
             if !self.one_in(4) {
@@ -246,6 +260,10 @@ impl Out {
                 self.word("restored");
                 self.text(text);
             }
+            Event::Tick { ms } => {
+                self.word("tick");
+                self.number(*ms);
+            }
         }
     }
 
@@ -309,6 +327,7 @@ impl Out {
     fn look(&mut self, font: Font, color: Color) {
         self.word(match font {
             Font::Body => "body",
+            Font::Large => "large",
             Font::Title => "title",
             Font::Heading => "heading",
             Font::Small => "small",
@@ -442,6 +461,10 @@ impl Out {
                     self.text(text);
                 }
             }
+            Step::Tick { ms } => {
+                self.word("tick");
+                self.number(*ms);
+            }
             Step::Reopen => self.word("reopen"),
             Step::Looks { text, font, color } => {
                 self.word("looks");
@@ -560,6 +583,11 @@ fn main() {
         out.layout(&next, &mut random);
         out.menus(&app.menus());
         out.dialog(&app.dialog());
+        out.word("timer");
+        if let Some(ms) = app.timer() {
+            out.number(ms as u64);
+        }
+        out.end();
         out.word("saves");
         let saved = app.save();
         // Long, and mostly as it was.

@@ -15,6 +15,7 @@ use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSIndexSet, NSNotification,
 use objc2_quartz_core::CATransaction;
 use rattlekit::App;
 
+use crate::clock::Clock;
 use crate::store::Store;
 use crate::views::Native;
 use crate::{Shell, open};
@@ -31,7 +32,7 @@ pub struct Driver {
 /// Opens `A`, runs `checks`, and ends the process.
 pub fn run<A: App + 'static>(checks: impl FnOnce(&mut Driver)) -> ! {
     let start = Instant::now();
-    run_with::<A>(start, Store::at(None), checks)
+    run_with::<A>(start, Store::at(None), Clock::default(), checks)
 }
 
 /// Does the app's own checks (`App::checks`), with a new folder for its files.
@@ -39,14 +40,14 @@ pub(crate) fn steps<A: App + 'static>() -> ! {
     let folder = std::env::temp_dir().join(format!("rattlekit-checks-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("a folder for the checks' files");
     let store = Store::at(Some(folder.join("saved/data.txt")));
-    run_with::<A>(Instant::now(), store, |driver| {
+    run_with::<A>(Instant::now(), store, Clock::stopped(), |driver| {
         driver.steps(A::checks(), &folder);
         let _ = std::fs::remove_dir_all(&folder);
     })
 }
 
-fn run_with<A: App + 'static>(start: Instant, store: Store, checks: impl FnOnce(&mut Driver)) -> ! {
-    let (app, shell) = open::<A>(store);
+fn run_with<A: App + 'static>(start: Instant, store: Store, clock: Clock, checks: impl FnOnce(&mut Driver)) -> ! {
+    let (app, shell) = open::<A>(store, clock);
     app.finishLaunching();
     draw(&shell);
     let mut driver = Driver { app, shell, failed: 0, opened_in: start.elapsed() };

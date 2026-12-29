@@ -54,7 +54,7 @@ pub struct Spending {
 | `row(views)`, `column(views)`, `scroll(id, view)`, `space()` | |
 
 - **Give each control an `id` of its own.** Controls that repeat, one for each item of a list, also say which item: `row(...).of(task.key)`. See `examples/todo`.
-- **Fonts** are `Body`, `Title`, `Heading`, `Small` and `Code`. **Colours** are `Normal`, `Quiet`, `Accent`, `Red`, `Orange` and `Green`, and each suits light and dark mode.
+- **Fonts** are `Body`, `Large`, `Title`, `Heading`, `Small` and `Code`. **Colours** are `Normal`, `Quiet`, `Accent`, `Red`, `Orange` and `Green`, and each suits light and dark mode.
 - **A table asks for its text** through `cell(table, row, column)`, so a million rows are fine. Change `version` whenever that text changes. A long list belongs in a table: about 1,000 rows of controls get slow.
 
 ## Events
@@ -76,6 +76,27 @@ A field shows what `view` says. So an app that doesn't take what was typed has a
 
 - `Dialog::Ask` has choices, and the answer is an `Event::Answer`.
 - `Dialog::Open` and `Dialog::Save` have the user choose a file, and give `Opened`, `Saved`, `Canceled` or `Failed`. An app reads and writes files in no other way.
+
+## Timers
+
+`timer` says how many milliseconds to let pass between one `Event::Tick` and the next, or `None`. `examples/countdown` ticks only while it runs:
+
+```rattle
+    fn timer(&self) -> Option<u32> {
+        if self.running { Some(100) } else { None }
+    }
+```
+
+**Count with the `ms` that a tick brings,** not with the number of ticks. It is the time that really passed, also while the Mac slept:
+
+```rattle
+                    self.left = self.left.saturating_sub(ms);
+```
+
+- **There is one timer.** An app that needs several counts them from its ticks.
+- **The time since the last tick is lost** when the app stops its timer, so tick more often if a pause has to be exact.
+- **A question that comes while the user is in another app** plays the alert sound and bounces the app in the Dock.
+- **In checks, time stands still.** `Step::Tick { ms }` lets some pass at once.
 
 ## Keeping data
 
@@ -139,4 +160,4 @@ An invariant is about numbers and lists as mathematics has them: `≤`, `≡` fo
 
 ## What there isn't yet
 
-More than one window, pictures, timers, drag and drop, the network, or updates.
+More than one window, pictures, the date and time of day, drag and drop, the network, or updates.

@@ -1,0 +1,169 @@
+//! Counts down some minutes, and says when they are over.
+
+use rattlekit::{App, Color, Dialog, Event, Font, Step, View, Window, button, column, row, space, styled};
+
+const LESS: u32 = 1;
+const MORE: u32 = 2;
+const START: u32 = 3;
+const RESET: u32 = 4;
+const OVER: u32 = 5;
+
+const MINUTE: u64 = 60_000;
+const LONGEST: u64 = 180;
+
+#[derive(Drop)]
+pub struct Countdown {
+    minutes: u64,
+    /// Milliseconds still to go.
+    left: u64,
+    running: bool,
+    over: bool,
+    ghost some_minutes: { (1 ≤ minutes) × (minutes ≤ 180) },
+    ghost no_more_than_all: { left ≤ minutes * 60000 },
+}
+
+/// What `rk` runs.
+pub type Main = Countdown;
+
+impl Countdown {
+    /// Starts anew, unless it's running.
+    #[total]
+    fn set(&mut self, minutes: u64) {
+        if !self.running && minutes >= 1 && minutes <= LONGEST {
+            self.minutes = minutes;
+            self.left = minutes * MINUTE;
+        }
+    }
+}
+
+/// Such as 4:59. A second that has begun counts, so that 0:00 is the end.
+#[total]
+fn clock(ms: u64) -> String {
+    let seconds = ms.div_ceil(1000);
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+impl App for Countdown {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Countdown".to_string(), width: 340, height: 190 }
+    }
+
+    #[total]
+    fn new() -> Countdown {
+        Countdown { minutes: 5, left: 5 * MINUTE, running: false, over: false }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Click { id: LESS, .. } => self.set(self.minutes - 1),
+            Event::Click { id: MORE, .. } => self.set(self.minutes + 1),
+            Event::Click { id: START, .. } => self.running = !self.running && self.left > 0,
+            Event::Click { id: RESET, .. } | Event::Answer { id: OVER, .. } => {
+                self.running = false;
+                self.over = false;
+                self.left = self.minutes * MINUTE;
+            }
+            Event::Tick { ms } => {
+                if self.running {
+                    // Takes what really passed, which is more than a tick if the Mac slept.
+                    self.left = self.left.saturating_sub(ms);
+                    if self.left == 0 {
+                        self.running = false;
+                        self.over = true;
+                    }
+                }
+            }
+            Event::Restored { text } => {
+                if let Ok(minutes) = text.parse::<u64>() {
+                    self.set(minutes);
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let color = if self.left <= 10_000 { Color::Red } else if self.running { Color::Normal } else { Color::Quiet };
+        let is_set = self.left == self.minutes * MINUTE;
+        column(vec![
+            space(),
+            row(vec![space(), styled(clock(self.left), Font::Large, color), space()]),
+            row(vec![
+                space(),
+                button(LESS, "−1 min", !self.running && self.minutes > 1),
+                button(MORE, "+1 min", !self.running && self.minutes < LONGEST),
+                button(RESET, "Reset", !is_set),
+                button(START, if self.running { "Pause" } else { "Start" }, self.left > 0),
+                space(),
+            ]),
+            space(),
+        ])
+    }
+
+    /// Ten ticks a second, so that a pause loses less than a tenth of one.
+    #[total]
+    fn timer(&self) -> Option<u32> {
+        if self.running { Some(100) } else { None }
+    }
+
+    #[total]
+    fn dialog(&self) -> Option<Dialog> {
+        if self.over {
+            Some(Dialog::Ask {
+                id: OVER,
+                title: "Time’s up.".to_string(),
+                message: format!("{} min are over.", self.minutes),
+                choices: vec!["OK".to_string()],
+            })
+        } else {
+            None
+        }
+    }
+
+    #[total]
+    fn save(&self) -> Option<String> {
+        Some(format!("{}", self.minutes))
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        let shows = |text: &str| Step::Shows { text: text.to_string() };
+        let click = |id: u32| Step::Click { id, item: 0 };
+        let looks = |text: &str, color: Color| Step::Looks { text: text.to_string(), font: Font::Large, color };
+        vec![
+            looks("5:00", Color::Quiet),
+            click(LESS),
+            click(LESS),
+            click(LESS),
+            click(LESS),
+            shows("1:00"),
+            Step::Enabled { id: LESS, item: 0, enabled: false },
+            click(MORE),
+            shows("2:00"),
+            click(START),
+            shows("Pause"),
+            Step::Enabled { id: MORE, item: 0, enabled: false },
+            Step::Tick { ms: 100 },
+            shows("2:00"),
+            Step::Tick { ms: 900 },
+            looks("1:59", Color::Normal),
+            // A pause keeps what is left.
+            click(START),
+            looks("1:59", Color::Quiet),
+            click(START),
+            Step::Tick { ms: 109_000 },
+            looks("0:10", Color::Red),
+            // The Mac slept for an hour.
+            Step::Tick { ms: 3_600_000 },
+            shows("0:00"),
+            Step::Answer { title: "OK".to_string() },
+            shows("2:00"),
+            shows("Start"),
+            Step::Reopen,
+            shows("2:00"),
+        ]
+    }
+}
