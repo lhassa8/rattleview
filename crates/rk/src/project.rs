@@ -15,7 +15,7 @@ pub struct Project {
     /// As the user sees it.
     pub name: String,
     identifier: String,
-    version: String,
+    pub version: String,
 }
 
 impl Project {

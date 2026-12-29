@@ -106,7 +106,7 @@ An app is a folder with `rk.toml` and `src/lib.rt`, which says `pub type Main = 
 1. `rk new FOLDER` makes one to start from.
 2. `rk run` builds it and opens it. Errors name the `.rt` file and line.
 3. `rk check` does the app's `checks` on its real window: clicks, typing, menus, and what has to show then.
-4. `rk bundle` makes an optimized `.app`, not signed.
+4. `rk bundle` makes an optimized `.app`, not signed. `rk ship` signs and notarises it (phase 4).
 5. `scripts/prove.sh` proves the kit and the examples. There is no `rk prove` for other apps yet, so their green build means *built and tested*, not proved.
 
 `rk` uses the kit in the checkout it was built from.
@@ -178,6 +178,10 @@ What it doesn't show:
 ### Phase 4: shipping
 
 Signing, notarising, and updates. Needs the owner.
+
+`rk ship FOLDER PROFILE` is written: it bundles the app, signs it with the Developer ID certificate and the hardened runtime, has the signed app check itself, sends it to Apple, staples the answer to it and zips it. **So far it has only run with stand-ins for Apple's tools:** nothing is signed or notarised yet. `rk` never sees the login, which `notarytool` keeps in the keychain.
+
+Updates aren't started. They need a public place to download from, and so the owner's decision.
 
 **Check:** a notarised example opens on a Mac that has never seen it.
 

@@ -18,6 +18,7 @@ rk run examples/todo              # a to-do list, all of it in Rattle
 rk check examples/todo            # it checks itself, through its own window
 rk new ~/hello                    # an app of your own
 rk bundle examples/todo           # examples/todo/target/To Do.app, not signed
+rk ship examples/todo PROFILE     # signs and notarises it; not yet tried with Apple
 scripts/gate.sh                   # every check on the Mac
 scripts/prove.sh                  # the proofs, in Docker
 scripts/agree.sh                  # Rattle's build against the Mac's, in Docker

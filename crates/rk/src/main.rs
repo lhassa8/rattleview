@@ -4,6 +4,7 @@
 //! made from them in the app's `target/rk`, and is never edited by hand.
 
 mod project;
+mod ship;
 
 use std::io::{BufRead, BufReader, IsTerminal};
 use std::os::unix::process::CommandExt;
@@ -20,6 +21,10 @@ Mac apps written in Rattle.
   rk run [FOLDER]    builds the app and opens it
   rk check [FOLDER]  builds the app and has it check itself (App::checks)
   rk bundle [FOLDER] makes target/NAME.app, optimized and not signed
+  rk ship FOLDER PROFILE
+                     bundles it, signs it, has Apple notarise it, and makes
+                     a zip that opens on other Macs. PROFILE is the login you
+                     gave `xcrun notarytool store-credentials PROFILE`
 
 FOLDER is the current one if you leave it out.
 A build says nothing about proofs: contracts aren't checked yet.";
@@ -33,8 +38,9 @@ fn main() -> ExitCode {
         ["run", folder] => run(folder, false),
         ["check"] => run(".", true),
         ["check", folder] => run(folder, true),
-        ["bundle"] => bundle("."),
-        ["bundle", folder] => bundle(folder),
+        ["bundle"] => unsigned("."),
+        ["bundle", folder] => unsigned(folder),
+        ["ship", folder, profile] => ship(folder, profile),
         _ => {
             eprintln!("{USAGE}");
             return ExitCode::from(2);
@@ -86,9 +92,22 @@ fn build(project: &Project, release: bool) -> Result<PathBuf, String> {
     Ok(target.join(if release { "release" } else { "debug" }).join(project.program()))
 }
 
-fn bundle(folder: &str) -> Result<(), String> {
+fn unsigned(folder: &str) -> Result<(), String> {
+    println!("{}", bundle(&Project::read(Path::new(folder))?)?.display());
+    println!("Not signed or notarised: another Mac will refuse to open it.");
+    Ok(())
+}
+
+fn ship(folder: &str, profile: &str) -> Result<(), String> {
     let project = Project::read(Path::new(folder))?;
-    let program = build(&project, true)?;
+    let zip = ship::ship(&bundle(&project)?, &project.name, &project.version, profile)?;
+    println!("{}", zip.display());
+    Ok(())
+}
+
+/// Makes the app's bundle, and gives its folder.
+fn bundle(project: &Project) -> Result<PathBuf, String> {
+    let program = build(project, true)?;
     let app = project.folder.join("target").join(format!("{}.app", project.name));
     let contents = app.join("Contents");
     let at = |path: &Path, e: std::io::Error| format!("{}: {e}", path.display());
@@ -108,7 +127,5 @@ fn bundle(folder: &str) -> Result<(), String> {
         fs::copy(&icon, contents.join("Resources/icon.icns")).map_err(|e| at(&icon, e))?;
     }
     fs::write(contents.join("Info.plist"), project.info(icon.exists())).map_err(|e| at(&app, e))?;
-    println!("{}", app.display());
-    println!("Not signed or notarised: another Mac will refuse to open it.");
-    Ok(())
+    Ok(app)
 }
