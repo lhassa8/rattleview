@@ -96,6 +96,8 @@ pub(crate) struct Shell {
     pub(crate) pictures: pictures::Pictures,
     main: Rc<Pane>,
     extras: RefCell<Vec<Rc<Pane>>>,
+    /// The window that the user was in last, also while they are in another app.
+    pub(crate) used: Cell<Option<u32>>,
     menus: RefCell<Vec<Menu>>,
     dialogs: dialogs::Dialogs,
     waiting: RefCell<VecDeque<Event>>,
@@ -185,6 +187,7 @@ impl Shell {
                 pane.window.cascadeTopLeftFromPoint(corner);
             }
             pane.window.makeKeyAndOrderFront(None);
+            self.used.set(Some(id));
         }
     }
 
@@ -281,9 +284,8 @@ impl Shell {
 
     fn show_dialog(&self) {
         let dialog = self.core.borrow().dialog();
-        // The one that the user is in, which is mostly the one that they did something in.
         let panes = self.panes();
-        let pane = panes.iter().find(|p| p.window.isKeyWindow()).unwrap_or(&self.main);
+        let pane = panes.iter().find(|p| p.id == self.used.get()).unwrap_or(&self.main);
         self.dialogs.show(dialog, &pane.window);
     }
 
@@ -351,6 +353,7 @@ fn open<A: App + 'static>(store: store::Store, clock: clock::Clock, pictures: &s
         pictures,
         main: Rc::new(Pane::new(None, &A::window(), made.clone(), mtm)),
         extras: RefCell::default(),
+        used: Cell::new(None),
         menus: RefCell::new(menus),
         dialogs: dialogs::Dialogs::default(),
         waiting: RefCell::default(),

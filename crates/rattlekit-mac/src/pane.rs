@@ -70,6 +70,13 @@ define_class!(
             is_field.then(|| self.ivars().typing.get_or_init(|| Editor::for_fields(self.mtm())).clone().into())
         }
 
+        #[unsafe(method(windowDidBecomeKey:))]
+        fn used(&self, _notification: &NSNotification) {
+            if let Some(shell) = shell() {
+                shell.used.set(self.ivars().id);
+            }
+        }
+
         #[unsafe(method(windowDidMove:))]
         fn moved(&self, notification: &NSNotification) {
             self.note(notification);

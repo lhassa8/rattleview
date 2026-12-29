@@ -123,7 +123,7 @@ pub fn kit() -> Result<(), String> {
     if Path::new(CRATES).join("rattlekit-mac/Cargo.toml").exists() {
         return Ok(());
     }
-    Err(format!("it isn't in {} any more, where `rk` was built. Go to where it is now, and run `cargo install --path crates/rk`", root().display()))
+    Err(format!("not in {} any more, where `rk` was built. Go to where it is now, and run `cargo install --path crates/rk`", root().display()))
 }
 
 #[cfg(test)]

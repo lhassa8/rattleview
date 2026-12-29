@@ -113,9 +113,10 @@ An app is a folder with `rk.toml` and `src/lib.rt`, which says `pub type Main = 
 1. `rk new FOLDER` makes one to start from.
 2. `rk run` builds it and opens it. Errors name the `.rt` file and line.
 3. `rk check` does the app's `checks` on its real window: clicks, typing, menus, and what has to show then.
-4. `rk bundle` makes an optimized `.app`, not signed. `rk ship` signs and notarises it (phase 4).
-5. `rk prove` proves it, and says in plain words what it can't. A green build without that means *built and tested*, not proved.
-6. `rk compare` sends it the same random events in Rattle's build and in the Mac's.
+4. `rk shake` uses the app at random, and compares its controls with its view.
+5. `rk bundle` makes an optimized `.app`, not signed. `rk ship` signs and notarises it (phase 4).
+6. `rk prove` proves it, and says in plain words what it can't. A green build without that means *built and tested*, not proved.
+7. `rk compare` sends it the same random events in Rattle's build and in the Mac's.
 
 [The guide](docs/GUIDE.md) goes through all of it.
 
@@ -223,7 +224,6 @@ An app says how often it wants a tick (`App::timer`), and a tick says how much t
 
 What it doesn't do:
 
-- **Questions show on the first window,** whichever they are about.
 - **Copies of pictures stay** after the app stops using them.
 - **Choosing a picture is checked around the real panel,** as for other files.
 
@@ -248,6 +248,16 @@ What it doesn't do: drag anything out of an app or between two apps.
 **Check:** `spending` moves rows both ways, `diary` takes a picture's bytes on its text, `todo` takes a file on the field with the caret. The table's steps call what AppKit calls on its data source, and don't work the mouse.
 
 **Not checked:** that a promised file arrives. AppKit gives one only in a real drag, so the check stops at the window taking it. Nor was a row of a table, or a picture from a browser, dragged by hand yet.
+
+### Beta ready. Done, 2026-12-29
+
+[BETA.md](BETA.md) has the checklist, what was checked for each line, and what still needs a person. What was decided on the way:
+
+- **`rk shake` compares the controls with the view,** and not with what they should do, which only the app's own checks know. It is about the shell, since the app's logic can't panic. File panels stay closed in it: they run in another process, and take a second each.
+- **Memory is measured over the app's own checks,** done again and again from nothing, so that what grows isn't the app's data. A check has to give AppKit's objects back after each event, as AppKit's own loop does, or every view that goes stays in memory. The shell now does so after each event of an app too, since a timer's ticks come outside of AppKit's.
+- **A run locks its data** with `flock`, which ends with the process however it ends. A disk that can't lock doesn't keep an app from running.
+- **Earlier data is kept by day,** and not by start, so that an app that is opened ten times with a bad version doesn't lose the good text.
+- **A name for VoiceOver is part of a view's node,** so an app says it where it says the rest.
 
 ## Undecided
 

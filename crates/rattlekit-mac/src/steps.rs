@@ -48,6 +48,12 @@ impl Driver {
     pub(crate) fn step(&self, step: &Step, folder: &Path) -> (bool, String) {
         let native = |id: &u32, item: &u32| self.shell.native(*id, *item);
         let done = |done: bool, why: &str| (done, if done { String::new() } else { why.to_string() });
+        if let Step::Click { id, item } | Step::Focus { id, item } | Step::SelectRow { id, item, .. } | Step::PickLine { id, item, .. } = step
+            && let Some(pane) = self.shell.pane_of(*id, *item)
+        {
+            // As a click has it. The app may not be in front during checks, and then AppKit doesn't say.
+            self.shell.used.set(pane.id);
+        }
         match step {
             Step::Click { id, item } => {
                 let button = match native(id, item) {
@@ -207,6 +213,10 @@ impl Driver {
                 (true, String::new())
             }
 
+            Step::Asks { window } => {
+                let on = self.shell.dialogs.window().map(|w| w.title().to_string());
+                (on.as_ref() == Some(window), format!("{on:?}"))
+            }
             Step::Windows { titles } => {
                 let panes = self.shell.panes();
                 let open: Vec<String> = panes.iter().filter(|p| p.window.isVisible()).map(|p| p.window.title().to_string()).collect();

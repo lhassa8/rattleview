@@ -27,7 +27,7 @@ impl Project {
             std::io::ErrorKind::NotFound => format!("there is no app in {}: it has no rk.toml. `rk new FOLDER` makes one", folder.display()),
             _ => format!("{}: {e}", file.display()),
         })?;
-        crate::doctor::kit().map_err(|e| format!("the kit: {e}"))?;
+        crate::doctor::kit().map_err(|e| format!("the kit is {e}"))?;
         Project::parse(folder, &text).map_err(|e| format!("{}: {e}", file.display()))
     }
 

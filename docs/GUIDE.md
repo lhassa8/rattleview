@@ -2,7 +2,7 @@
 
 This builds [`examples/spending`](../examples/spending): a list of what was spent, against a budget. You need no Rattle to start. It reads like Rust, and most proofs are found for you.
 
-You need macOS on Apple silicon and Rust 1.88 or later. `rk prove` and `rk compare` also need Docker and Rattle's compiler ([how to build it](../README.md)); everything else works without them.
+You need macOS on Apple silicon and Rust 1.88 or later. `rk prove` and `rk compare` also need Docker and Rattle's compiler ([how to build it](../README.md#proofs)); everything else works without them.
 
 ```bash
 cargo install --path crates/rk
@@ -11,7 +11,7 @@ cd spending
 rk run
 ```
 
-`rk new` makes `rk.toml` (the app's name, its identifier and its version) and `src/lib.rt`, a small app that works. Change it as you read on. `rk run` builds and opens it, and names the line if something is wrong.
+If something doesn't work, `rk doctor` says what this Mac still needs. `rk new` makes `rk.toml` (the app's name, its identifier and its version) and `src/lib.rt`, a small app that works. Change it as you read on. `rk run` builds and opens it, and names the line if something is wrong.
 
 ## An app is data, and functions that always end
 
@@ -209,6 +209,7 @@ Mostly it has found a real mistake. What helps:
 - **Test it first:** `if count < step { 0 } else { count - step }`.
 - **Or use what can't fail:** `saturating_sub`, `wrapping_add`, `checked_mul(10)?`, `list.get(i)`.
 - **Use `for`, not `while`.** A `for` over a list always ends. For a `while`, `rk prove` prints a proof file to fill in, with what gets smaller each time.
+- **Change an app that has an invariant after a loop, and not in it.** A proof forgets in a loop what held before. So let the loop fill a list of its own, as `read` does in `examples/spending`, and then put that in the app.
 - **Or say what always holds,** with an invariant:
 
 ```rattle

@@ -580,6 +580,10 @@ impl Out {
                 self.number(*ms);
             }
             Step::Close { window } => self.both("close", *window, 0),
+            Step::Asks { window } => {
+                self.word("asks");
+                self.text(window);
+            }
             Step::Windows { titles } => {
                 self.word("windows");
                 for title in titles.iter() {

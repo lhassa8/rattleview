@@ -120,6 +120,11 @@ impl Dialogs {
         self.number.get() == number && self.shown.borrow().is_some()
     }
 
+    /// The window that it shows on.
+    pub(crate) fn window(&self) -> Option<Retained<NSWindow>> {
+        self.shown.borrow().as_ref().map(|(.., window)| window.clone())
+    }
+
     /// The question that shows now.
     pub(crate) fn now(&self) -> Option<Dialog> {
         self.shown.borrow().as_ref().map(|(dialog, ..)| dialog.clone())

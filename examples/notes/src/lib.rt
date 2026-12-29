@@ -1,11 +1,12 @@
 //! Notes in folders: an outline beside a text editor, and windows for single notes.
 
-use rattlekit::{App, Event, Extra, Line, Menu, Step, View, Window, column, editor, extra, item, line, menu, outline, row, space, text};
+use rattlekit::{App, Dialog, Event, Extra, Line, Menu, Step, View, Window, column, editor, extra, item, line, menu, outline, row, space, text};
 
 const NOTES: u32 = 1;
 const BODY: u32 = 2;
 const NEW: u32 = 3;
 const OPEN: u32 = 4;
+const DELETE: u32 = 6;
 /// The text in a note's own window.
 const OWN_BODY: u32 = 5;
 
@@ -24,6 +25,8 @@ pub struct Notes {
     last_line: u32,
     /// The lines of the notes that have a window of their own.
     open: Vec<u32>,
+    /// The note that the question is about.
+    asking: Option<u32>,
 }
 
 pub type Main = Notes;
@@ -86,7 +89,7 @@ impl App for Notes {
     #[total]
     fn new() -> Notes {
         let note = |line: u32, level: u32, body: &str| Note { line, level, body: body.to_string() };
-        Notes { notes: vec![note(1, 0, "Home"), note(2, 1, "Shopping\nMilk"), note(3, 0, "Work")], picked: None, last_line: 3, open: Vec::new() }
+        Notes { notes: vec![note(1, 0, "Home"), note(2, 1, "Shopping\nMilk"), note(3, 0, "Work")], picked: None, last_line: 3, open: Vec::new(), asking: None }
     }
 
     #[total]
@@ -106,6 +109,22 @@ impl App for Notes {
                         self.open.push(line);
                     }
                 }
+            }
+            // A folder may have notes in it, so only a note goes.
+            Event::Click { id: DELETE, .. } => {
+                for note in self.notes.iter() {
+                    if self.picked == Some(note.line) && note.level > 0 {
+                        self.asking = Some(note.line);
+                    }
+                }
+            }
+            Event::Answer { id: DELETE, choice } => {
+                if let (Some(gone), 0) = (self.asking, choice) {
+                    self.notes.retain(|note| note.line != gone);
+                    self.open.retain(|line| *line != gone);
+                    self.picked = None;
+                }
+                self.asking = None;
             }
             Event::Close { window } => self.open.retain(|line| *line != window),
             Event::Restored { text } => {
@@ -153,7 +172,22 @@ impl App for Notes {
 
     #[total]
     fn menus(&self) -> Vec<Menu> {
-        vec![menu("File", vec![item(NEW, "New Note", "n", true), item(OPEN, "Open in Window", "o", self.picked.is_some())])]
+        vec![menu("File", vec![item(NEW, "New Note", "n", true), item(OPEN, "Open in Window", "o", self.picked.is_some()), item(DELETE, "Delete Note…", "", self.picked.is_some())])]
+    }
+
+    #[total]
+    fn dialog(&self) -> Option<Dialog> {
+        for note in self.notes.iter() {
+            if self.asking == Some(note.line) {
+                return Some(Dialog::Ask {
+                    id: DELETE,
+                    title: format!("Delete “{}”?", title(note)),
+                    message: "You can’t undo this.".to_string(),
+                    choices: vec!["Delete".to_string(), "Cancel".to_string()],
+                });
+            }
+        }
+        None
     }
 
     #[total]
@@ -214,6 +248,22 @@ impl App for Notes {
             Step::Holds { id: BODY, item: 4, text: String::new() },
             Step::PickLine { id: NOTES, item: 0, line: 2 },
             Step::Holds { id: BODY, item: 2, text: "Shopping\nMilk\nEggs ×12!é".to_string() },
+            // A question is on the window that the user is in, which can't close until it's answered.
+            Step::Choose { title: "Open in Window".to_string() },
+            Step::Focus { id: OWN_BODY, item: 2 },
+            Step::Choose { title: "Delete Note…".to_string() },
+            Step::Asks { window: "Shopping".to_string() },
+            Step::Close { window: 2 },
+            Step::Asks { window: "Shopping".to_string() },
+            Step::Answer { title: "Cancel".to_string() },
+            Step::Close { window: 2 },
+            Step::Windows { titles: vec!["Notes".to_string()] },
+            Step::Holds { id: BODY, item: 2, text: "Shopping\nMilk\nEggs ×12!é".to_string() },
+            Step::Choose { title: "Open in Window".to_string() },
+            Step::Choose { title: "Delete Note…".to_string() },
+            Step::Answer { title: "Delete".to_string() },
+            Step::Windows { titles: vec!["Notes".to_string()] },
+            Step::Rows { id: NOTES, item: 0, rows: 3 },
         ]
     }
 }

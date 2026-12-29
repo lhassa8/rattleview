@@ -47,6 +47,8 @@ pub enum Step {
 
     /// The windows with these titles are open, the app's first one first, and no others.
     Windows { titles: Vec<String> },
+    /// A question shows, on the window with this title.
+    Asks { window: String },
     /// A label or a button shows exactly this.
     Shows { text: String },
     /// A label shows exactly this, and looks so.

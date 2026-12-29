@@ -100,6 +100,15 @@ impl Driver {
     fn random_step(&self, random: &mut Random) -> Step {
         const FILES: [&str; 4] = ["a.txt", "b.txt", "empty.png", "not there"];
         let name = random.pick(&FILES).copied().unwrap_or_default().to_string();
+        // A question waits on one window, which can't close meanwhile, and the others go on.
+        let extras: Vec<u32> = self.shell.panes().iter().filter_map(|p| p.id).collect();
+        if self.shell.dialogs.now().is_some() {
+            match (random.below(8), random.pick(&extras)) {
+                (0, _) => return Step::Reopen,
+                (1 | 2, Some(window)) => return Step::Close { window: *window },
+                _ => {}
+            }
+        }
         match self.shell.dialogs.now() {
             Some(Dialog::Ask { choices, .. }) => {
                 return Step::Answer { title: random.pick(&choices).cloned().unwrap_or_else(|| "OK".into()) };
@@ -183,6 +192,9 @@ impl Driver {
             return Some(format!("the question is {:?}, and should be {dialog:?}", self.shell.dialogs.now()));
         }
         let panes = self.shell.panes();
+        if self.shell.dialogs.window().is_some_and(|on| !panes.iter().any(|p| p.window == on)) {
+            return Some("the question is on a window that has gone".into());
+        }
         if panes.len() != windows.len() + 1 {
             return Some(format!("{} windows are open, and should be {}", panes.len(), windows.len() + 1));
         }

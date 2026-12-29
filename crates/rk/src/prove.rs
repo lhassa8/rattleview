@@ -206,6 +206,11 @@ fn goal(name: &str, needs: &str) -> (String, String) {
     }
     if name.starts_with("invariant_of") {
         let of = needs.split_once("-invariant").map_or("this type", |(of, _)| of);
+        // A goal that is about what a loop has so far.
+        if needs.split_whitespace().any(|word| word.trim_start_matches('(').starts_with("loop-")) {
+            let hint = "A loop forgets what held before it. Collect what it finds in a variable of its own, and\n    change the app after the loop.";
+            return (format!("the invariant of `{of}` may not hold in this loop"), format!("{hint}\n    {}", needed()));
+        }
         return (format!("the invariant of `{of}` may not hold any more after this"), needed());
     }
     let inner = needs.split_once('⟦').and_then(|(_, rest)| rest.split_once('⟧'));
@@ -352,6 +357,13 @@ error: can't read /work/prove/apps/bad/myapp.theorem: No such file or directory 
         assert!(found[1].starts_with("src/lib.rt:3: `partial` may run forever or panic"), "{}", found[1]);
         assert_eq!(found[2], "src/lib.rt:3: `remove` could panic here\n    three\n    it panics if: length self ≤ index where self = a, index = 3");
         assert!(found[3].starts_with("src/lib.rt:4: this loop has to end") && found[3].contains("counts-given"), "{}", found[3]);
+    }
+
+    #[test]
+    fn says_what_to_do_about_a_loop() {
+        let (what, needs) = goal("invariant_of-self", "Shelf-invariant-as-written loop-line.self");
+        assert!(what.contains("`Shelf` may not hold in this loop") && needs.starts_with("A loop forgets"), "{what} {needs}");
+        assert!(!goal("invariant_of-self", "Shelf-invariant-as-written args.self").1.contains("loop"));
     }
 
     #[test]
