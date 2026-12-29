@@ -1,16 +1,16 @@
 //! One window, and the controls in it.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 
 use objc2::rc::Retained;
-use objc2::runtime::ProtocolObject;
+use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSApplication, NSBackingStoreType, NSView, NSWindow, NSWindowDelegate, NSWindowOrderingMode, NSWindowStyleMask};
+use objc2_app_kit::{NSApplication, NSBackingStoreType, NSTextField, NSTextView, NSView, NSWindow, NSWindowDelegate, NSWindowOrderingMode, NSWindowStyleMask};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use rattlekit::{Difference, Event, Show, Size, View, Window, difference, place};
 
-use crate::drags::{listen, sort};
+use crate::drags::{Editor, listen, sort};
 use crate::store::save_soon;
 use crate::{send, shell};
 use crate::views::{Content, Native, keep};
@@ -35,12 +35,19 @@ pub(crate) struct Pane {
     made: Rc<Cell<usize>>,
 }
 
+struct About {
+    /// None for the app's first window.
+    id: Option<u32>,
+    /// What the user types with in the window's fields.
+    typing: OnceCell<Retained<NSTextView>>,
+}
+
 define_class!(
     // SAFETY: NSObject has no rules for subclasses, and this has no Drop.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "RattlekitWindowDelegate"]
-    #[ivars = Option<u32>]
+    #[ivars = About]
     struct Delegate;
 
     unsafe impl NSObjectProtocol for Delegate {}
@@ -49,11 +56,18 @@ define_class!(
         /// The app decides about its other windows. Without the first there is no app.
         #[unsafe(method(windowShouldClose:))]
         fn should_close(&self, _window: &NSWindow) -> bool {
-            match *self.ivars() {
+            match self.ivars().id {
                 Some(window) => send(Event::Close { window }),
                 None => NSApplication::sharedApplication(self.mtm()).terminate(None),
             }
             false
+        }
+
+        /// AppKit's own puts a dropped file's path in the text, also if the app takes the file.
+        #[unsafe(method_id(windowWillReturnFieldEditor:toObject:))]
+        fn field_editor(&self, _window: &NSWindow, client: Option<&AnyObject>) -> Option<Retained<AnyObject>> {
+            let is_field = client.is_some_and(|c| c.downcast_ref::<NSTextField>().is_some());
+            is_field.then(|| self.ivars().typing.get_or_init(|| Editor::for_fields(self.mtm())).clone().into())
         }
 
         #[unsafe(method(windowDidMove:))]
@@ -71,7 +85,7 @@ define_class!(
 impl Delegate {
     fn note(&self, notification: &NSNotification) {
         if let Some((shell, window)) = shell().zip(notification.object().and_then(|o| o.downcast::<NSWindow>().ok())) {
-            shell.frames.note(*self.ivars(), &window);
+            shell.frames.note(self.ivars().id, &window);
             save_soon(&shell);
         }
     }
@@ -94,7 +108,7 @@ impl Pane {
         window.setContentView(Some(&content));
         listen(&content);
         // SAFETY: NSObject's init.
-        let delegate: Retained<Delegate> = unsafe { msg_send![super(Delegate::alloc(mtm).set_ivars(id)), init] };
+        let delegate: Retained<Delegate> = unsafe { msg_send![super(Delegate::alloc(mtm).set_ivars(About { id, typing: OnceCell::new() })), init] };
         window.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         keep(&window, &delegate);
         let pane = Pane { id, window, content, first: frame.size, shown: RefCell::new(rattlekit::column(vec![])), natives: RefCell::default(), sizes: RefCell::default(), made };

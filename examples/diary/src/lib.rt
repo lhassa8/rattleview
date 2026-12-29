@@ -276,6 +276,13 @@ impl App for Diary {
             Step::Drop { id: TEXT, item: FIRST - 1, name: "empty.png".to_string() },
             pictures("This day’s picture"),
             holds(FIRST - 1, ""),
+            // So is one from a web page.
+            click(BACK),
+            pictures("No picture yet"),
+            Step::DropWeb { id: TEXT, item: FIRST - 2, name: "empty.png".to_string() },
+            pictures("This day’s picture"),
+            holds(FIRST - 2, ""),
+            click(ON),
             // A page that is open stays so at midnight.
             Step::Time { now: Time { day: FIRST + 2, hour: 0, minute: 0, second: 0 } },
             shows("Wednesday, 31 December 2025"),

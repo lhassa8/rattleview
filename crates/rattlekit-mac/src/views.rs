@@ -5,7 +5,7 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSDragOperation,
+    NSAccessibility, NSDragOperation, NSDraggingInfo, NSPasteboardWriting, NSTableViewDropOperation,
     NSBorderType, NSButton, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenuItem,
     NSOutlineView, NSScrollView, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
@@ -106,6 +106,9 @@ pub(crate) struct TargetIvars {
     rows: Cell<usize>,
     /// Set while the shell changes a table, whose selection then isn't the user's.
     quiet: Cell<bool>,
+    /// Whether the user can drag a table's rows, and the one that they drag.
+    movable: Cell<bool>,
+    dragged: Cell<Option<usize>>,
 }
 
 define_class!(
@@ -171,6 +174,30 @@ define_class!(
         fn number_of_rows(&self, _table: &NSTableView) -> NSInteger {
             self.ivars().rows.get() as NSInteger
         }
+
+        #[unsafe(method_id(tableView:pasteboardWriterForRow:))]
+        fn drag_row(&self, _table: &NSTableView, row: NSInteger) -> Option<Retained<ProtocolObject<dyn NSPasteboardWriting>>> {
+            let row = usize::try_from(row).ok().filter(|_| self.ivars().movable.get());
+            self.ivars().dragged.set(row);
+            row.map(drags::row_item)
+        }
+
+        #[unsafe(method(tableView:validateDrop:proposedRow:proposedDropOperation:))]
+        fn row_over(&self, table: &NSTableView, info: &Info, row: NSInteger, _on: NSTableViewDropOperation) -> NSDragOperation {
+            let Some((_, _, above)) = self.goes_to(table, info, row) else { return NSDragOperation::None };
+            // Between two rows, never on one.
+            table.setDropRow_dropOperation(above as NSInteger, NSTableViewDropOperation::Above);
+            NSDragOperation::Move
+        }
+
+        #[unsafe(method(tableView:acceptDrop:row:dropOperation:))]
+        fn row_dropped(&self, table: &NSTableView, info: &Info, row: NSInteger, _on: NSTableViewDropOperation) -> bool {
+            let goes = self.goes_to(table, info, row);
+            if let Some((from, to, _)) = goes {
+                self.move_row(table, from, to);
+            }
+            goes.is_some()
+        }
     }
 
     unsafe impl NSTableViewDelegate for Target {
@@ -193,9 +220,45 @@ define_class!(
 
 impl Target {
     pub(crate) fn new(id: u32, item: u32, rows: usize, mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false) });
+        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None) });
         // SAFETY: NSObject's init.
         unsafe { msg_send![super(this), init] }
+    }
+
+    /// Where the dragged row is and where it then would be, if it's let go above `row`, which is the
+    /// third. None if that changes nothing, or it's not a row of this table as it is now.
+    fn goes_to(&self, table: &NSTableView, info: &Info, row: NSInteger) -> Option<(usize, usize, usize)> {
+        let rows = self.ivars().rows.get();
+        let from = self.ivars().dragged.get().filter(|from| self.ivars().movable.get() && *from < rows)?;
+        let source = info.draggingSource()?;
+        // AppKit says -1 for the empty part below the rows.
+        let above = usize::try_from(row).map_or(rows, |row| row.min(rows));
+        let to = if above > from { above - 1 } else { above };
+        (std::ptr::eq(Retained::as_ptr(&source).cast(), table) && to != from).then_some((from, to, above))
+    }
+
+    /// Has the app move a row, which is then the selected one.
+    fn move_row(&self, table: &NSTableView, row: usize, to: usize) {
+        let (id, item) = (self.ivars().id, self.ivars().item);
+        send(Event::MoveRow { id, item, row, to });
+        if to < self.ivars().rows.get() {
+            self.ivars().quiet.set(true);
+            table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(to), false);
+            self.ivars().quiet.set(false);
+            table.scrollRowToVisible(to as NSInteger);
+            // Also if AppKit had that row selected before, since it's another one now.
+            send(Event::Select { id, item, row: Some(to) });
+        }
+    }
+
+    /// Moves the row that a cell is in by one place: whether there is one.
+    pub(crate) fn step_row(&self, table: &NSTableView, cell: &NSView, down: bool) -> bool {
+        let Some(row) = usize::try_from(table.rowForView(cell)).ok().filter(|_| self.ivars().movable.get()) else { return false };
+        let to = if down { Some(row + 1).filter(|to| *to < self.ivars().rows.get()) } else { row.checked_sub(1) };
+        if let Some(to) = to {
+            self.move_row(table, row, to);
+        }
+        to.is_some()
     }
 
     /// A row's text in a column, in a view that has scrolled away if there is one.
@@ -211,6 +274,9 @@ impl Target {
             label
         });
         label.setStringValue(&NSString::from_str(&text));
+        if self.ivars().movable.get() && label.accessibilityCustomActions().is_none_or(|actions| actions.is_empty()) {
+            drags::let_move(&label, self.ivars().id, self.ivars().item);
+        }
         Some(Retained::into_super(Retained::into_super(label)))
     }
 
@@ -231,7 +297,10 @@ impl Target {
     }
 
     /// Brings the table up to date, keeping the selected row if it's still there.
-    fn reload(&self, table: &NSTableView, rows: usize) {
+    fn reload(&self, table: &NSTableView, rows: usize, movable: bool) {
+        self.ivars().movable.set(movable);
+        // The rows may be others now, so a drag that began before moves none.
+        self.ivars().dragged.set(None);
         if rows == self.ivars().rows.get() {
             return self.refresh(table);
         }
@@ -343,7 +412,7 @@ impl Native {
                     keep_caret(Some(editor), || editor.setString(&NSString::from_str(text)));
                 }
             }
-            (Native::Table(table, target, _), Show::Table { rows, .. }) => target.reload(table, *rows),
+            (Native::Table(table, target, _), Show::Table { rows, movable, .. }) => target.reload(table, *rows, *movable),
             (Native::Outline(outline, target, _), Show::Outline { lines }) => target.show(outline, lines),
             _ => unreachable!("a view's kind changed"),
         }
@@ -479,8 +548,9 @@ impl Native {
                 keep(&editor, &target);
                 Native::Editor(editor, scroll)
             }
-            Show::Table { titles, rows, .. } => {
+            Show::Table { titles, rows, movable, .. } => {
                 let (table, target, scroll) = table(id, item, titles, *rows, mtm);
+                target.ivars().movable.set(*movable);
                 Native::Table(table, target, scroll)
             }
             Show::Outline { lines } => {
@@ -520,6 +590,7 @@ fn table(id: u32, item: u32, titles: &[String], rows: usize, mtm: MainThreadMark
     table.setUsesAlternatingRowBackgroundColors(true);
     // One height for all rows: AppKit then never measures a million of them.
     table.setRowHeight(20.0);
+    drags::listen_for_rows(&table);
     let target = Target::new(id, item, rows, mtm);
     // SAFETY: the target lives as long as the table (`keep`).
     unsafe {

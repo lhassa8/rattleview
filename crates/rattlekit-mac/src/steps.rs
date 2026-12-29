@@ -37,6 +37,14 @@ impl Driver {
         Some(view.convertRect_toView(view.alignmentRectForFrame(view.bounds()), None))
     }
 
+    /// A control's window, and the control's middle in its content.
+    fn middle(&self, id: u32, item: u32) -> Option<(Rc<crate::pane::Pane>, NSPoint)> {
+        let (pane, frame) = self.shell.pane_of(id, item).zip(self.frame(id, item))?;
+        let middle = NSPoint::new(frame.origin.x + frame.size.width / 2.0, frame.origin.y + frame.size.height / 2.0);
+        let at = pane.content.convertPoint_fromView(middle, None);
+        Some((pane, at))
+    }
+
     fn step(&self, step: &Step, folder: &Path) -> (bool, String) {
         let native = |id: &u32, item: &u32| self.shell.native(*id, *item);
         let done = |done: bool, why: &str| (done, if done { String::new() } else { why.to_string() });
@@ -137,10 +145,16 @@ impl Driver {
                 (true, String::new())
             }
             Step::Drop { id, item, name } => {
-                let Some((pane, frame)) = self.shell.pane_of(*id, *item).zip(self.frame(*id, *item)) else { return done(false, "no such view") };
-                let middle = NSPoint::new(frame.origin.x + frame.size.width / 2.0, frame.origin.y + frame.size.height / 2.0);
-                let at = pane.content.convertPoint_fromView(middle, None);
+                let Some((pane, at)) = self.middle(*id, *item) else { return done(false, "no such view") };
                 done(crate::drags::drop_file(&pane, at, &self.file(name, folder)), "the window doesn't take it")
+            }
+            Step::DropWeb { id, item, name } => {
+                let Some((pane, at)) = self.middle(*id, *item) else { return done(false, "no such view") };
+                done(crate::drags::drop_data(&pane, at, &self.file(name, folder)), "the window doesn't take it")
+            }
+            Step::MoveRow { id, item, row, to } => {
+                let Some(Native::Table(table, target, _)) = native(id, item) else { return done(false, "no such table") };
+                done(crate::drags::drag_row(&table, &target, *row, *to), "the table doesn't let it")
             }
             Step::Move { id, item, to } => {
                 let Some(((pane, from), end)) = self.shell.pane_of(*id, *item).zip(self.frame(*id, *item)).zip(self.frame(*id, *to)) else {

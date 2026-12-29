@@ -1,31 +1,78 @@
-//! What the user drags: files onto a window, and a row by its grip.
+//! What the user drags: files and pictures onto a window, and a row by its grip or in its table.
 
 use std::cell::Cell;
 use std::ffi::c_void;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::ptr::NonNull;
 
 use block2::RcBlock;
-use objc2::rc::Retained;
+use objc2::rc::{Retained, Weak};
 use objc2::runtime::{AnyObject, Bool, ProtocolObject};
-use objc2::{AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
+use objc2::{AnyThread, ClassType, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send};
 use objc2_app_kit::{
-    NSAccessibility, NSAccessibilityCustomAction, NSColor, NSCursor, NSDragOperation, NSDraggingInfo, NSEvent, NSImageView, NSPasteboard, NSPasteboardTypeFileURL,
+    NSAccessibility, NSAccessibilityCustomAction, NSColor, NSCursor, NSDragOperation, NSDraggingInfo, NSEvent, NSFilePromiseProvider, NSFilePromiseReceiver, NSImageView,
+    NSPasteboard, NSPasteboardItem, NSPasteboardTypeFileURL, NSPasteboardWriting, NSTableView, NSTableViewDropOperation, NSTextField, NSWorkspace,
     NSPasteboardURLReadingContentsConformToTypesKey, NSPasteboardURLReadingFileURLsOnlyKey, NSScrollView, NSTextView, NSView,
 };
-use objc2_foundation::{NSArray, NSComparisonResult, NSDictionary, NSNumber, NSObject, NSObjectProtocol, NSPoint, NSString, NSURL};
+use objc2_foundation::{NSArray, NSComparisonResult, NSData, NSDictionary, NSError, NSInteger, NSNumber, NSOperationQueue, NSObject, NSObjectProtocol, NSPoint, NSString, NSURL};
 use rattlekit::{Dialog, Drops, Event, Show};
 
 use crate::pane::Pane;
-use crate::views::{Content, symbol_image};
+use crate::views::{Content, Native, Target, symbol_image};
 use crate::{dialogs, send, shell};
 
 pub(crate) type Info = ProtocolObject<dyn NSDraggingInfo>;
 
-/// Files, which is all that a window takes.
+/// A table's row, on the way to another place in it.
+const ROW: &str = "dev.rattlekit.row";
+
+/// The kinds of picture that a drag can hold itself, the best first, with what a file of each ends in.
+const DATA: [(&str, &str); 6] =
+    [("public.png", "png"), ("public.jpeg", "jpg"), ("com.compuserve.gif", "gif"), ("public.heic", "heic"), ("org.webmproject.webp", "webp"), ("public.tiff", "tiff")];
+
+fn names(names: impl IntoIterator<Item = &'static str>) -> Retained<NSArray<NSString>> {
+    NSArray::from_retained_slice(&names.into_iter().map(NSString::from_str).collect::<Vec<_>>())
+}
+
+/// All that some app may take: files, files that are only promised, and pictures.
 pub(crate) fn listen(content: &Content) {
+    let mut kinds = names(DATA.map(|(kind, _)| kind)).to_vec();
+    kinds.extend(NSFilePromiseReceiver::readableDraggedTypes().to_vec());
     // SAFETY: AppKit's own constant.
-    content.registerForDraggedTypes(&NSArray::from_slice(&[unsafe { NSPasteboardTypeFileURL }]));
+    kinds.push(unsafe { NSPasteboardTypeFileURL }.retain());
+    content.registerForDraggedTypes(&NSArray::from_retained_slice(&kinds));
+}
+
+/// A table takes only its own rows. What else is dragged over it is for the window.
+pub(crate) fn listen_for_rows(table: &NSTableView) {
+    table.registerForDraggedTypes(&names([ROW]));
+    table.setDraggingSourceOperationMask_forLocal(NSDragOperation::Move, true);
+    table.setDraggingSourceOperationMask_forLocal(NSDragOperation::None, false);
+}
+
+pub(crate) fn row_item(row: usize) -> Retained<ProtocolObject<dyn NSPasteboardWriting>> {
+    let item = NSPasteboardItem::new();
+    item.setString_forType(&NSString::from_str(&row.to_string()), &NSString::from_str(ROW));
+    ProtocolObject::from_retained(item)
+}
+
+/// VoiceOver can't drag, and has these in its actions menu.
+fn moves(act: impl Fn(bool) -> bool + Clone + 'static) -> Retained<NSArray<NSAccessibilityCustomAction>> {
+    let action = |name: &str, down: bool| {
+        let act = act.clone();
+        let act = RcBlock::new(move || Bool::new(act(down)));
+        NSAccessibilityCustomAction::initWithName_handler(NSAccessibilityCustomAction::alloc(), &NSString::from_str(name), Some(&act))
+    };
+    NSArray::from_retained_slice(&[action("Move Up", false), action("Move Down", true)])
+}
+
+/// Gives a cell of a table the actions that move its row.
+pub(crate) fn let_move(cell: &NSTextField, id: u32, item: u32) {
+    let own = Weak::new(cell);
+    cell.setAccessibilityCustomActions(Some(&moves(move |down| {
+        let table = shell().and_then(|s| s.native(id, item));
+        matches!((own.load(), table), (Some(cell), Some(Native::Table(table, target, _))) if target.step_row(&table, &cell, down))
+    })));
 }
 
 /// What the app takes on this window now. A question that waits is on the first one.
@@ -55,27 +102,105 @@ fn files(drops: Drops, board: &NSPasteboard) -> Vec<PathBuf> {
     found.map_or_else(Vec::new, |found| found.iter().filter_map(path).collect())
 }
 
-/// Files come over a window: whether the app takes any of them.
+/// Something dragged that the app takes.
+enum Found {
+    File(PathBuf),
+    /// A picture in a file that isn't there yet, as from Photos.
+    Promise(Retained<NSFilePromiseReceiver>),
+    /// A picture that is in no file, and its kind.
+    Data(Retained<NSPasteboardItem>, &'static str, &'static str),
+}
+
+/// All that is dragged and that the app takes. A drag can hold the same picture in many ways, of
+/// which the first that there is counts.
+fn found(drops: Drops, board: &NSPasteboard) -> Vec<Found> {
+    let files = files(drops, board);
+    if !files.is_empty() || !matches!(drops, Drops::Picture { .. }) {
+        return files.into_iter().map(Found::File).collect();
+    }
+    let workspace = NSWorkspace::sharedWorkspace();
+    // Its successor needs another framework, and does the same.
+    #[allow(deprecated)]
+    let is_picture = |kind: &NSString| workspace.type_conformsToType(kind, &NSString::from_str("public.image"));
+    // SAFETY: no options, so none of a wrong type.
+    let promised = unsafe { board.readObjectsForClasses_options(&NSArray::from_slice(&[NSFilePromiseReceiver::class()]), None) };
+    let promised = promised.map_or_else(Vec::new, |all| all.iter().filter_map(|one| one.downcast::<NSFilePromiseReceiver>().ok()).collect());
+    let promised: Vec<Found> = promised.into_iter().filter(|one| one.fileTypes().iter().any(|kind| is_picture(&kind))).map(Found::Promise).collect();
+    if !promised.is_empty() {
+        return promised;
+    }
+    let data = |item: Retained<NSPasteboardItem>| {
+        let kinds = item.types();
+        let (kind, ending) = DATA.into_iter().find(|(kind, _)| kinds.containsObject(&NSString::from_str(kind)))?;
+        Some(Found::Data(item, kind, ending))
+    };
+    board.pasteboardItems().map_or_else(Vec::new, |items| items.iter().filter_map(data).collect())
+}
+
+/// Something comes over a window: whether the app takes any of it.
 pub(crate) fn over(pane: &Pane, info: &Info) -> NSDragOperation {
-    let takes = !files(wanted(pane), &info.draggingPasteboard()).is_empty();
+    let takes = !found(wanted(pane), &info.draggingPasteboard()).is_empty();
     show_target(&pane.content, takes);
     if takes { NSDragOperation::Copy } else { NSDragOperation::None }
 }
 
-/// The user lets go of them: the app gets each as if chosen in a file panel.
+/// The user lets go of it: the app gets each as if chosen in a file panel.
 pub(crate) fn dropped(pane: &Pane, info: &Info) -> bool {
     show_target(&pane.content, false);
     let drops = wanted(pane);
-    let files = files(drops, &info.draggingPasteboard());
-    for file in &files {
-        let dialog = match drops {
-            Drops::Nothing => break,
-            Drops::Text { id } => Dialog::Open { id },
-            Drops::Picture { id } => Dialog::Picture { id },
-        };
-        dialogs::finish(dialog, Some(file.display().to_string()));
+    let found = found(drops, &info.draggingPasteboard());
+    let any = !found.is_empty();
+    let (id, dialog) = match drops {
+        Drops::Nothing => return false,
+        Drops::Text { id } => (id, Dialog::Open { id }),
+        Drops::Picture { id } => (id, Dialog::Picture { id }),
+    };
+    for one in found {
+        match one {
+            Found::File(file) => dialogs::finish(dialog.clone(), Some(file.display().to_string())),
+            Found::Promise(promise) => receive(id, &promise),
+            Found::Data(item, kind, ending) => {
+                let kept = item.dataForType(&NSString::from_str(kind)).ok_or_else(|| "The picture didn\u{2019}t come.".to_string());
+                let Some(shell) = shell() else { return false };
+                send(match kept.and_then(|data| shell.pictures.choose_data(&data, ending)) {
+                    Ok(name) => Event::Pictured { id, name },
+                    Err(message) => Event::Failed { id, message },
+                });
+            }
+        }
     }
-    !files.is_empty()
+    any
+}
+
+/// Has the other app write a picture that it promised, in a folder that goes once the app has its copy.
+fn receive(id: u32, promise: &NSFilePromiseReceiver) {
+    thread_local! {
+        static COUNT: Cell<u32> = const { Cell::new(0) };
+        // Not the main one, which would wait here for the other app.
+        static QUEUE: Retained<NSOperationQueue> = NSOperationQueue::new();
+    }
+    COUNT.set(COUNT.get() + 1);
+    let folder = std::env::temp_dir().join(format!("rattlekit-drop-{}-{}", std::process::id(), COUNT.get()));
+    if let Err(e) = std::fs::create_dir_all(&folder) {
+        return send(Event::Failed { id, message: e.to_string() });
+    }
+    let url = NSURL::fileURLWithPath(&NSString::from_str(&folder.display().to_string()));
+    let arrived = RcBlock::new(move |file: NonNull<NSURL>, error: *mut NSError| {
+        // SAFETY: AppKit gives a file, and an error or null, that are there until this returns.
+        let (path, error) = unsafe { (file.as_ref().path().map(|p| p.to_string()), error.as_ref().map(|e| e.localizedDescription().to_string())) };
+        let folder = folder.clone();
+        let tell = RcBlock::new(move || {
+            match &error {
+                Some(message) => send(Event::Failed { id, message: message.clone() }),
+                None => dialogs::finish(Dialog::Picture { id }, path.clone()),
+            }
+            let _ = std::fs::remove_dir_all(&folder);
+        });
+        // SAFETY: the block owns what it uses, which is only strings and a number.
+        unsafe { NSOperationQueue::mainQueue().addOperationWithBlock(&tell) };
+    });
+    // SAFETY: no options, and a block that owns what it uses and may run on any thread.
+    QUEUE.with(|queue| unsafe { promise.receivePromisedFilesAtDestination_options_operationQueue_reader(&url, &NSDictionary::new(), queue, &arrived) });
 }
 
 /// A line around the window's content, as long as what is dragged can be dropped there.
@@ -89,7 +214,7 @@ pub(crate) fn show_target(content: &Content, is_target: bool) {
 
 define_class!(
     /// A text view, which by itself takes a file and puts its path in the text. If the app takes
-    /// files, they are for the window.
+    /// them, it's for the window. It's also what the user types with in a field.
     // SAFETY: NSTextView's rules for subclasses are kept, and this has no Drop.
     #[unsafe(super(NSTextView))]
     #[thread_kind = MainThreadOnly]
@@ -152,12 +277,23 @@ impl Editor {
         (Retained::into_super(editor), scroll)
     }
 
-    /// This editor's window, if it takes files and there are some.
+    /// One that a window's fields share, as AppKit has it.
+    pub(crate) fn for_fields(mtm: MainThreadMarker) -> Retained<NSTextView> {
+        // SAFETY: NSTextView's init.
+        let editor: Retained<Editor> = unsafe { msg_send![Self::alloc(mtm), init] };
+        editor.setFieldEditor(true);
+        Retained::into_super(editor)
+    }
+
+    /// This editor's window, if what is dragged is for the app and not for the text.
     fn window_for(&self, info: &Info) -> Option<std::rc::Rc<Pane>> {
         // SAFETY: AppKit's own constant.
         let has_files = info.draggingPasteboard().types().is_some_and(|types| types.containsObject(unsafe { NSPasteboardTypeFileURL }));
-        let window = self.window().filter(|_| has_files)?;
-        shell()?.panes().into_iter().find(|p| p.window == window && shell().is_some_and(|s| s.drops(p.id) != Drops::Nothing))
+        let (shell, window) = shell().zip(self.window())?;
+        let pane = shell.panes().into_iter().find(|p| p.window == window)?;
+        let drops = shell.drops(pane.id);
+        // A web page's picture has its address too, which is text.
+        (drops != Drops::Nothing && (has_files || !found(drops, &info.draggingPasteboard()).is_empty())).then_some(pane)
     }
 }
 
@@ -224,12 +360,7 @@ impl Grip {
         this.setImage(symbol_image("line.3.horizontal", "Move").as_deref());
         this.setContentTintColor(Some(&NSColor::tertiaryLabelColor()));
         this.setAccessibilityLabel(Some(&NSString::from_str("Move")));
-        // VoiceOver can't drag, and has these in its actions menu.
-        let action = |name: &str, down: bool| {
-            let act = RcBlock::new(move || Bool::new(step(id, item, down)));
-            NSAccessibilityCustomAction::initWithName_handler(NSAccessibilityCustomAction::alloc(), &NSString::from_str(name), Some(&act))
-        };
-        this.setAccessibilityCustomActions(Some(&NSArray::from_retained_slice(&[action("Move Up", false), action("Move Down", true)])));
+        this.setAccessibilityCustomActions(Some(&moves(move |down| step(id, item, down))));
         this
     }
 
@@ -298,7 +429,7 @@ define_class!(
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
     #[name = "RattlekitCheckDrag"]
-    #[ivars = Retained<NSPasteboard>]
+    #[ivars = (Retained<NSPasteboard>, Option<Retained<NSTableView>>)]
     struct CheckDrag;
 
     unsafe impl NSObjectProtocol for CheckDrag {}
@@ -306,41 +437,88 @@ define_class!(
     impl CheckDrag {
         #[unsafe(method_id(draggingPasteboard))]
         fn board(&self) -> Retained<NSPasteboard> {
-            self.ivars().clone()
+            self.ivars().0.clone()
+        }
+
+        #[unsafe(method_id(draggingSource))]
+        fn source(&self) -> Option<Retained<NSTableView>> {
+            self.ivars().1.clone()
         }
     }
 );
 
+/// For checks: drags this from a table, or from another app, and does `act` with it.
+fn dragging<T>(what: Retained<ProtocolObject<dyn NSPasteboardWriting>>, from: Option<&NSTableView>, mtm: MainThreadMarker, act: impl FnOnce(&Info) -> T) -> T {
+    let board = NSPasteboard::pasteboardWithUniqueName();
+    board.clearContents();
+    board.writeObjects(&NSArray::from_retained_slice(&[what]));
+    // SAFETY: NSObject's init.
+    let drag: Retained<CheckDrag> = unsafe { msg_send![super(CheckDrag::alloc(mtm).set_ivars((board.clone(), from.map(|t| t.retain())))), init] };
+    // SAFETY: all of ours that gets this only asks it for its pasteboard and its source.
+    let done = act(unsafe { &*Retained::as_ptr(&drag).cast() });
+    // SAFETY: gives up a pasteboard that only this made, and nothing uses again.
+    let () = unsafe { msg_send![&board, releaseGlobally] };
+    done
+}
+
 /// For checks: drags a file to a point of a window and lets go, as AppKit would. Whether the app took it.
-pub(crate) fn drop_file(pane: &Pane, at: NSPoint, file: &std::path::Path) -> bool {
+pub(crate) fn drop_file(pane: &Pane, at: NSPoint, file: &Path) -> bool {
+    drop_on(pane, at, ProtocolObject::from_retained(NSURL::fileURLWithPath(&NSString::from_str(&file.display().to_string()))))
+}
+
+/// For checks: the same with a picture as a web page gives it, which has its address too.
+pub(crate) fn drop_data(pane: &Pane, at: NSPoint, file: &Path) -> bool {
+    let (Ok(bytes), Some(ending)) = (std::fs::read(file), file.extension().and_then(|e| e.to_str())) else { return false };
+    let Some((kind, _)) = DATA.into_iter().find(|(_, own)| *own == ending) else { return false };
+    let item = NSPasteboardItem::new();
+    item.setData_forType(&NSData::with_bytes(&bytes), &NSString::from_str(kind));
+    for kind in ["public.url", "public.utf8-plain-text"] {
+        item.setString_forType(&NSString::from_str("https://example.com/picture"), &NSString::from_str(kind));
+    }
+    drop_on(pane, at, ProtocolObject::from_retained(item))
+}
+
+/// For checks: whether a window takes a picture that another app only promises. AppKit has it
+/// written in a real drag alone, so this doesn't let go.
+pub(crate) fn takes_promise(pane: &Pane) -> bool {
+    let promise = NSFilePromiseProvider::new();
+    promise.setFileType(&NSString::from_str("public.jpeg"));
+    let takes = dragging(ProtocolObject::from_retained(promise), None, pane.window.mtm(), |info| over(pane, info) == NSDragOperation::Copy);
+    show_target(&pane.content, false);
+    takes
+}
+
+fn drop_on(pane: &Pane, at: NSPoint, what: Retained<ProtocolObject<dyn NSPasteboardWriting>>) -> bool {
     if wanted(pane) == Drops::Nothing {
         return false;
     }
-    let mtm = pane.window.mtm();
-    let board = NSPasteboard::pasteboardWithUniqueName();
-    let url = NSURL::fileURLWithPath(&NSString::from_str(&file.display().to_string()));
-    board.clearContents();
-    board.writeObjects(&NSArray::from_retained_slice(&[ProtocolObject::from_retained(url)]));
-    // SAFETY: NSObject's init.
-    let drag: Retained<CheckDrag> = unsafe { msg_send![super(CheckDrag::alloc(mtm).set_ivars(board.clone())), init] };
-    // SAFETY: `wanted` isn't `Nothing`, so all that gets this only asks it for its pasteboard.
-    let info: &Info = unsafe { &*Retained::as_ptr(&drag).cast() };
-    // The innermost view there that takes files, as AppKit finds it. The content has the window's origin.
-    let mut view = pane.content.hitTest(pane.content.convertPoint_toView(at, None));
-    // SAFETY: AppKit's own constant.
-    let file_type = unsafe { NSPasteboardTypeFileURL };
-    while let Some(now) = view.clone().filter(|v| !v.registeredDraggedTypes().containsObject(file_type)) {
-        // SAFETY: reads the view's parent, on the main thread.
-        view = unsafe { now.superview() };
-    }
-    let Some(view) = view else { return false };
-    // SAFETY: a view that is registered for drags has these.
-    let took = unsafe {
-        let entered: NSDragOperation = msg_send![&view, draggingEntered: info];
-        let updated: NSDragOperation = msg_send![&view, draggingUpdated: info];
-        entered == NSDragOperation::Copy && updated == entered && msg_send![&view, prepareForDragOperation: info] && msg_send![&view, performDragOperation: info]
-    };
-    // SAFETY: gives up a pasteboard that only this made, and nothing uses again.
-    let () = unsafe { msg_send![&board, releaseGlobally] };
-    took
+    dragging(what, None, pane.window.mtm(), |info| {
+        let kinds = info.draggingPasteboard().types().map_or_else(Vec::new, |kinds| kinds.to_vec());
+        // The innermost view there that takes any of it, as AppKit finds it. The content has the window's origin.
+        let mut view = pane.content.hitTest(pane.content.convertPoint_toView(at, None));
+        while let Some(now) = view.clone().filter(|v| !v.registeredDraggedTypes().iter().any(|kind| kinds.contains(&kind))) {
+            // SAFETY: reads the view's parent, on the main thread.
+            view = unsafe { now.superview() };
+        }
+        let Some(view) = view else { return false };
+        // SAFETY: a view that is registered for drags has these.
+        unsafe {
+            let entered: NSDragOperation = msg_send![&view, draggingEntered: info];
+            let updated: NSDragOperation = msg_send![&view, draggingUpdated: info];
+            entered == NSDragOperation::Copy && updated == entered && msg_send![&view, prepareForDragOperation: info] && msg_send![&view, performDragOperation: info]
+        }
+    })
+}
+
+/// For checks: drags a row to where it is at `to`, with what AppKit asks the table's source.
+pub(crate) fn drag_row(table: &NSTableView, target: &Target, row: usize, to: usize) -> bool {
+    let above = (if to > row { to + 1 } else { to }) as NSInteger;
+    let on = NSTableViewDropOperation::Above;
+    // SAFETY: the source's own methods.
+    let what: Option<Retained<ProtocolObject<dyn NSPasteboardWriting>>> = unsafe { msg_send![target, tableView: table, pasteboardWriterForRow: row as NSInteger] };
+    let Some(what) = what else { return false };
+    dragging(what, Some(table), table.mtm(), |info| unsafe {
+        let over: NSDragOperation = msg_send![target, tableView: table, validateDrop: info, proposedRow: above, proposedDropOperation: on];
+        over == NSDragOperation::Move && msg_send![target, tableView: table, acceptDrop: info, row: above, dropOperation: on]
+    })
 }

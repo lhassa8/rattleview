@@ -45,6 +45,7 @@ if [[ " ${apps[*]} " = *" counter "* ]]; then
 fi
 if [[ " ${apps[*]} " = *" spending "* ]]; then
   start refused spending stale_choice 'invariant_of' 's/^            self.chosen = None;$//'
+  start refused spending wrong_row 'remove-entry-allowed' 's/if row < self.entries.len() {/if row <= self.entries.len() {/'
 fi
 if [[ " ${apps[*]} " = *" countdown "* ]]; then
   start refused countdown long_sleep 'overflow_sub' 's/self.left.saturating_sub(ms)/self.left - ms/'

@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(17) {
+        match self.below(18) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -102,6 +102,7 @@ impl Random {
             13 => Event::Pictured { id, name: self.text() },
             14 => Event::Close { window: self.number() },
             15 => Event::Move { id, item, to: self.number() },
+            16 => Event::MoveRow { id, item, row: self.place(), to: self.place() },
             _ => Event::Failed { id, message: self.text() },
         }
     }
@@ -122,6 +123,9 @@ impl Random {
                 }
                 typed.push_str(&self.text());
                 Some(Event::Edit { id, item, text: typed })
+            }
+            Show::Table { rows, movable: true, .. } if *rows > 0 && self.one_in(2) => {
+                Some(Event::MoveRow { id, item, row: self.below(*rows as u64) as usize, to: self.below(*rows as u64) as usize })
             }
             Show::Table { rows, .. } if *rows > 0 => Some(Event::Select { id, item, row: Some(self.below(*rows as u64) as usize) }),
             Show::Outline { lines } if self.one_in(8) || lines.is_empty() => Some(Event::Pick { id, item, line: None }),
@@ -305,6 +309,11 @@ impl Out {
                 self.both("move", *id, *item);
                 self.number(*to as u64);
             }
+            Event::MoveRow { id, item, row, to } => {
+                self.both("move row", *id, *item);
+                self.number(*row as u64);
+                self.number(*to as u64);
+            }
             Event::Tick { ms } => {
                 self.word("tick");
                 self.number(*ms);
@@ -379,13 +388,14 @@ impl Out {
                 self.word("editor");
                 self.text(text);
             }
-            Show::Table { titles, rows, version } => {
+            Show::Table { titles, rows, version, movable } => {
                 self.word("table");
                 for title in titles.iter() {
                     self.text(title);
                 }
                 self.number(*rows as u64);
                 self.number(*version);
+                self.yes(*movable);
             }
             Show::Outline { lines } => {
                 self.word("outline");
@@ -583,6 +593,15 @@ impl Out {
             Step::Drop { id, item, name } => {
                 self.both("drop", *id, *item);
                 self.text(name);
+            }
+            Step::DropWeb { id, item, name } => {
+                self.both("drop web", *id, *item);
+                self.text(name);
+            }
+            Step::MoveRow { id, item, row, to } => {
+                self.both("move row", *id, *item);
+                self.number(*row as u64);
+                self.number(*to as u64);
             }
             Step::Move { id, item, to } => {
                 self.both("move", *id, *item);

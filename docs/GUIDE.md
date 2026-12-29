@@ -37,7 +37,7 @@ pub struct Spending {
             row(vec![styled(money::write(total), Font::Title, Color::Normal), space(), styled(left, Font::Heading, color)]),
             styled(format!("of {} this month", money::write(BUDGET)), Font::Small, Color::Quiet),
             row(vec![field(WHAT, &self.what, "What for?"), field(AMOUNT, &self.amount, "0.00"), button(ADD, "Add", ready)]),
-            table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version),
+            movable_table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version),
             row(vec![space(), button(DELETE, "Delete", self.chosen.is_some())]),
         ])
 ```
@@ -51,6 +51,7 @@ pub struct Spending {
 | `field(id, text, hint)`, one line | `Edit`, and `Submit` for Return |
 | `editor(id, text)`, many lines | `Edit` |
 | `table(id, titles, rows, version)`, whose text `cell` gives | `Select` |
+| `movable_table(id, titles, rows, version)`, whose rows the user can drag | `Select`, `MoveRow` |
 | `outline(id, lines)`, lines that open and close | `Pick` |
 | `grip(id)`, to drag a row by | `Move` |
 | `row(views)`, `column(views)`, `scroll(id, view)`, `space()` | |
@@ -103,7 +104,7 @@ A picture that isn't there shows a grey placeholder. Copies of chosen pictures a
     }
 ```
 
-`Drops::Text` takes text files. `None` is the app's first window, and `Some(id)` one of `windows`. Several files at once are an event each.
+`Drops::Text` takes text files. `None` is the app's first window, and `Some(id)` one of `windows`. Several files at once are an event each. `Drops::Picture` also takes a picture straight from a web page, or from an app such as Photos.
 
 **Rows.** Put a `grip` in each row, and say which row it is with `of`. `examples/todo` does:
 
@@ -113,7 +114,15 @@ A picture that isn't there shows a grey placeholder. Copies of chosen pictures a
 
 The row of `item` takes the place of the one of `to`. It comes while the user still drags, once for each time that they pass others, so the rows move along. VoiceOver has Move Up and Move Down on each grip.
 
-Rows are one below the other, in the same scroll. A `table`'s rows can't be dragged.
+Rows are one below the other, in the same scroll.
+
+**Rows of a table.** `movable_table` is a `table` whose rows can be dragged, as in `examples/spending`:
+
+```rattle
+            Event::MoveRow { id: LIST, row, to, .. } => self.move_to(row, to),
+```
+
+It comes once, when the user lets go. Take the row out, put it in again so that it's at `to`, and change `version`. The row that moved is then the selected one, and a `Select` for it comes next. VoiceOver has Move Up and Move Down on each cell.
 
 ## Timers
 
@@ -223,4 +232,4 @@ An invariant is about numbers and lists as mathematics has them: `≤`, `≡` fo
 
 ## What there isn't yet
 
-Dragging things out of an app, dragging a table's rows, drawing of your own, the network, or updates.
+Dragging things out of an app, drawing of your own, the network, or updates.

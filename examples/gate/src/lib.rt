@@ -1,7 +1,7 @@
 //! What phase 0 measures: a table of a million rows, whose every cell is
 //! Rattle's, and 200 labels that all change at once.
 
-use rattlekit::{App, Event, View, Window, button, column, field, row, table, text};
+use rattlekit::{App, Drops, Event, View, Window, button, column, field, row, table, text};
 
 const REVERSE: u32 = 1;
 const TICK: u32 = 2;
@@ -86,6 +86,11 @@ impl App for Gate {
             column(lines),
             row(vec![button(CLOCK, "Clock", true), text(format!("{} ms in {} ticks", self.passed, self.turns))]),
         ])
+    }
+
+    #[total]
+    fn drops(&self, _window: Option<u32>) -> Drops {
+        Drops::Picture { id: 0 }
     }
 
     #[total]

@@ -2,7 +2,7 @@
 
 pub mod money;
 
-use rattlekit::{App, Color, Dialog, Event, Font, Menu, Step, View, Window, button, column, field, item, menu, row, space, styled, table};
+use rattlekit::{App, Color, Dialog, Event, Font, Menu, Step, View, Window, button, column, field, item, menu, movable_table, row, space, styled};
 
 const WHAT: u32 = 1;
 const AMOUNT: u32 = 2;
@@ -75,6 +75,19 @@ impl Spending {
         }
     }
 
+    /// Takes a row out, and puts it in again where it's then at `to`.
+    #[total]
+    fn move_to(&mut self, row: usize, to: usize) {
+        if row < self.entries.len() {
+            // The table says next which row is chosen.
+            self.chosen = None;
+            let entry = self.entries.remove(row);
+            let to = to.min(self.entries.len());
+            self.entries.insert(to, entry);
+            self.version = self.version.wrapping_add(1);
+        }
+    }
+
     #[total]
     fn total(&self) -> u64 {
         let mut total = 0u64;
@@ -113,6 +126,7 @@ impl App for Spending {
                     _ => None,
                 };
             }
+            Event::MoveRow { id: LIST, row, to, .. } => self.move_to(row, to),
             Event::Click { id: DELETE, .. } => self.delete(),
             Event::Click { id: DELETE_ALL, .. } => self.asking = true,
             Event::Answer { id: DELETE_ALL, choice } => {
@@ -144,7 +158,7 @@ impl App for Spending {
             row(vec![styled(money::write(total), Font::Title, Color::Normal), space(), styled(left, Font::Heading, color)]),
             styled(format!("of {} this month", money::write(BUDGET)), Font::Small, Color::Quiet),
             row(vec![field(WHAT, &self.what, "What for?"), field(AMOUNT, &self.amount, "0.00"), button(ADD, "Add", ready)]),
-            table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version),
+            movable_table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version),
             row(vec![space(), button(DELETE, "Delete", self.chosen.is_some())]),
         ])
     }
@@ -195,6 +209,7 @@ impl App for Spending {
         let typed = |text: &str| Step::Type { text: text.to_string() };
         let shows = |text: &str| Step::Shows { text: text.to_string() };
         let cell = |row: usize, column: usize, text: &str| Step::Cell { id: LIST, item: 0, row, column, text: text.to_string() };
+        let moves = |row: usize, to: usize| Step::MoveRow { id: LIST, item: 0, row, to };
         let click = |id: u32| Step::Click { id, item: 0 };
         let focus = |id: u32| Step::Focus { id, item: 0 };
         vec![
@@ -227,7 +242,27 @@ impl App for Spending {
             Step::Rows { id: LIST, item: 0, rows: 2 },
             cell(1, 0, "Books"),
             Step::Enabled { id: DELETE, item: 0, enabled: false },
+            // Three rows: the first goes to the end, and then the last between the others.
+            focus(WHAT),
+            typed("Tea"),
+            focus(AMOUNT),
+            typed("5"),
+            click(ADD),
+            moves(0, 2),
+            cell(0, 0, "Books"),
+            cell(1, 0, "Tea"),
+            cell(2, 0, "Rent"),
+            cell(2, 1, "450.50"),
+            moves(2, 1),
+            cell(0, 0, "Books"),
+            cell(1, 0, "Rent"),
+            cell(2, 0, "Tea"),
+            // The row that moved is the chosen one.
+            click(DELETE),
+            cell(1, 0, "Tea"),
             Step::SelectRow { id: LIST, item: 0, row: 0 },
+            // It stays chosen, though the table then has the same row selected as before.
+            moves(1, 0),
             click(DELETE),
             cell(0, 0, "Books"),
             shows("440.00 left"),

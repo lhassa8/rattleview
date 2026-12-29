@@ -136,5 +136,12 @@ pub fn steps() -> Vec<Step> {
         title(2, "Bread, rye 漢🎉!"),
         Step::On { id: DONE, item: 2, on: true },
         shows("1 left"),
+        // A file dropped on the field that has the caret is for the list too, and its path isn't typed.
+        Step::Focus { id: DRAFT, item: 0 },
+        Step::Drop { id: DRAFT, item: 0, name: "list.txt".to_string() },
+        title(4, "Bread, rye 漢🎉!"),
+        Step::Holds { id: DRAFT, item: 0, text: String::new() },
+        typed("Tea"),
+        Step::Holds { id: DRAFT, item: 0, text: "Tea".to_string() },
     ]
 }

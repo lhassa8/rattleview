@@ -247,6 +247,11 @@ impl Driver {
         (given, window.frame())
     }
 
+    /// Whether the window takes a picture as Photos gives one: a file that it only promises.
+    pub fn takes_promise(&self) -> bool {
+        crate::drags::takes_promise(&self.shell.main)
+    }
+
     /// How many controls were made so far.
     pub fn made(&self) -> usize {
         self.shell.made.get()

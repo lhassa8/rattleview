@@ -47,6 +47,9 @@ pub enum Event {
     /// of the one of `to`, and those between them close up. It comes while they still drag, so
     /// that the rows move along.
     Move { id: u32, item: u32, to: u32 },
+    /// The user dropped a `movable_table`'s row elsewhere in it. Taken out and put in again, it is
+    /// at `to`. That row is then the selected one, and a `Select` for it comes next.
+    MoveRow { id: u32, item: u32, row: usize, to: usize },
 }
 
 #[derive(Clone, PartialEq, Debug, Drop)]
@@ -93,7 +96,8 @@ pub enum Drops {
     Nothing,
     /// Text files. Each is an `Event::Opened`, or `Failed` if it can't be read.
     Text { id: u32 },
-    /// Pictures. Each is copied, and is an `Event::Pictured`, or `Failed`.
+    /// Pictures: files, and those of web pages and other apps. Each is copied, and is an
+    /// `Event::Pictured`, or `Failed`.
     Picture { id: u32 },
 }
 

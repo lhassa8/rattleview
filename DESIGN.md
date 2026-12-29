@@ -154,7 +154,6 @@ What it doesn't do yet:
 - **File panels are only half checked.** `rk check` opens the real one, but then chooses a file around it: AppKit runs it in another process. the owner saved and opened a list by hand in the notarised to-do app, and both work.
 - **Typing is checked from AppKit's `insertText` and `setMarkedText` on,** not from the keyboard. So an input method's calls are checked (phase 5), and a real one, for Japanese say, wasn't tried.
 - **Long lists of controls are slow.** Adding a row to 1,000 rows of three controls takes about 42 ms, some of it the menu's own. A long list belongs in a table, which has no such limit but only shows text.
-- **A table's rows can't be dragged.**
 
 ### Phase 2: the proofs. Done, 2026-12-28
 
@@ -235,9 +234,20 @@ What it doesn't do:
 - **A row moves while it's dragged.** Its `grip` sends `Event::Move` each time that it passes the middle of others. That works since a control that goes elsewhere stays the same one, so AppKit goes on sending it the mouse.
 - **VoiceOver reads the rows in their new order,** which the shell sorts AppKit's views into.
 
-**Check:** the to-do list's steps drag rows both ways with the caret in one, and drop files, and the diary's drop a picture on its text. They go through AppKit's own calls and mouse events, but those are made up: nobody has dragged from the Finder yet. All examples are proved, and agree in their two builds.
+**Check:** the to-do list's steps drag rows both ways with the caret in one, and drop files, and the diary's drop a picture on its text. They go through AppKit's own calls and mouse events, but those are made up. the owner then dragged a row, and a photo from the Finder, by hand, and both work. All examples are proved, and agree in their two builds.
 
-What it doesn't do: drag anything out of an app or between two apps, take pictures that aren't files, as from a web page, or drag a table's rows. A file dropped on a one-line field that the user is typing in still puts its path there.
+What it doesn't do: drag anything out of an app or between two apps.
+
+### Table rows, and pictures that aren't files. Done, 2026-12-29
+
+- **A table's row moves when it's let go,** not while it's dragged, as in the Mac's own tables. So `Event::MoveRow` says where the row ends up. AppKit's selection is a place and not a row, so the shell selects the row that moved and always says so, also if the place was selected before.
+- **If the table changes during a drag,** the drag moves nothing: the row may be another one by then.
+- **A picture can come in three ways:** a file, a file that is only promised (Photos), or the bytes alone (a web page). The first that there is counts. TIFF, which is what apps give each other, is kept as PNG. The kit never fetches a picture's address, since it doesn't use the network.
+- **Fields have an editor of ours,** so that a file dropped on the one being typed in is for the window too. With AppKit's own its path was typed.
+
+**Check:** `spending` moves rows both ways, `diary` takes a picture's bytes on its text, `todo` takes a file on the field with the caret. The table's steps call what AppKit calls on its data source, and don't work the mouse.
+
+**Not checked:** that a promised file arrives. AppKit gives one only in a real drag, so the check stops at the window taking it. Nor was a row of a table, or a picture from a browser, dragged by hand yet.
 
 ## Undecided
 
