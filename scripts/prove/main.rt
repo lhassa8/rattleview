@@ -10,6 +10,7 @@ fn main() {
     let mut app = Main::new();
     app.update(Event::Click { id: 1, item: 0 });
     let _view = app.view();
+    let _windows = app.windows();
     let _cell = app.cell(1, 0, 0);
     let _menus = app.menus();
     let _dialog = app.dialog();

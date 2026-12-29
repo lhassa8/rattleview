@@ -31,7 +31,7 @@ apps=("$@")
 [ $# -gt 0 ] || for it in "$REPO"/examples/*/rk.toml; do it=${it%/rk.toml}; apps+=("${it##*/}"); done
 # They need nothing of each other, so some run at once: as many as the memory is for.
 jobs=() bad=0
-start() { while [ "$(jobs -rp | wc -l)" -ge "${AT_ONCE:-4}" ]; do sleep 0.1; done; OUT=$SHARED "$@" & jobs+=($!); }
+start() { while [ "$(jobs -rp | wc -l)" -ge "${AT_ONCE:-3}" ]; do sleep 0.1; done; OUT=$SHARED "$@" & jobs+=($!); }
 for it in "${apps[@]}"; do start proved "$it" "$REPO/examples/$it"; done
 # What `rk new` starts an app with.
 mkdir -p "$LOGS/fresh/src"; cp "$REPO/crates/rk/src/new.rt" "$LOGS/fresh/src/lib.rt"
@@ -48,6 +48,9 @@ if [[ " ${apps[*]} " = *" spending "* ]]; then
 fi
 if [[ " ${apps[*]} " = *" countdown "* ]]; then
   start refused countdown long_sleep 'overflow_sub' 's/self.left.saturating_sub(ms)/self.left - ms/'
+fi
+if [[ " ${apps[*]} " = *" diary "* ]]; then
+  start refused diary first_day 'overflow_sub' 's/self.shown().saturating_sub(1)/self.shown() - 1/'
 fi
 for it in "${jobs[@]}"; do wait "$it" || bad=1; done
 rm -rf "$LOGS"

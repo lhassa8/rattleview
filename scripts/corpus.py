@@ -92,7 +92,9 @@ def main():
     for file, error in unread[:20]:
         print(f"  not erased {file.relative_to(root)}: {error.splitlines()[-1]}")
     print(f"files erased: {len(files) - len(unread)} of {len(files)}")
-    sys.exit(1 if count("WRONG") else 0)
+    if not results or not files:
+        print(f"no Rattle programs in {root}")
+    sys.exit(1 if count("WRONG") or unread or not results or not files else 0)
 
 
 main()

@@ -6,7 +6,7 @@ use block2::RcBlock;
 use objc2::rc::Retained;
 use objc2::runtime::{NSObjectProtocol, ProtocolObject};
 use objc2_foundation::{NSActivityOptions, NSProcessInfo, NSRunLoop, NSRunLoopCommonModes, NSString, NSTimer};
-use rattlekit::Event;
+use rattlekit::{Event, Time};
 
 use crate::{send, shell};
 
@@ -29,6 +29,34 @@ pub(crate) struct Clock {
     told: Cell<u64>,
 }
 
+/// The user's date and time.
+pub(crate) fn local() -> Time {
+    // SAFETY: each fills in what it's given, on the main thread.
+    let (seconds, is) = unsafe {
+        let (seconds, mut is) = (libc::time(std::ptr::null_mut()), std::mem::zeroed::<libc::tm>());
+        libc::tzset();
+        libc::localtime_r(&seconds, &mut is);
+        (seconds, is)
+    };
+    let number = |n: libc::c_int| u32::try_from(n).unwrap_or(0);
+    let day = u32::try_from((seconds + is.tm_gmtoff).div_euclid(86_400)).unwrap_or(0);
+    Time { day, hour: number(is.tm_hour), minute: number(is.tm_min), second: number(is.tm_sec) }
+}
+
+/// Tells the app the time as each minute begins.
+pub(crate) fn tell_minutes() {
+    let tell = RcBlock::new(|_| {
+        send(Event::Time { now: local() });
+        tell_minutes();
+    });
+    let left = 60_u32.saturating_sub(local().second).max(1);
+    // SAFETY: the block runs on this thread, the main one, whose run loop has the timer.
+    unsafe {
+        let timer = NSTimer::timerWithTimeInterval_repeats_block(f64::from(left), false, &tell);
+        NSRunLoop::mainRunLoop().addTimer_forMode(&timer, NSRunLoopCommonModes);
+    }
+}
+
 /// Goes on while the Mac sleeps, and no change of the date moves it.
 fn now() -> u64 {
     let mut time = libc::timespec { tv_sec: 0, tv_nsec: 0 };
@@ -45,6 +73,10 @@ fn passed(told: u64, now: u64) -> (u64, u64) {
 }
 
 impl Clock {
+    pub(crate) fn is_stopped(&self) -> bool {
+        self.stopped
+    }
+
     pub(crate) fn stopped() -> Clock {
         Clock { stopped: true, ..Clock::default() }
     }
@@ -91,6 +123,15 @@ impl Clock {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_local_time_is_a_time() {
+        let now = local();
+        assert!(now.hour < 24 && now.minute < 60 && now.second < 61, "{now:?}");
+        // SAFETY: only asks for the time.
+        let days = unsafe { libc::time(std::ptr::null_mut()) } / 86_400;
+        assert!((i64::from(now.day) - days).abs() <= 1, "{now:?}");
+    }
 
     #[test]
     fn no_time_is_lost_between_ticks() {

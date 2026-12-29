@@ -147,6 +147,18 @@ fn bundle(project: &Project) -> Result<PathBuf, String> {
         fs::create_dir_all(contents.join(folder)).map_err(|e| at(&app, e))?;
     }
     fs::copy(&program, contents.join("MacOS").join(&project.name)).map_err(|e| at(&program, e))?;
+    let pictures = project.pictures()?;
+    if pictures.is_dir() {
+        let to = contents.join("Resources/pictures");
+        fs::create_dir_all(&to).map_err(|e| at(&to, e))?;
+        for file in fs::read_dir(&pictures).map_err(|e| at(&pictures, e))? {
+            let file = file.map_err(|e| at(&pictures, e))?.path();
+            // Just its files: a name never leads into a folder.
+            if let Some(name) = file.file_name().filter(|n| file.is_file() && !n.to_string_lossy().starts_with('.')) {
+                fs::copy(&file, to.join(name)).map_err(|e| at(&file, e))?;
+            }
+        }
+    }
     let icon = project.folder.join("icon.icns");
     if icon.exists() {
         fs::copy(&icon, contents.join("Resources/icon.icns")).map_err(|e| at(&icon, e))?;

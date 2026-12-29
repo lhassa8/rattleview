@@ -1,0 +1,103 @@
+//! Days and the time of day. The shell says what time it is (`Event::Time`), and these say which
+//! date that is.
+
+/// The time where the user is.
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+pub struct Time {
+    /// The days since 1 January 1970. Tomorrow's is one more, so they are easy to keep and compare.
+    pub day: u32,
+    pub hour: u32,
+    pub minute: u32,
+    pub second: u32,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+pub struct Date {
+    pub year: u32,
+    /// 1 to 12.
+    pub month: u32,
+    /// 1 to 31.
+    pub day: u32,
+    /// 0 for Monday, to 6.
+    pub weekday: u32,
+}
+
+#[total]
+fn small(number: u64) -> u32 {
+    number.min(4_000_000_000) as u32
+}
+
+/// The date of a day, in the calendar in use today. Any day has one.
+#[total]
+pub fn date(day: u32) -> Date {
+    // Counted from 1 March of the year 0, a leap day is a year's last. 146,097 days are 400 years.
+    // No subtraction here gets to stop at 0; saying so spares its proof.
+    let days = day as u64 + 719_468;
+    let (era, rest) = (days / 146_097, days % 146_097);
+    let years = (rest.saturating_sub(rest / 1_460) + rest / 36_524).saturating_sub(rest / 146_096) / 365;
+    let day_of_year = rest.saturating_sub((365 * years + years / 4).saturating_sub(years / 100));
+    let from_march = (5 * day_of_year + 2) / 153;
+    let month = if from_march < 10 { from_march + 3 } else { from_march.saturating_sub(9) };
+    let year = years + era * 400 + if month <= 2 { 1 } else { 0 };
+    Date {
+        year: small(year),
+        month: small(month),
+        day: small(day_of_year.saturating_sub((153 * from_march + 2) / 5) + 1),
+        // 1 January 1970 was a Thursday.
+        weekday: small((day as u64 + 3) % 7),
+    }
+}
+
+/// The day of a date, or none if there is no such date, as 30 February, or it's before 1970.
+#[total]
+pub fn day_of(year: u32, month: u32, day: u32) -> Option<u32> {
+    if year < 1970 || year > 100_000 || month < 1 || month > 12 || day < 1 || day > 31 {
+        return None;
+    }
+    let (years, from_march) = if month <= 2 { (year as u64 - 1, month as u64 + 9) } else { (year as u64, month as u64 - 3) };
+    let days = years * 365 + years / 4 + years / 400 + (153 * from_march + 2) / 5 + day as u64;
+    let found = small(days.saturating_sub(years / 100 + 719_469));
+    // Whatever is above, this is what makes it right.
+    let is = date(found);
+    if is.year == year && is.month == month && is.day == day { Some(found) } else { None }
+}
+
+/// Such as 2026-12-29.
+#[total]
+pub fn iso(day: u32) -> String {
+    let date = date(day);
+    format!("{:04}-{:02}-{:02}", date.year, date.month, date.day)
+}
+
+#[total]
+pub fn month_name(month: u32) -> &'static str {
+    match month {
+        1 => "January",
+        2 => "February",
+        3 => "March",
+        4 => "April",
+        5 => "May",
+        6 => "June",
+        7 => "July",
+        8 => "August",
+        9 => "September",
+        10 => "October",
+        11 => "November",
+        12 => "December",
+        _ => "",
+    }
+}
+
+#[total]
+pub fn weekday_name(weekday: u32) -> &'static str {
+    match weekday {
+        0 => "Monday",
+        1 => "Tuesday",
+        2 => "Wednesday",
+        3 => "Thursday",
+        4 => "Friday",
+        5 => "Saturday",
+        6 => "Sunday",
+        _ => "",
+    }
+}

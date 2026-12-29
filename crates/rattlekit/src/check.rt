@@ -1,6 +1,7 @@
 //! How an app checks itself: as a user would act, and with what it then has
 //! to show. The shell does each step on the real controls, in order.
 
+use crate::time::Time;
 use crate::view::{Color, Font};
 
 #[derive(Clone, PartialEq, Debug, Drop)]
@@ -20,10 +21,15 @@ pub enum Step {
     Return,
     SelectRow { id: u32, item: u32, row: usize },
     PickLine { id: u32, item: u32, line: u32 },
+    /// Clicks the red button of one of `App::windows`.
+    Close { window: u32 },
     /// Clicks a choice of the question that shows.
     Answer { title: String },
+    /// It's this time from now on. Checks start at 9:00 on 1 January 2026, and time stands still.
+    Time { now: Time },
     /// Chooses this file, in a folder that is new for these checks. It goes
-    /// around AppKit's own file panel, which can't be worked from here.
+    /// around AppKit's own file panel, which can't be worked from here. The app's own
+    /// `pictures` are there too, to choose from.
     File { name: String },
     /// Lets this much time pass at once, as one tick. The app's timer has to be on. It doesn't
     /// run by itself during checks, so that they go the same way each time.
@@ -31,12 +37,16 @@ pub enum Step {
     /// Quits the app and opens it again, with what it saved.
     Reopen,
 
+    /// The windows with these titles are open, the app's first one first, and no others.
+    Windows { titles: Vec<String> },
     /// A label or a button shows exactly this.
     Shows { text: String },
     /// A label shows exactly this, and looks so.
     Looks { text: String, font: Font, color: Color },
-    /// None does.
+    /// No label or button shows this.
     Hides { text: String },
+    /// A picture or a symbol with these words shows, and there is such a picture.
+    Picture { words: String },
     /// A field or an editor has this text.
     Holds { id: u32, item: u32, text: String },
     /// There is no such view.
@@ -51,6 +61,6 @@ pub enum Step {
     Rows { id: u32, item: u32, rows: usize },
     /// What a table shows in a row's column.
     Cell { id: u32, item: u32, row: usize, column: usize, text: String },
-    /// Neither view covers any of the other, and both are inside the window.
+    /// Neither view covers any of the other, and both are inside the same window.
     Apart { id: u32, item: u32, other: u32, other_item: u32 },
 }

@@ -5,7 +5,8 @@ use objc2::rc::Retained;
 use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSBorderType, NSButton, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSLineBreakMode, NSMenuItem,
+    NSAccessibility,
+    NSBorderType, NSButton, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenuItem,
     NSOutlineView, NSScrollView, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
@@ -24,6 +25,8 @@ pub(crate) enum Native {
     /// With the view that scrolls, which holds the controls.
     Scroll(Retained<NSScrollView>, Retained<Content>),
     Text(Retained<NSTextField>),
+    /// A picture or a symbol.
+    Picture(Retained<NSImageView>),
     Button(Retained<NSButton>),
     Toggle(Retained<NSButton>),
     Field(Retained<NSTextField>, Retained<Target>),
@@ -50,9 +53,9 @@ define_class!(
         #[unsafe(method(resizeSubviewsWithOldSize:))]
         fn resize_subviews(&self, _old: NSSize) {
             if let Some(shell) = shell()
-                && std::ptr::eq(&*shell.content, self)
+                && let Some(pane) = shell.panes().into_iter().find(|p| std::ptr::eq(&*p.content, self))
             {
-                shell.lay_out();
+                pane.lay_out();
             }
         }
     }
@@ -223,6 +226,11 @@ fn keep_caret(editor: Option<&NSTextView>, change: impl FnOnce()) {
     }
 }
 
+/// One of Apple's symbols, if there is one with this name.
+pub(crate) fn symbol_image(name: &str, words: &str) -> Option<Retained<NSImage>> {
+    NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), Some(&NSString::from_str(words)))
+}
+
 pub(crate) fn font_of(font: Font) -> Retained<NSFont> {
     // SAFETY: AppKit's own constants.
     let (regular, semibold) = unsafe { (NSFontWeightRegular, NSFontWeightSemibold) };
@@ -263,6 +271,24 @@ impl Native {
                 label.setFont(Some(&font_of(*font)));
                 label.setTextColor(Some(&color_of(*color)));
             }
+            (Native::Picture(view), Show::Picture { name, words, .. }) => {
+                // Reading a photo again takes a while.
+                let named = NSString::from_str(name);
+                if view.image().is_none() || view.identifier().as_deref() != Some(&*named) {
+                    let image = shell().and_then(|s| s.pictures.image(name));
+                    view.setImage(image.or_else(|| symbol_image("photo", "")).as_deref());
+                    view.setIdentifier(Some(&named));
+                }
+                view.setAccessibilityLabel(Some(&NSString::from_str(words)));
+            }
+            (Native::Picture(view), Show::Symbol { name, words, font, color }) => {
+                view.setImage(symbol_image(name, words).or_else(|| symbol_image("questionmark.square.dashed", words)).as_deref());
+                // SAFETY: AppKit's own constants.
+                let weight = unsafe { if matches!(font, Font::Title | Font::Heading) { NSFontWeightSemibold } else { NSFontWeightRegular } };
+                view.setSymbolConfiguration(Some(&NSImageSymbolConfiguration::configurationWithPointSize_weight(font_of(*font).pointSize(), weight)));
+                view.setContentTintColor(Some(&color_of(*color)));
+                view.setAccessibilityLabel(Some(&NSString::from_str(words)));
+            }
             (Native::Button(button), Show::Button { title, enabled }) => {
                 button.setTitle(&NSString::from_str(title));
                 button.setEnabled(*enabled);
@@ -295,6 +321,7 @@ impl Native {
         let view: &NSView = match self {
             Native::Nothing => return None,
             Native::Text(v) | Native::Field(v, _) => v,
+            Native::Picture(v) => v,
             Native::Button(v) | Native::Toggle(v) => v,
             Native::Scroll(v, _) | Native::Editor(_, v) | Native::Table(_, _, v) | Native::Outline(_, _, v) => v,
         };
@@ -306,6 +333,8 @@ impl Native {
         let own = match self {
             Native::Text(v) | Native::Field(v, _) => v.intrinsicContentSize(),
             Native::Button(v) | Native::Toggle(v) => v.intrinsicContentSize(),
+            // A symbol's. A picture's is in its node.
+            Native::Picture(v) => v.intrinsicContentSize(),
             _ => NSSize::new(0.0, 0.0),
         };
         // A field has no width of its own, which AppKit says with -1.
@@ -364,6 +393,13 @@ impl Native {
                 label.setTextColor(Some(&color_of(*color)));
                 label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
                 Native::Text(label)
+            }
+            Show::Picture { .. } | Show::Symbol { .. } => {
+                let view = NSImageView::new(mtm);
+                view.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
+                let native = Native::Picture(view);
+                native.show(node);
+                native
             }
             Show::Button { title, enabled } => {
                 let button = button(title, false);

@@ -21,6 +21,11 @@ pub enum Show {
     /// Nothing, as large as there is room for.
     Space,
     Text { text: String, font: Font, color: Color },
+    /// As large as said, with the picture as large in it as it can be. What `words` say is for
+    /// those who can't see it.
+    Picture { name: String, words: String, width: u32, height: u32 },
+    /// One of Apple's SF Symbols, which go with text.
+    Symbol { name: String, words: String, font: Font, color: Color },
     Button { title: String, enabled: bool },
     Toggle { title: String, on: bool },
     Field { text: String, hint: String },
@@ -151,6 +156,18 @@ pub fn text(text: String) -> View {
 #[total]
 pub fn styled(text: String, font: Font, color: Color) -> View {
     View::leaf(0, Show::Text { text, font, color })
+}
+
+/// A picture from the app's `pictures` folder, by its file's name, or one that the user chose.
+#[total]
+pub fn picture(name: &str, words: &str, width: u32, height: u32) -> View {
+    View::leaf(0, Show::Picture { name: name.to_string(), words: words.to_string(), width, height })
+}
+
+/// A symbol by its name in Apple's SF Symbols app, such as "star.fill".
+#[total]
+pub fn symbol(name: &str, words: &str, font: Font, color: Color) -> View {
+    View::leaf(0, Show::Symbol { name: name.to_string(), words: words.to_string(), font, color })
 }
 
 #[total]

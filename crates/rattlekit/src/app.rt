@@ -1,6 +1,7 @@
 //! An app, what happens to it, and what it asks for besides its views.
 
 use crate::check::Step;
+use crate::time::Time;
 use crate::view::View;
 
 /// Something the user did. `id` and `item` are the ones the view was given
@@ -28,12 +29,20 @@ pub enum Event {
     Canceled { id: u32 },
     /// The file can't be read or written.
     Failed { id: u32, message: String },
-    /// Comes first, if an earlier run left something: what `App::save` gave then. The file may
+    /// Comes at the start, if an earlier run left something: what `App::save` gave then. The file may
     /// have been changed since, so this can hold any text.
     Restored { text: String },
     /// `App::timer` asked for it. So many milliseconds passed since the last one, or since the
     /// timer began. It can be far more than was asked for, as after the Mac slept.
     Tick { ms: u64 },
+    /// The user wants to close one of `App::windows`. It closes once the app leaves it out.
+    Close { window: u32 },
+    /// What time it is: before all else when the app starts, before any event in another second
+    /// than the last one, and as each minute begins.
+    Time { now: Time },
+    /// The picture that the user chose, for a `picture` view. The app has a copy of its own,
+    /// so the name goes on standing for it, also in later runs.
+    Pictured { id: u32, name: String },
 }
 
 #[derive(Clone, PartialEq, Debug, Drop)]
@@ -42,6 +51,18 @@ pub struct Window {
     /// The first size, in points.
     pub width: u32,
     pub height: u32,
+}
+
+/// A window beside the app's first one, for as long as `App::windows` has it.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Extra {
+    /// Its own among the open ones.
+    pub id: u32,
+    /// Its size counts only when it opens. Its title may change.
+    pub window: Window,
+    /// Its events are as those of `App::view`, and don't say which window they are from. So a
+    /// control needs an `id`, or an `item`, that no other window has.
+    pub view: View,
 }
 
 /// One of the menu bar's menus. The Mac's own (the app's, Edit and Window) are there anyway.
@@ -69,6 +90,8 @@ pub enum Dialog {
     Ask { id: u32, title: String, message: String, choices: Vec<String> },
     /// Has the user choose a text file, and reads it.
     Open { id: u32 },
+    /// Has the user choose a picture, and copies it.
+    Picture { id: u32 },
     /// Has the user choose where to write `text`, and writes it.
     Save { id: u32, name: String, text: String },
 }
@@ -84,6 +107,12 @@ pub trait App: Drop {
     fn update(&mut self, event: Event);
 
     fn view(&self) -> View;
+
+    /// The other windows that are open now, if any.
+    #[total]
+    fn windows(&self) -> Vec<Extra> {
+        Vec::new()
+    }
 
     /// A table's text at a row and column. AppKit may ask for a row that has
     /// just gone, so this has to answer for any.
@@ -123,6 +152,11 @@ pub trait App: Drop {
     fn checks() -> Vec<Step> {
         Vec::new()
     }
+}
+
+#[total]
+pub fn extra(id: u32, title: &str, width: u32, height: u32, view: View) -> Extra {
+    Extra { id, window: Window { title: title.to_string(), width, height }, view }
 }
 
 #[total]

@@ -6,7 +6,7 @@
 //! library's way to show a string matters.
 
 use myapp::Main;
-use rattlekit::{App, Color, Dialog, Difference, Event, Font, Menu, Node, Show, Size, Step, View, apply, difference, place};
+use rattlekit::{App, Color, Dialog, Difference, Event, Extra, Font, Menu, Node, Show, Size, Step, Time, View, apply, date, day_of, difference, iso, place};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;
@@ -64,6 +64,14 @@ impl Random {
         }
     }
 
+    /// Mostly these days, and now and then a time that no clock shows.
+    fn now(&mut self) -> Time {
+        match self.below(8) {
+            0 => Time { day: self.next() as u32, hour: self.number(), minute: self.number(), second: self.number() },
+            _ => Time { day: 20_440 + self.below(500) as u32, hour: self.below(24) as u32, minute: self.below(60) as u32, second: self.below(60) as u32 },
+        }
+    }
+
     /// Mostly about as long as a timer waits, or far longer, as after sleep.
     fn time(&mut self) -> u64 {
         match self.below(16) {
@@ -77,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(13) {
+        match self.below(16) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -90,6 +98,9 @@ impl Random {
             9 => Event::Canceled { id },
             10 => Event::Restored { text: self.text() },
             11 => Event::Tick { ms: self.time() },
+            12 => Event::Time { now: self.now() },
+            13 => Event::Pictured { id, name: self.text() },
+            14 => Event::Close { window: self.number() },
             _ => Event::Failed { id, message: self.text() },
         }
     }
@@ -120,6 +131,8 @@ impl Random {
     fn answer(&mut self, dialog: &Dialog) -> Event {
         match dialog {
             Dialog::Ask { id, choices, .. } => Event::Answer { id: *id, choice: self.below(choices.len() as u64 + 1) as usize },
+            Dialog::Picture { id } if self.one_in(2) => Event::Pictured { id: *id, name: self.text() },
+            Dialog::Picture { id } => Event::Canceled { id: *id },
             Dialog::Open { id } if self.one_in(4) => Event::Failed { id: *id, message: self.text() },
             Dialog::Open { id } if self.one_in(4) => Event::Canceled { id: *id },
             Dialog::Open { id } => {
@@ -138,7 +151,7 @@ impl Random {
         }
     }
 
-    fn event(&mut self, app: &Main, view: &View) -> Event {
+    fn event(&mut self, app: &Main, view: &View, windows: &[Extra]) -> Event {
         if self.one_in(8) {
             return self.any();
         }
@@ -163,8 +176,19 @@ impl Random {
                 return Event::Click { id: commands[self.below(commands.len() as u64) as usize], item: 0 };
             }
         }
+        let mut view = view;
+        if !windows.is_empty() && self.one_in(2) {
+            let extra = &windows[self.below(windows.len() as u64) as usize];
+            if self.one_in(6) {
+                return Event::Close { window: extra.id };
+            }
+            view = &extra.view;
+        }
         // The first view that can be used, from some place on.
         let nodes = view.nodes();
+        if nodes.is_empty() {
+            return self.any();
+        }
         let from = self.below(nodes.len() as u64) as usize;
         for i in 0..nodes.len() {
             if let Some(event) = self.act(&nodes[(from + i) % nodes.len()]) {
@@ -260,10 +284,31 @@ impl Out {
                 self.word("restored");
                 self.text(text);
             }
+            Event::Close { window } => self.both("close", *window, 0),
+            Event::Time { now } => self.time(now),
+            Event::Pictured { id, name } => {
+                self.both("pictured", *id, 0);
+                self.text(name);
+            }
             Event::Tick { ms } => {
                 self.word("tick");
                 self.number(*ms);
             }
+        }
+    }
+
+    fn time(&mut self, now: &Time) {
+        self.word("time");
+        self.number(now.day as u64);
+        self.number(now.hour as u64);
+        self.number(now.minute as u64);
+        self.number(now.second as u64);
+        // The kit's own reckoning too.
+        self.text(&iso(now.day));
+        let date = date(now.day);
+        self.number(date.weekday as u64);
+        if let Some(day) = day_of(date.year, date.month, date.day) {
+            self.number(day as u64);
         }
     }
 
@@ -284,6 +329,19 @@ impl Out {
             Show::Text { text, font, color } => {
                 self.word("text");
                 self.text(text);
+                self.look(*font, *color);
+            }
+            Show::Picture { name, words, width, height } => {
+                self.word("picture");
+                self.text(name);
+                self.text(words);
+                self.number(*width as u64);
+                self.number(*height as u64);
+            }
+            Show::Symbol { name, words, font, color } => {
+                self.word("symbol");
+                self.text(name);
+                self.text(words);
                 self.look(*font, *color);
             }
             Show::Button { title, enabled } => {
@@ -378,6 +436,7 @@ impl Out {
                     self.text(choice);
                 }
             }
+            Some(Dialog::Picture { id }) => self.both("picture", *id, 0),
             Some(Dialog::Open { id }) => self.both("open", *id, 0),
             Some(Dialog::Save { id, name, text }) => {
                 self.both("save", *id, 0);
@@ -443,6 +502,25 @@ impl Out {
         self.end();
     }
 
+    /// Each other window, and how it comes from the one with its id before.
+    fn windows(&mut self, old: &[Extra], new: &[Extra], random: &mut Random) {
+        for extra in new.iter() {
+            self.word("also");
+            self.number(extra.id as u64);
+            self.text(&extra.window.title);
+            self.number(extra.window.width as u64);
+            self.number(extra.window.height as u64);
+            self.end();
+            self.view(&extra.view);
+            for before in old.iter() {
+                if before.id == extra.id {
+                    self.difference(&before.view, &extra.view);
+                }
+            }
+            self.layout(&extra.view, random);
+        }
+    }
+
     fn step(&mut self, step: &Step) {
         match step {
             Step::Click { id, item } => self.both("click", *id, *item),
@@ -464,6 +542,18 @@ impl Out {
             Step::Tick { ms } => {
                 self.word("tick");
                 self.number(*ms);
+            }
+            Step::Close { window } => self.both("close", *window, 0),
+            Step::Windows { titles } => {
+                self.word("windows");
+                for title in titles.iter() {
+                    self.text(title);
+                }
+            }
+            Step::Time { now } => self.time(now),
+            Step::Picture { words } => {
+                self.word("picture");
+                self.text(words);
             }
             Step::Reopen => self.word("reopen"),
             Step::Looks { text, font, color } => {
@@ -552,6 +642,7 @@ fn main() {
     let mut random = Random(SEED);
     let mut app = Main::new();
     let mut view = app.view();
+    let mut windows = app.windows();
     // Some users do the same thing many times over, which is how a counter gets to its limit.
     let mut last = random.any();
     let mut turns = 1;
@@ -560,6 +651,7 @@ fn main() {
         if at % LIFE == 0 {
             turns = [1, 1, 2, 60][random.below(4) as usize];
             app = Main::new();
+            app.update(Event::Time { now: random.now() });
             // Every other life goes on with what the one before it saved.
             if let Some(text) = kept.take() {
                 if random.one_in(2) {
@@ -567,10 +659,11 @@ fn main() {
                 }
             }
             view = app.view();
+            windows = app.windows();
             out.word("new");
             out.view(&view);
         }
-        let event = if random.one_in(turns) { random.event(&app, &view) } else { last };
+        let event = if random.one_in(turns) { random.event(&app, &view, &windows) } else { last };
         last = event.clone();
         out.word("event");
         out.number(at + 1);
@@ -581,6 +674,9 @@ fn main() {
         out.view(&next);
         out.difference(&view, &next);
         out.layout(&next, &mut random);
+        let open = app.windows();
+        out.windows(&windows, &open, &mut random);
+        windows = open;
         out.menus(&app.menus());
         out.dialog(&app.dialog());
         out.word("timer");

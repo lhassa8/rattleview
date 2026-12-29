@@ -1,15 +1,16 @@
 //! Does an app's own checks (`App::checks`) on its real controls.
 
+use std::rc::Rc;
 use std::path::{Path, PathBuf};
 
 use objc2::MainThreadOnly;
 use objc2_app_kit::{NSControlStateValueOn, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
 use objc2_foundation::{NSIndexSet, NSNotFound, NSRange, NSRect, NSString};
-use rattlekit::{Event, Step};
+use rattlekit::{Event, Show, Step};
 
 use crate::checks::Driver;
 use crate::menus;
-use crate::views::{Native, color_of, font_of};
+use crate::views::{Native, color_of, font_of, symbol_image};
 
 impl Driver {
     /// Does each step, and reports it.
@@ -26,7 +27,8 @@ impl Driver {
 
     /// The text view that has the caret.
     fn caret(&self) -> Option<objc2::rc::Retained<NSTextView>> {
-        self.shell.window.firstResponder().and_then(|r| r.downcast::<NSTextView>().ok())
+        let pane = self.typing_in.borrow().clone().filter(|pane| self.shell.panes().iter().any(|p| Rc::ptr_eq(p, pane)));
+        pane.unwrap_or_else(|| self.shell.main.clone()).window.firstResponder().and_then(|r| r.downcast::<NSTextView>().ok())
     }
 
     /// A control's place in the window.
@@ -50,13 +52,15 @@ impl Driver {
                 }
                 done(button.is_some(), "no such button that can be clicked")
             }
-            Step::Choose { title } => done(menus::choose(title, self.shell.window.mtm()), "no such item that can be chosen"),
+            Step::Choose { title } => done(menus::choose(title, self.shell.main.window.mtm()), "no such item that can be chosen"),
             Step::Focus { id, item } => {
+                let Some(pane) = self.shell.pane_of(*id, *item) else { return done(false, "no such field or editor") };
                 let took = match native(id, item) {
-                    Some(Native::Field(field, _)) => self.shell.window.makeFirstResponder(Some(&field)),
-                    Some(Native::Editor(editor, _)) => self.shell.window.makeFirstResponder(Some(&editor)),
+                    Some(Native::Field(field, _)) => pane.window.makeFirstResponder(Some(&field)),
+                    Some(Native::Editor(editor, _)) => pane.window.makeFirstResponder(Some(&editor)),
                     _ => false,
                 };
+                self.typing_in.replace(Some(pane));
                 if let Some(view) = self.caret() {
                     view.setSelectedRange(NSRange::new(view.string().length(), 0));
                 }
@@ -112,6 +116,13 @@ impl Driver {
                 }));
                 done(there, "no such line that shows")
             }
+            Step::Close { window } => {
+                let pane = self.shell.panes().into_iter().find(|p| p.id == Some(*window));
+                if let Some(pane) = &pane {
+                    pane.window.performClose(None);
+                }
+                done(pane.is_some(), "no such window")
+            }
             Step::Answer { title } => {
                 let answered = self.shell.dialogs.answer(title);
                 self.settle(400); // The sheet slides away before it answers.
@@ -119,9 +130,17 @@ impl Driver {
             }
             Step::File { name } => {
                 let path: PathBuf = folder.join(name);
-                done(self.shell.dialogs.choose_file(&path, &self.shell.window), "no question for a file")
+                let own = self.shell.pictures.own(name);
+                if !path.exists() && own.exists() {
+                    let _ = std::fs::copy(own, &path);
+                }
+                done(self.shell.dialogs.choose_file(&path, &self.shell.main.window), "no question for a file")
             }
 
+            Step::Time { now } => {
+                crate::send(Event::Time { now: *now });
+                (true, String::new())
+            }
             Step::Tick { ms } => {
                 let is_on = self.shell.core.borrow().timer().is_some();
                 if is_on {
@@ -134,8 +153,30 @@ impl Driver {
                 (true, String::new())
             }
 
+            Step::Windows { titles } => {
+                let panes = self.shell.panes();
+                let open: Vec<String> = panes.iter().filter(|p| p.window.isVisible()).map(|p| p.window.title().to_string()).collect();
+                (open == *titles, format!("{open:?}"))
+            }
+            Step::Picture { words } => {
+                let mut why = "no picture has these words";
+                for pane in self.shell.panes() {
+                    for node in pane.shown.borrow().nodes() {
+                        let there = match &node.show {
+                            Show::Picture { name, words: own, .. } if own == words => self.shell.pictures.image(name).is_some(),
+                            Show::Symbol { name, words: own, .. } if own == words => symbol_image(name, words).is_some(),
+                            _ => continue,
+                        };
+                        if there {
+                            return (true, String::new());
+                        }
+                        why = "there is no such file or symbol";
+                    }
+                }
+                (false, why.into())
+            }
             Step::Looks { text, font, color } => {
-                let natives = self.shell.natives.borrow();
+                let natives = self.natives();
                 let looks: Vec<bool> = natives.iter().filter_map(|n| match n {
                     Native::Text(label) if label.stringValue().to_string() == *text => {
                         Some(label.font().as_deref() == Some(&*font_of(*font)) && label.textColor().as_deref() == Some(&*color_of(*color)))
@@ -198,7 +239,11 @@ impl Driver {
             Step::Apart { id, item, other, other_item } => {
                 let Some((a, b)) = self.frame(*id, *item).zip(self.frame(*other, *other_item)) else { return (false, "no such view".into()) };
                 let ends = |r: &NSRect| (r.origin.x + r.size.width, r.origin.y + r.size.height);
-                let all = self.shell.content.frame().size;
+                let (one, two) = (self.shell.pane_of(*id, *item), self.shell.pane_of(*other, *other_item));
+                let Some(pane) = one.zip(two).filter(|(one, two)| Rc::ptr_eq(one, two)).map(|(one, _)| one) else {
+                    return (false, "in different windows".into());
+                };
+                let all = pane.content.frame().size;
                 let inside = |r: &NSRect| r.origin.x >= 0.0 && r.origin.y >= 0.0 && ends(r).0 <= all.width && ends(r).1 <= all.height;
                 let apart = ends(&a).0 <= b.origin.x || ends(&b).0 <= a.origin.x || ends(&a).1 <= b.origin.y || ends(&b).1 <= a.origin.y;
                 (inside(&a) && inside(&b) && apart, format!("{a:?} {b:?} in {all:?}"))
@@ -213,6 +258,11 @@ impl Driver {
             Native::Button(b) | Native::Toggle(b) => Some(b.title().to_string()),
             _ => None,
         };
-        self.shell.natives.borrow().iter().filter_map(text).collect()
+        self.natives().iter().filter_map(text).collect()
+    }
+
+    /// The controls of every window.
+    fn natives(&self) -> Vec<Native> {
+        self.shell.panes().iter().flat_map(|p| p.natives.borrow().to_vec()).collect()
     }
 }

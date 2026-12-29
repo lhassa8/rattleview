@@ -46,7 +46,10 @@ done
 # The bundle is optimized, which is another build.
 bundle() {
   "$rk" bundle examples/todo && plutil -lint "examples/todo/target/To Do.app/Contents/Info.plist" &&
-    CHECK=1 "examples/todo/target/To Do.app/Contents/MacOS/To Do"
+    CHECK=1 "examples/todo/target/To Do.app/Contents/MacOS/To Do" &&
+    # This one brings a picture, which it has to find in itself.
+    "$rk" bundle examples/diary && cmp examples/diary/{pictures,target/Diary.app/Contents/Resources/pictures}/empty.png &&
+    CHECK=1 examples/diary/target/Diary.app/Contents/MacOS/Diary
 }
 bundle > "$logs/bundle" 2>&1; status=$?
 finish bundle $status

@@ -7,7 +7,7 @@ use block2::RcBlock;
 use objc2::MainThreadOnly;
 use objc2::rc::Retained;
 use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSApplication, NSBeep, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSRequestUserAttentionType, NSSavePanel, NSWindow};
-use objc2_foundation::{NSString, NSStringEncoding};
+use objc2_foundation::{NSArray, NSString, NSStringEncoding};
 use rattlekit::{Dialog, Event};
 
 use crate::{send, shell};
@@ -73,6 +73,13 @@ impl Dialogs {
                 }
                 Sheet::Alert(alert)
             }
+            Dialog::Picture { .. } => {
+                let panel = NSOpenPanel::openPanel(mtm);
+                // Its successor needs another framework, and does the same.
+                #[allow(deprecated)]
+                panel.setAllowedFileTypes(Some(&NSArray::from_retained_slice(&[NSString::from_str("public.image")])));
+                Sheet::Panel(Retained::into_super(panel))
+            }
             Dialog::Open { .. } => Sheet::Panel(Retained::into_super(NSOpenPanel::openPanel(mtm))),
             Dialog::Save { name, .. } => {
                 let panel = NSSavePanel::savePanel(mtm);
@@ -108,7 +115,7 @@ impl Dialogs {
 
     /// Answers a file question as if the user chose `path` in its panel.
     pub(crate) fn choose_file(&self, path: &Path, window: &NSWindow) -> bool {
-        if !matches!(&*self.shown.borrow(), Some((Dialog::Open { .. } | Dialog::Save { .. }, _))) {
+        if !matches!(&*self.shown.borrow(), Some((Dialog::Open { .. } | Dialog::Save { .. } | Dialog::Picture { .. }, _))) {
             return false;
         }
         self.number.set(self.number.get() + 1);
@@ -138,7 +145,12 @@ fn finish(dialog: Dialog, path: Option<String>) {
     let name = |path: &str| Path::new(path).file_name().map_or_else(String::new, |n| n.to_string_lossy().into_owned());
     send(match (dialog, path) {
         (Dialog::Ask { .. }, _) => return,
-        (Dialog::Open { id } | Dialog::Save { id, .. }, None) => Event::Canceled { id },
+        (Dialog::Open { id } | Dialog::Save { id, .. } | Dialog::Picture { id }, None) => Event::Canceled { id },
+        (Dialog::Picture { id }, Some(path)) => match shell().map(|s| s.pictures.choose(Path::new(&path))) {
+            Some(Ok(name)) => Event::Pictured { id, name },
+            Some(Err(message)) => Event::Failed { id, message },
+            None => return,
+        },
         (Dialog::Open { id }, Some(path)) => match std::fs::read_to_string(&path) {
             Ok(text) => Event::Opened { id, name: name(&path), text },
             Err(e) => Event::Failed { id, message: e.to_string() },

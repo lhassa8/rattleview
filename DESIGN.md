@@ -32,6 +32,7 @@ pub trait App: Drop {
     #[total] fn update(&mut self, event: Event);
     #[total] fn view(&self) -> View;
     // An app has these if it needs them:
+    #[total] fn windows(&self) -> Vec<Extra>;
     #[total] fn cell(&self, table: u32, row: usize, column: usize) -> String;
     #[total] fn menus(&self) -> Vec<Menu>;
     #[total] fn dialog(&self) -> Option<Dialog>;
@@ -53,7 +54,7 @@ pub trait App: Drop {
 | `crates/rattlekit/model` | **AnTT** | The proofs about that difference |
 | `crates/rattlekit-mac` | Rust | The shell: windows, controls, menus, dialogs, and doing an app's checks |
 | `crates/rk` | Rust | The command that makes, runs, checks and bundles apps |
-| `examples/` | **Rattle** | `counter`, `todo`, `notes`, `spending` and `countdown`; and `gate`, which measures, with a `main.rs` |
+| `examples/` | **Rattle** | `counter`, `todo`, `notes`, `spending`, `countdown` and `diary`; and `gate`, which measures, with a `main.rs` |
 
 ### How the window follows the view
 
@@ -73,9 +74,10 @@ pub trait App: Drop {
 |---|---|
 | Making the computed changes to the old view gives the new one, for any two lists of the same length (`changes_give_new`) | **Proved** in AnTT, with no holes. It is about the algorithm. |
 | When views come, go or move, no old control is used twice, and each one used is of the right kind and key (`plan_is_sound`) | **Proved** in AnTT, likewise about the algorithm |
-| No function of `rattlekit` or of the five examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
+| No function of `rattlekit` or of the six examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
 | `Counter` stays within 0 to 1000, whatever its saved file holds | **Proved** likewise. Five broken copies are refused: with no limit, with none for saved data, with an overflow, with an endless loop, and with a method that isn't `#[total]`. |
 | The chosen row of `Spending` is always one of its list's | **Proved** likewise. A copy that forgets to clear it is refused. |
+| `date` and `day_of` give the right dates | Not proved, other than that they always give an answer. Every day of the 2,000 years from 1970 agrees with one counted a day at a time, which `scripts/gate.sh` runs. |
 | The Rattle code of `difference` is those algorithms | Not proved. 200,000 random pairs of views agree. |
 | Views in a row or column are inside it, and don't cover each other | Not proved. 50,000 random views agree, each in a window with room for it. |
 | That the apps do the right thing beyond that, such as that the to-do list deletes only what it should | Not proved, and not stated. `rk check` tests some of it. |
@@ -151,7 +153,7 @@ What it doesn't do yet:
 - **File panels are only half checked.** `rk check` opens the real one, but then chooses a file around it: AppKit runs it in another process. the owner saved and opened a list by hand in the notarised to-do app, and both work.
 - **Typing is checked from AppKit's `insertText` and `setMarkedText` on,** not from the keyboard. So an input method's calls are checked (phase 5), and a real one, for Japanese say, wasn't tried.
 - **Long lists of controls are slow.** Adding a row to 1,000 rows of three controls takes about 42 ms, some of it the menu's own. A long list belongs in a table, which has no such limit but only shows text.
-- **One window per app.** No pictures, or drag and drop.
+- **No drag and drop.**
 
 ### Phase 2: the proofs. Done, 2026-12-28
 
@@ -201,13 +203,30 @@ Someone with this repository can write a new app, prove it, and use it every day
 - **Fonts and colours** by what they mean, for light and dark mode.
 - **A field shows what the app says,** also when the app refuses what was typed. Text that an input method still works on is left alone.
 
-What it lacks: updates, more than one window, pictures, the time of day, drag and drop, and the network. Nobody but Claude has written an app with it yet.
+What it lacks: updates, drag and drop, and the network. Nobody but Claude has written an app with it yet.
 
 ### Timers. Done, 2026-12-29
 
 An app says how often it wants a tick (`App::timer`), and a tick says how much time really passed. So a countdown stays right however late a tick comes. `examples/countdown` uses it.
 
 **Check:** the countdown is proved, a copy that a long sleep would make overflow is refused, and its two builds agree. A real timer, in `scripts/gate.sh`, tells an app 1,501 of 1,509 ms in 15 ticks, and stops when told. **Passed.** The clock is the one that macOS says goes on during sleep; that wasn't tried with a Mac that really slept.
+
+### More windows, the time, and pictures. Done, 2026-12-29
+
+- **Windows are data.** `App::windows` lists those that are open beside the first one, and the shell opens, changes and closes them to match. Each has its own view, which follows the app as the first one's does. An event doesn't say which window it is from, as controls have ids of their own.
+- **The time is an event,** so an app never asks for it, and checks can say what time it is. An app hears it before any event in another second, so it is never behind by more than what the user has just done.
+- **A picture is a name.** It stands for a file in the app's `pictures`, or for the shell's own copy of one that the user chose. A name can't lead out of those folders, since a saved text can hold anything.
+
+`examples/notes` opens notes in windows, and `examples/diary` has a page for each day, with a picture.
+
+**Check:** both pass their steps, are proved, and agree in their two builds. A copy of the diary that goes back before the first day is refused. The diary's bundle finds its picture in itself.
+
+What it doesn't do:
+
+- **Windows don't remember** where they were or how large, also not the first one.
+- **Questions show on the first window,** whichever they are about.
+- **Copies of pictures stay** after the app stops using them.
+- **Choosing a picture is checked around the real panel,** as for other files.
 
 ## Undecided
 

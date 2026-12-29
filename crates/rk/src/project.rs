@@ -103,13 +103,18 @@ rattlekit-mac = {{ path = '{CRATES}/rattlekit-mac' }}
 {PROFILES}"#
         );
         write_if_changed(&made.join("Cargo.toml"), &manifest)?;
-        write_if_changed(&made.join("main.rs"), &format!("fn main() {{\n    rattlekit_mac::main::<rattle_app::Main>(\"{}\");\n}}\n", self.identifier))?;
+        write_if_changed(&made.join("main.rs"), &format!("fn main() {{\n    rattlekit_mac::main::<rattle_app::Main>({:?}, {:?});\n}}\n", self.identifier, self.pictures()?))?;
         let lock = made.join("Cargo.lock");
         if !lock.exists() {
             // The versions that the kit is tested with.
             fs::copy(format!("{CRATES}/../Cargo.lock"), &lock).map_err(|e| format!("Cargo.lock: {e}"))?;
         }
         Ok(made)
+    }
+
+    /// Where the app's own pictures are, if it has any.
+    pub fn pictures(&self) -> Result<PathBuf, String> {
+        std::path::absolute(self.folder.join("pictures")).map_err(|e| e.to_string())
     }
 
     /// A line of cargo's, about the files that the user wrote.

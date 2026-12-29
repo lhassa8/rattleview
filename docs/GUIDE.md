@@ -45,6 +45,7 @@ pub struct Spending {
 | View | Its events |
 |---|---|
 | `text(string)`, `styled(string, font, color)` | |
+| `picture(name, words, width, height)`, `symbol(name, words, font, color)` | |
 | `button(id, title, enabled)` | `Click` |
 | `toggle(id, title, on)`, a checkbox | `Toggle` |
 | `field(id, text, hint)`, one line | `Edit`, and `Submit` for Return |
@@ -69,6 +70,20 @@ pub struct Spending {
 ```
 
 A field shows what `view` says. So an app that doesn't take what was typed has a field that refuses it.
+
+## Pictures
+
+```rattle
+            Some(name) => picture(name, "This day’s picture", 240, 150),
+            None => picture("empty.png", "No picture yet", 240, 150),
+```
+
+- **An app's own pictures** are the files in its `pictures` folder, by name. `rk bundle` puts them in the app.
+- **`Dialog::Picture` has the user choose one.** The app gets a copy, and `Event::Pictured` brings a name for `picture`. The name still works in later runs, so save it with the rest.
+- **`symbol` shows one of Apple's SF Symbols,** such as `"star.fill"`, in a font's size and a colour.
+- **`words` say what it shows,** for VoiceOver and for `Step::Picture`.
+
+A picture that isn't there shows a grey placeholder. Copies of chosen pictures are never deleted, also when the app no longer uses them.
 
 ## Menus, questions and files
 
@@ -97,6 +112,30 @@ A field shows what `view` says. So an app that doesn't take what was typed has a
 - **The time since the last tick is lost** when the app stops its timer, so tick more often if a pause has to be exact.
 - **A question that comes while the user is in another app** plays the alert sound and bounces the app in the Dock.
 - **In checks, time stands still.** `Step::Tick { ms }` lets some pass at once.
+
+## The date and the time of day
+
+`Event::Time` says what time it is where the user is: first of all when the app starts, before any event in another second than the last one, and as each minute begins. Keep it, and show it from there. `examples/diary` turns to a new page at midnight this way:
+
+```rattle
+            Event::Time { now } => self.now = now,
+```
+
+`now.day` counts days, so tomorrow's is one more. `date(day)` gives its year, month, day and weekday, `day_of(year, month, day)` goes the other way, and `iso(day)` writes it as 2026-01-01.
+
+In checks it is 9:00 on 1 January 2026 until `Step::Time` says otherwise.
+
+## More windows
+
+`windows` gives the windows that are open beside the first one. Leave one out, and it closes. `examples/notes` opens a note in its own:
+
+```rattle
+                windows.push(extra(note.line, &title(note), 320, 240, editor(OWN_BODY, &note.body).of(note.line)));
+```
+
+- **The red button sends `Event::Close`,** and the window stays until the app leaves it out. The first window's quits the app.
+- **An event doesn't say which window it is from.** So no two windows may have a control with the same `id` and `item`.
+- **Questions show on the first window.**
 
 ## Keeping data
 
@@ -160,4 +199,4 @@ An invariant is about numbers and lists as mathematics has them: `≤`, `≡` fo
 
 ## What there isn't yet
 
-More than one window, pictures, the date and time of day, drag and drop, the network, or updates.
+Drag and drop, drawing of your own, the network, or updates.

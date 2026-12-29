@@ -10,3 +10,7 @@ rattle-erase = { path = "../rattle-erase" }
 
 [lib]
 path = "src/mac.rs"
+
+[lints.clippy]
+# Plain comparisons are what the proofs of the kit are known to follow.
+manual_range_contains = "allow"

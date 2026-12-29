@@ -40,6 +40,11 @@ impl Store {
         Store::at(library.map(|library| library.join(folder).join("data.txt")))
     }
 
+    /// Where to keep the pictures that the user chose.
+    pub(crate) fn pictures(&self) -> Option<PathBuf> {
+        Some(self.file.as_ref()?.with_file_name("pictures"))
+    }
+
     /// What an earlier run saved.
     pub(crate) fn restore(&self) -> Option<String> {
         let file = self.file.as_ref()?;

@@ -1,0 +1,281 @@
+//! A diary: a page for each day, with a picture and a star.
+
+use rattlekit::{
+    App, Color, Dialog, Event, Font, Step, Time, View, Window, button, column, date, day_of, editor, iso, month_name, picture, row, space, styled, symbol,
+    toggle, weekday_name,
+};
+
+const BACK: u32 = 1;
+const ON: u32 = 2;
+const TODAY: u32 = 3;
+const STAR: u32 = 4;
+const PICTURE: u32 = 5;
+const TEXT: u32 = 6;
+
+#[derive(Clone, PartialEq, Drop)]
+struct Page {
+    day: u32,
+    text: String,
+    /// None for the one that comes with the app.
+    picture: Option<String>,
+    star: bool,
+}
+
+#[derive(Drop)]
+pub struct Diary {
+    now: Time,
+    /// None is today, whichever day that is: at midnight a new page comes by itself.
+    day: Option<u32>,
+    pages: Vec<Page>,
+    /// The day that the user is choosing a picture for.
+    choosing: Option<u32>,
+}
+
+pub type Main = Diary;
+
+#[total]
+fn blank(day: u32) -> Page {
+    Page { day, text: String::new(), picture: None, star: false }
+}
+
+/// Such as Thursday, 1 January 2026.
+#[total]
+fn in_words(day: u32) -> String {
+    let date = date(day);
+    format!("{}, {} {} {}", weekday_name(date.weekday), date.day, month_name(date.month), date.year)
+}
+
+/// The day of a text such as 2026-01-01.
+#[total]
+fn read_day(text: &str) -> Option<u32> {
+    let mut parts = text.split('-');
+    let year = parts.next()?.parse::<u32>().ok()?;
+    let month = parts.next()?.parse::<u32>().ok()?;
+    let day = parts.next()?.parse::<u32>().ok()?;
+    if parts.next().is_some() { None } else { day_of(year, month, day) }
+}
+
+/// Each page is a line with its date, and what it has follows: a star, a picture, and its lines
+/// with a tab before every one.
+#[total]
+fn write(pages: &[Page]) -> String {
+    let mut text = String::new();
+    for page in pages.iter() {
+        text.push_str(&iso(page.day));
+        text.push_str("\n");
+        if page.star {
+            text.push_str("star\n");
+        }
+        if let Some(name) = &page.picture {
+            text.push_str("picture ");
+            text.push_str(name);
+            text.push_str("\n");
+        }
+        for line in page.text.split('\n') {
+            text.push_str("\t");
+            text.push_str(line);
+            text.push_str("\n");
+        }
+    }
+    text
+}
+
+/// The pages in what `write` gave. Leaves out what it doesn't know.
+#[total]
+fn read(text: &str) -> Vec<Page> {
+    let mut pages: Vec<Page> = Vec::new();
+    let mut is_first = true;
+    for line in text.split('\n') {
+        if let Some(day) = read_day(line) {
+            pages.push(blank(day));
+            is_first = true;
+        } else if let Some(page) = pages.last_mut() {
+            if let Some(words) = line.strip_prefix("\t") {
+                if !is_first {
+                    page.text.push_str("\n");
+                }
+                page.text.push_str(words);
+                is_first = false;
+            } else if let Some(name) = line.strip_prefix("picture ") {
+                page.picture = Some(name.to_string());
+            } else if line == "star" {
+                page.star = true;
+            }
+        }
+    }
+    pages
+}
+
+impl Diary {
+    #[total]
+    fn shown(&self) -> u32 {
+        self.day.unwrap_or(self.now.day)
+    }
+
+    #[total]
+    fn page(&self, day: u32) -> Page {
+        for page in self.pages.iter() {
+            if page.day == day {
+                return page.clone();
+            }
+        }
+        blank(day)
+    }
+
+    /// Puts a page in the place of its day's.
+    #[total]
+    fn keep(&mut self, new: Page) {
+        for page in self.pages.iter_mut() {
+            if page.day == new.day {
+                *page = new;
+                return;
+            }
+        }
+        self.pages.push(new);
+    }
+
+    #[total]
+    fn turn_to(&mut self, day: u32) {
+        self.day = if day >= self.now.day { None } else { Some(day) };
+    }
+}
+
+impl App for Diary {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Diary".to_string(), width: 620, height: 460 }
+    }
+
+    #[total]
+    fn new() -> Diary {
+        Diary { now: Time { day: 0, hour: 0, minute: 0, second: 0 }, day: None, pages: Vec::new(), choosing: None }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Time { now } => self.now = now,
+            Event::Click { id: BACK, .. } => self.turn_to(self.shown().saturating_sub(1)),
+            Event::Click { id: ON, .. } => self.turn_to(self.shown().saturating_add(1)),
+            Event::Click { id: TODAY, .. } => self.day = None,
+            // Each control is of its day, so that what comes late still goes to the right page.
+            Event::Edit { id: TEXT, item, text } => {
+                let mut page = self.page(item);
+                page.text = text;
+                self.keep(page);
+            }
+            Event::Toggle { id: STAR, item, on } => {
+                let mut page = self.page(item);
+                page.star = on;
+                self.keep(page);
+            }
+            Event::Click { id: PICTURE, item } => self.choosing = Some(item),
+            Event::Pictured { id: PICTURE, name } => {
+                if let Some(day) = self.choosing {
+                    let mut page = self.page(day);
+                    page.picture = Some(name);
+                    self.keep(page);
+                }
+                self.choosing = None;
+            }
+            Event::Canceled { id: PICTURE } | Event::Failed { id: PICTURE, .. } => self.choosing = None,
+            Event::Restored { text } => self.pages = read(&text),
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let day = self.shown();
+        let page = self.page(day);
+        let is_today = day == self.now.day;
+        let image = match &page.picture {
+            Some(name) => picture(name, "This day’s picture", 240, 150),
+            None => picture("empty.png", "No picture yet", 240, 150),
+        };
+        let star = if page.star {
+            symbol("star.fill", "A day to remember", Font::Title, Color::Orange)
+        } else {
+            symbol("star", "An ordinary day", Font::Title, Color::Quiet)
+        };
+        column(vec![
+            row(vec![
+                star,
+                styled(in_words(day), Font::Title, Color::Normal),
+                space(),
+                styled(format!("{}:{:02}", self.now.hour, self.now.minute), Font::Heading, Color::Quiet),
+            ]),
+            row(vec![
+                column(vec![image, row(vec![button(PICTURE, "Choose a Picture…", true).of(day)]), toggle(STAR, "A day to remember", page.star).of(day), space()]),
+                editor(TEXT, &page.text).of(day),
+            ]),
+            row(vec![button(BACK, "Day Before", day > 0), button(ON, "Day After", !is_today), space(), button(TODAY, "Today", !is_today)]),
+        ])
+    }
+
+    #[total]
+    fn dialog(&self) -> Option<Dialog> {
+        if self.choosing.is_some() { Some(Dialog::Picture { id: PICTURE }) } else { None }
+    }
+
+    #[total]
+    fn save(&self) -> Option<String> {
+        Some(write(&self.pages))
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        const FIRST: u32 = 20_454;
+        let shows = |text: &str| Step::Shows { text: text.to_string() };
+        let pictures = |words: &str| Step::Picture { words: words.to_string() };
+        let click = |id: u32| Step::Click { id, item: 0 };
+        let holds = |day: u32, text: &str| Step::Holds { id: TEXT, item: day, text: text.to_string() };
+        vec![
+            shows("Thursday, 1 January 2026"),
+            shows("9:00"),
+            pictures("No picture yet"),
+            pictures("An ordinary day"),
+            Step::Enabled { id: ON, item: 0, enabled: false },
+            Step::Focus { id: TEXT, item: FIRST },
+            Step::Type { text: "Snow".to_string() },
+            Step::Click { id: STAR, item: FIRST },
+            pictures("A day to remember"),
+            // One of its own, but chosen as any other would be.
+            Step::Click { id: PICTURE, item: FIRST },
+            Step::File { name: "empty.png".to_string() },
+            pictures("This day’s picture"),
+            // The last minute of the day, and then the next page by itself.
+            Step::Time { now: Time { day: FIRST, hour: 23, minute: 59, second: 59 } },
+            shows("23:59"),
+            holds(FIRST, "Snow"),
+            Step::Time { now: Time { day: FIRST + 1, hour: 0, minute: 0, second: 0 } },
+            shows("Friday, 2 January 2026"),
+            shows("0:00"),
+            holds(FIRST + 1, ""),
+            pictures("No picture yet"),
+            pictures("An ordinary day"),
+            // Back over the end of a month and a year.
+            click(BACK),
+            holds(FIRST, "Snow"),
+            pictures("This day’s picture"),
+            click(BACK),
+            shows("Wednesday, 31 December 2025"),
+            pictures("No picture yet"),
+            // A page that is open stays so at midnight.
+            Step::Time { now: Time { day: FIRST + 2, hour: 0, minute: 0, second: 0 } },
+            shows("Wednesday, 31 December 2025"),
+            click(ON),
+            shows("Thursday, 1 January 2026"),
+            click(TODAY),
+            shows("Saturday, 3 January 2026"),
+            // The next run knows the time, the pages and the picture.
+            Step::Reopen,
+            shows("Saturday, 3 January 2026"),
+            click(BACK),
+            click(BACK),
+            holds(FIRST, "Snow"),
+            pictures("This day’s picture"),
+            pictures("A day to remember"),
+        ]
+    }
+}

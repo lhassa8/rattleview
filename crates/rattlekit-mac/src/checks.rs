@@ -4,6 +4,7 @@
 //! status if any failed. A check acts as a user would (a click, typed text)
 //! and reads back what AppKit shows.
 
+use std::cell::RefCell;
 use std::fmt::Display;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -13,18 +14,24 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSButton, NSEventMask, NSTableView, NSTextField};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSIndexSet, NSNotification, NSPoint, NSString};
 use objc2_quartz_core::CATransaction;
-use rattlekit::App;
+use rattlekit::{App, Time};
 
 use crate::clock::Clock;
+use crate::pane::Pane;
 use crate::store::Store;
 use crate::views::Native;
 use crate::{Shell, open};
+
+/// When an app's own checks take place: at 9:00 on 1 January 2026.
+pub(crate) const START: Time = Time { day: 20_454, hour: 9, minute: 0, second: 0 };
 
 /// The open app, for checks to act on. Controls go by their text or their id.
 pub struct Driver {
     app: Retained<NSApplication>,
     pub(crate) shell: Rc<Shell>,
     failed: usize,
+    /// The window that a check put the caret in last.
+    pub(crate) typing_in: RefCell<Option<Rc<Pane>>>,
     /// How long the window took to open and draw.
     pub opened_in: Duration,
 }
@@ -32,25 +39,25 @@ pub struct Driver {
 /// Opens `A`, runs `checks`, and ends the process.
 pub fn run<A: App + 'static>(checks: impl FnOnce(&mut Driver)) -> ! {
     let start = Instant::now();
-    run_with::<A>(start, Store::at(None), Clock::default(), checks)
+    run_with::<A>(start, Store::at(None), Clock::default(), "", checks)
 }
 
 /// Does the app's own checks (`App::checks`), with a new folder for its files.
-pub(crate) fn steps<A: App + 'static>() -> ! {
+pub(crate) fn steps<A: App + 'static>(pictures: &str) -> ! {
     let folder = std::env::temp_dir().join(format!("rattlekit-checks-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("a folder for the checks' files");
     let store = Store::at(Some(folder.join("saved/data.txt")));
-    run_with::<A>(Instant::now(), store, Clock::stopped(), |driver| {
+    run_with::<A>(Instant::now(), store, Clock::stopped(), pictures, |driver| {
         driver.steps(A::checks(), &folder);
         let _ = std::fs::remove_dir_all(&folder);
     })
 }
 
-fn run_with<A: App + 'static>(start: Instant, store: Store, clock: Clock, checks: impl FnOnce(&mut Driver)) -> ! {
-    let (app, shell) = open::<A>(store, clock);
+fn run_with<A: App + 'static>(start: Instant, store: Store, clock: Clock, pictures: &str, checks: impl FnOnce(&mut Driver)) -> ! {
+    let (app, shell) = open::<A>(store, clock, pictures);
     app.finishLaunching();
     draw(&shell);
-    let mut driver = Driver { app, shell, failed: 0, opened_in: start.elapsed() };
+    let mut driver = Driver { app, shell, failed: 0, typing_in: RefCell::default(), opened_in: start.elapsed() };
     driver.settle(50);
     checks(&mut driver);
     println!("[check] done, {} failed", driver.failed);
@@ -59,10 +66,10 @@ fn run_with<A: App + 'static>(start: Instant, store: Store, clock: Clock, checks
 
 /// Lays out and draws now, instead of when the run loop next gets there.
 fn draw(shell: &Shell) {
-    if let Some(content) = shell.window.contentView() {
-        content.layoutSubtreeIfNeeded();
+    for pane in shell.panes() {
+        pane.content.layoutSubtreeIfNeeded();
+        pane.window.displayIfNeeded();
     }
-    shell.window.displayIfNeeded();
     CATransaction::flush();
 }
 
@@ -132,7 +139,7 @@ impl Driver {
     }
 
     fn find<T>(&self, pick: impl Fn(&Native) -> Option<T>) -> Option<T> {
-        self.shell.natives.borrow().iter().find_map(pick)
+        self.shell.panes().iter().find_map(|p| p.natives.borrow().iter().find_map(&pick))
     }
 
     /// The button or checkbox with this title, if it can be clicked.
@@ -163,7 +170,7 @@ impl Driver {
 
     /// Chooses a menu's item: whether there is one that can be chosen.
     pub fn choose(&self, title: &str) -> bool {
-        crate::menus::choose(title, self.shell.window.mtm())
+        crate::menus::choose(title, self.shell.main.window.mtm())
     }
 
     /// Whether a label shows exactly this.
@@ -173,7 +180,7 @@ impl Driver {
 
     /// Every label's text, as shown.
     pub fn texts(&self) -> Vec<String> {
-        let natives = self.shell.natives.borrow();
+        let natives: Vec<Native> = self.shell.panes().iter().flat_map(|p| p.natives.borrow().to_vec()).collect();
         let text = |n: &Native| match n {
             Native::Text(label) => Some(label.stringValue().to_string()),
             _ => None,
@@ -245,7 +252,7 @@ impl Driver {
     /// app or toolkit: what changing them costs at least. Every label has to
     /// change again before the app's own text is back.
     pub fn count_labels_in_appkit(&self, limit: u32) {
-        for native in self.shell.natives.borrow().iter() {
+        for native in self.shell.main.natives.borrow().iter() {
             if let Native::Text(label) = native
                 && let Ok(number) = label.stringValue().to_string().parse::<u32>()
             {
