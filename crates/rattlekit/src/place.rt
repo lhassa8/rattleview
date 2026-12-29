@@ -114,7 +114,9 @@ fn beside(is_row: bool, a: Size, b: Size) -> Size {
 
 /// Every node's need. `sizes` has a size for each control, and anything for others.
 #[total]
-fn needs(view: &View, sizes: &[Size]) -> Vec<Need> {
+fn needs(view: &View, sizes: &[Size]) -> Vec<Need>
+    ensures { length result ≡ length view.now.nodes }
+{
     let nodes = view.nodes();
     // Each view that isn't in one yet; the first in the list is the last here.
     let mut open: Vec<Need> = Vec::new();
@@ -170,7 +172,9 @@ pub fn place(view: &View, sizes: &[Size], window: Size) -> Layout {
 
 /// Places what the row or column at `at` holds.
 #[total]
-fn share(is_row: bool, at: usize, count: usize, needs: &[Need], places: &mut [Place]) {
+fn share(is_row: bool, at: usize, count: usize, needs: &[Need], places: &mut [Place])
+    requires { (at < length needs.now) × (length places.old ≡ length needs.now) }
+{
     let outer = places[at];
     let (mut natural, mut least, mut growing) = (0u32, 0u32, 0u32);
     let mut child = at + 1;

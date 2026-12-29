@@ -9,7 +9,7 @@ Written 2026-12-28 against Rattle commit `3237c14`, a research preview that says
 | Fact | Where it comes from |
 |---|---|
 | Rattle only makes x86-64 Linux code. | Its README, "Limitations" |
-| Building its compiler takes 4 to 6 hours on 12 cores with 32 GiB. This Mac (M2) has 8 cores and 24 GiB. There are no prebuilt releases. | Its README; the GitHub releases page is empty |
+| Building its compiler takes 4 to 6 hours on 12 cores with 32 GiB, says its README. **It took 3 h 24 min here**, on an M2 with 8 cores and 24 GiB, in Docker: AnTT ran natively, and only the x86-64 programs went through Rosetta. The last two stages were equal, byte for byte. There are no prebuilt releases. | Tried here: `scripts/prove/compiler.sh` |
 | A Rattle program that foreign code calls can't have a verdict: it needs `proved = False`. AppKit is all callbacks. | `compiler/backend/abi/ffi/README.md` |
 | Rattle's syntax is Rust's, plus contracts and ghost code that never run. | Its guide |
 | AnTT, the proof checker, is Rust, and **builds and runs on Apple silicon**. | Tried here: 3.6 minutes to build, and it checks its 3,601 library declarations in 0.7 s. Its authors vouch only for x86-64 Linux. |
@@ -20,7 +20,7 @@ Written 2026-12-28 against Rattle commit `3237c14`, a research preview that says
 
 ```
  app.rt ──┬── rattle-erase ── rustc ──────► arm64, in the .app
-          └── rattle (x86-64 Linux) ──────► proofs (phase 2)
+          └── rattle (x86-64 Linux) ──────► proofs
 ```
 
 **AppKit stays outside.** An app is data and total functions, and the shell calls them:
@@ -40,7 +40,7 @@ pub trait App: Drop {
 ```
 
 - **None has a `requires`,** so the shell can't call one wrongly. What an app relies on is an invariant of its own type (`ghost within: { count ≤ 1000 }`).
-- **All are `#[total]`.** Once proved, app logic can't panic or hang the window, other than by running out of stack or memory.
+- **All are `#[total]`.** So proved app logic can't panic or hang the window, other than by running out of stack or memory. A trait can't ask that of its methods, so each app's own say it, and the program that an app's verdict is about needs it.
 - **Menus, questions and self-checks are data too,** so an app has no Rust in it at all. An app touches files only through a dialog: the shell reads or writes the one that the user chose.
 
 | Part | In | What it does |
@@ -70,13 +70,15 @@ pub trait App: Drop {
 |---|---|
 | Making the computed changes to the old view gives the new one, for any two lists of the same length (`changes_give_new`) | **Proved** in AnTT, with no holes. It is about the algorithm. |
 | When views come, go or move, no old control is used twice, and each one used is of the right kind and key (`plan_is_sound`) | **Proved** in AnTT, likewise about the algorithm |
-| The Rattle code of `difference` is those algorithms | Not proved. 200,000 random pairs of views agree. Needs the Rattle compiler. |
+| No function of `rattlekit` or of the three examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
+| `Counter` stays within 0 to 1000 | **Proved** likewise. Four broken copies are refused: with no limit, with an overflow, with an endless loop, and with a method that isn't `#[total]`. |
+| The Rattle code of `difference` is those algorithms | Not proved. 200,000 random pairs of views agree. |
 | Views in a row or column are inside it, and don't cover each other | Not proved. 50,000 random views agree, each in a window with room for it. |
-| Contracts, `#[total]` and invariants in the `.rt` files | **Not proved.** They are claims so far. No `.rt` file here has been through the Rattle compiler, which may ask for changes. |
+| That the apps do the right thing beyond that, such as that the to-do list deletes only what it should | Not proved, and not stated. `rk check` tests some of it. |
 | The arm64 program does what the Rattle source means | Trusted, and tested on Rattle's own programs |
 | The shell, objc2, AppKit | Trusted. Ordinary Rust. |
 
-Even when phase 2 is done, a verdict is about the source as Rattle's compiler reads it, and **not about the arm64 binary**. We say "proved source", never "verified app".
+A verdict is about the source as Rattle's compiler reads it, and **not about the arm64 binary**. We say "proved source", never "verified app".
 
 ### Where the Mac build can differ
 
@@ -105,7 +107,7 @@ An app is a folder with `rk.toml` and `src/lib.rt`, which says `pub type Main = 
 2. `rk run` builds it and opens it. Errors name the `.rt` file and line.
 3. `rk check` does the app's `checks` on its real window: clicks, typing, menus, and what has to show then.
 4. `rk bundle` makes an optimized `.app`, not signed.
-5. From phase 2: `rk prove`. Until then, a green build means *built and tested*, not proved.
+5. `scripts/prove.sh` proves the kit and the examples. There is no `rk prove` for other apps yet, so their green build means *built and tested*, not proved.
 
 `rk` uses the kit in the checkout it was built from.
 
@@ -145,11 +147,18 @@ What it doesn't do yet:
 - **Long lists of controls are slow.** Adding a row to 1,000 rows of three controls takes about 42 ms, some of it the menu's own. A long list belongs in a table, which has no such limit but only shows text.
 - **One window per app.** No pictures, colours, fonts, dark-mode choices, drag and drop, or timers.
 
-### Phase 2: the proofs
+### Phase 2: the proofs. Done, 2026-12-28
 
-Get a working `rattle` compiler, then prove `rattlekit` and `counter`. This Mac is under the documented 32 GiB, so either try it here overnight in Docker with swap, or use a larger Linux machine.
+**Check:** a verdict that `Counter` keeps its limit and that its functions are total; and with the limit check removed from `update`, no verdict. **Passed**, for `todo` and `notes` too. `scripts/prove.sh` runs it.
 
-**Check:** a verdict that `Counter` keeps its limit and that its functions are total; and with the limit check removed from `update`, no verdict.
+What the compiler asked for:
+
+- `#[total]` can't stand on a trait's method, so four came off `App`.
+- Derived code such as `==` is total only if the crate says `#![total(derives)]`.
+- Invariants or measures for the loops of eleven functions, in `crates/rattlekit/proofs/Invariants.antt`, and four functions' contracts. The default tactic proves the rest.
+- `todo` counted what is left as `len - done`, which can't be shown not to overflow, since `filter(..).count()` has no contract in Rattle's library. It now counts what is left.
+
+Still open: that `difference` is the model's algorithm, and an `rk prove` for any app.
 
 ### Phase 3: the two builds agree
 

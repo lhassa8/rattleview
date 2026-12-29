@@ -1,0 +1,17 @@
+//! What an app's verdict is about: a program that starts it, sends it an event and asks it for all
+//! that the shell would. It is total, so each method that it calls has to be.
+
+use APP::Main;
+use rattlekit::{App, Event};
+
+#[total]
+fn main() {
+    let _window = Main::window();
+    let mut app = Main::new();
+    app.update(Event::Click { id: 1, item: 0 });
+    let _view = app.view();
+    let _cell = app.cell(1, 0, 0);
+    let _menus = app.menus();
+    let _dialog = app.dialog();
+    let _checks = Main::checks();
+}

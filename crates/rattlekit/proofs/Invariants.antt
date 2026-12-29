@@ -1,0 +1,65 @@
+-- What each loop keeps true, and what falls on each turn, so that it ends.
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from Prim.Native.Nat use ◌-◌, ◌≤◌, ◌+◌
+from Rattle.rattlekit.crate.given use
+    change-apply-given, change-difference-given, change-find-given, change-rearrange-given, place-needs-given,
+    place-place-given, place-share-given, place-stacked-given, view-impl-View-container-given,
+    view-impl-View-of-given, view-scroll-given
+from native.List use length
+from std.Path use ◌≡◌
+
+abbrev pub change-find {𝓁} : change-find-given {𝓁, _}
+change-find = record {
+  loop-place = λ _. Unit {0};
+  loop-place-measure = λ now. length now.old - now.place;
+  loop-place-2 = λ _. Unit {0};
+  loop-place-2-measure = λ now. now.from - now.place;
+}
+
+abbrev pub change-rearrange {𝓁} : change-rearrange-given {𝓁, _}
+change-rearrange = record {
+  loop-node = λ now. (length now.used ≡ length now.old.now) × (now.from ≤ length now.old.now);
+}
+
+abbrev pub change-difference {𝓁} : change-difference-given {𝓁, _}
+change-difference = record {
+  loop-i = λ _. Unit {0};
+  loop-i-measure = λ now. length now.new - now.i;
+}
+
+abbrev pub change-apply {𝓁} : change-apply-given {𝓁, _}
+change-apply = record { loop-place = λ _. Unit {0} }
+
+abbrev pub place-stacked {𝓁} : place-stacked-given {𝓁, _}
+place-stacked = record { loop-left = λ _. Unit {0}; loop-left-measure = λ now. now.left }
+
+abbrev pub place-needs {𝓁} : place-needs-given {𝓁, _}
+place-needs = record {
+  loop-i = λ now. (now.i ≤ length now.nodes.now) × (length now.backwards + now.i ≡ length now.nodes.now);
+  loop-i-measure = λ now. now.i;
+}
+
+abbrev pub place-place {𝓁} : place-place-given {𝓁, _}
+place-place = record {
+  loop-i = λ now. length now.places ≡ length now.nodes.now;
+  loop-i-measure = λ now. length now.nodes - now.i;
+}
+
+abbrev pub place-share {𝓁} : place-share-given {𝓁, _}
+place-share = record {
+  loop-left = λ _. Unit {0};
+  loop-left-measure = λ now. now.left;
+  loop-left-2 = λ now. length now.places.old ≡ length now.needs.now;
+  loop-left-2-measure = λ now. now.left;
+}
+
+abbrev pub view-impl-View-container {𝓁} : view-impl-View-container-given {𝓁, _}
+view-impl-View-container = record { loop-child = λ _. Unit {0}; loop-node = λ _. Unit {0} }
+
+abbrev pub view-impl-View-of {𝓁} : view-impl-View-of-given {𝓁, _}
+view-impl-View-of = record { loop-node = λ _. Unit {0} }
+
+abbrev pub view-scroll {𝓁} : view-scroll-given {𝓁, _}
+view-scroll = record { loop-node = λ _. Unit {0} }

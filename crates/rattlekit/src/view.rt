@@ -84,7 +84,9 @@ impl View {
     }
 
     #[total]
-    pub fn nodes(&self) -> &[Node] {
+    pub fn nodes(&self) -> &[Node]
+        ensures { result.now ≡ self.now.nodes }
+    {
         &self.nodes
     }
 }

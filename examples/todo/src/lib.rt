@@ -99,6 +99,11 @@ impl Todo {
     fn done(&self) -> usize {
         self.tasks.iter().filter(|task| task.done).count()
     }
+
+    #[total]
+    fn left(&self) -> usize {
+        self.tasks.iter().filter(|task| !task.done).count()
+    }
 }
 
 impl App for Todo {
@@ -166,7 +171,7 @@ impl App for Todo {
             row(vec![field(DRAFT, &self.draft, "New to-do"), button(ADD, "Add", !self.draft.trim().is_empty())]),
             scroll(LIST, column(tasks)),
             row(vec![
-                text(format!("{} left", self.tasks.len() - done)),
+                text(format!("{} left", self.left())),
                 space(),
                 button(CLEAR, "Clear Done…", done > 0),
             ]),

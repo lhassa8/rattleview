@@ -2,6 +2,8 @@
 //! functions; the shell (`rattlekit-mac`, not in Rattle) owns every AppKit
 //! object and calls them. Nothing here knows about AppKit.
 
+#![total(derives)]
+
 pub mod app;
 pub mod change;
 pub mod check;

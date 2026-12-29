@@ -1,0 +1,2 @@
+-- The default tactic proves all of it.
+pub from Rattle.core.specs.Lemmas.Auto use auto as default_tactic

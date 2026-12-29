@@ -68,18 +68,15 @@ pub enum Dialog {
 }
 
 /// No method has a `requires`, so the shell can't call one wrongly: what an
-/// app relies on is an invariant of its own type.
+/// app relies on is an invariant of its own type. A trait can't say that its
+/// methods end, so each app's own say `#[total]`, and proving an app needs it.
 pub trait App: Drop {
-    #[total]
     fn window() -> Window;
 
-    #[total]
     fn new() -> Self;
 
-    #[total]
     fn update(&mut self, event: Event);
 
-    #[total]
     fn view(&self) -> View;
 
     /// A table's text at a row and column. AppKit may ask for a row that has

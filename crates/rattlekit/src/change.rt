@@ -46,7 +46,10 @@ fn same_count(old: &Show, new: &Show) -> bool {
 /// The first unused old node that fits, looking from `from` on, and then from
 /// the start. Lists mostly keep their order, so it's nearly always the first.
 #[total]
-fn find(old: &[Node], used: &[bool], from: usize, new: &Node) -> Option<usize> {
+fn find(old: &[Node], used: &[bool], from: usize, new: &Node) -> Option<usize>
+    requires { (length used.now ≡ length old.now) × (from ≤ length old.now) }
+    ensures { (place : ℕ) → result ≡ Some place → place < length old.now }
+{
     let mut place = from;
     while place < old.len() {
         if !used[place] && fits(&old[place], new) {
@@ -83,7 +86,7 @@ fn rearrange(old: &[Node], new: &[Node]) -> Difference {
 /// `model/src/Lib.antt` proves of this algorithm, on lists, that making the
 /// changes to `old` gives `new`, and that a rearrangement uses no old view
 /// twice, and only ones that fit. That this code is that algorithm isn't
-/// proved yet (DESIGN.md, phase 2).
+/// proved; only that it ends and can't panic.
 #[total]
 pub fn difference(old: &View, new: &View) -> Difference {
     let (old, new) = (old.nodes(), new.nodes());
