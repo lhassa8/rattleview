@@ -75,7 +75,7 @@ pub trait App: Drop {
 | The Rattle code of `difference` is those algorithms | Not proved. 200,000 random pairs of views agree. |
 | Views in a row or column are inside it, and don't cover each other | Not proved. 50,000 random views agree, each in a window with room for it. |
 | That the apps do the right thing beyond that, such as that the to-do list deletes only what it should | Not proved, and not stated. `rk check` tests some of it. |
-| The arm64 program does what the Rattle source means | Trusted, and tested on Rattle's own programs |
+| The arm64 program does what the Rattle source means | Trusted, and tested: on Rattle's own programs, and on 300,000 random events for each example, where Rattle's binary and the Mac build agree |
 | The shell, objc2, AppKit | Trusted. Ordinary Rust. |
 
 A verdict is about the source as Rattle's compiler reads it, and **not about the arm64 binary**. We say "proved source", never "verified app".
@@ -160,11 +160,20 @@ What the compiler asked for:
 
 Still open: that `difference` is the model's algorithm, and an `rk prove` for any app.
 
-### Phase 3: the two builds agree
+### Phase 3: the two builds agree. Done, 2026-12-29
 
 Run the same events through the Rattle binary and the Mac build, and compare the views.
 
-**Check:** 100,000 random events for each example, with no difference.
+**Check:** 100,000 random events for each example, with no difference. **Passed**, with three seeds. `scripts/agree.sh` runs it in about a minute.
+
+One program, `scripts/agree/main.rs`, is built both ways. It makes up the events, most of them what a user could do to the views on screen, and one in eight anything at all, with text that two libraries could treat differently. After each event it prints the views, how they changed, where they go, the menus and the question, and the two outputs have to be equal byte for byte. A Mac copy of the to-do list with `trim_start` for `trim` is caught.
+
+What it doesn't show:
+
+- **It's a test, not a proof.** Another event could still differ.
+- **The shell isn't in it.** AppKit's side, `rattlekit-mac`, has only `rk check`. The controls' sizes are random here.
+- **Rattle's binary ran through Rosetta,** not on an x86-64 processor.
+- **Only the examples are compared.** There is no `rk` command for another app.
 
 ### Phase 4: shipping
 

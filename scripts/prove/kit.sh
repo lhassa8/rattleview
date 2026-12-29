@@ -5,22 +5,17 @@
 #   kit.sh            everything
 #   kit.sh APP...     only those examples
 source "${REPO:?}/scripts/prove/steps.sh"
-folder[rattlekit]=$REPO/crates/rattlekit deps[rattlekit]="core std"
-
-# prove_library CRATE: every function's contract and every type's invariant, for all inputs.
-prove_library() { compile "$1"; contracts "$1"; theorem "$1"; typing "$1"; }
+source "$REPO/scripts/prove/apps.sh"
 
 # app CRATE FOLDER: proves an app's crate, and then a program with a total `main` that runs the app's
 # methods. A trait can't say that its methods end, so that `main` is what needs each app's to.
 app() {
   local crate=$1 main=main_$1
-  folder[$crate]=$2 deps[$crate]="core std rattlekit"
-  prove_library "$crate" || return 1
-  folder[$main]=$OUT/$main.crate deps[$main]="core std rattlekit $crate"
+  prove_app "$crate" "$2" || return 1
   mkdir -p "$OUT/$main.crate/src" "$OUT/$main.crate/proofs"
   sed "s/APP/$crate/" "$REPO/scripts/prove/main.rt" > "$OUT/$main.crate/src/main.rt"
   cp "$REPO/scripts/prove/main.antt" "$OUT/$main.crate/proofs/Lib.antt"
-  compile "$main" && program "$main" || return 1
+  program_for "$crate" "$main" || return 1
   "$OUT/$main" || { echo "the proved program of $crate exits with $?"; return 1; }
   echo "PROVED $crate"
 }

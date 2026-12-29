@@ -23,7 +23,7 @@ unproved[alloc]="alloc-unproved object-unproved vec-unproved"
 unproved[std]="error-unproved object-unproved rc-object-counts-unproved string-unproved sync-arc-object-counts-unproved"
 
 is_library() { [[ " ${LIBRARY[*]} " = *" $1 "* ]]; }
-root() { ls "$(folder "$1")"/src/{lib,main}.rt 2> /dev/null | head -1; }
+root() { ls "$(folder "$1")"/src/{lib.rt,main.rt,main.rs} 2> /dev/null | head -1; }
 
 # below CRATE: every crate under it, each after its own dependencies.
 below() {

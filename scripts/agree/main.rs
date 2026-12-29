@@ -1,0 +1,524 @@
+//! Sends an app random events, and prints each event and all that the shell would then read: the
+//! views, how they changed, where they go, the menus and the question. `scripts/agree.sh` builds this
+//! file with Rattle and for the Mac, and what the two print has to be the same.
+//!
+//! It is Rust that Rattle accepts too. Text is printed by its characters' numbers, so that neither
+//! library's way to show a string matters.
+
+use APP::Main;
+use rattlekit::{App, Dialog, Difference, Event, Menu, Node, Show, Size, Step, View, apply, difference, place};
+
+const SEED: u64 = SEED_HERE;
+const EVENTS: u64 = EVENTS_HERE;
+/// Then the app starts anew, so that its lists stay short and its first steps come often.
+const LIFE: u64 = 500;
+
+/// Text that two libraries could treat differently: spaces of many kinds, line ends, marks of the
+/// to-do list's file, and characters of one to four bytes.
+const PIECES: [&str; 40] = [
+    "a", "b", "Milk", "rye", "0", " ", "  ", "\t", "\n", "\n\n", "\r\n", "\r", "\u{b}", "\u{c}", "\u{1c}", "\u{1f}", "\u{0}", "\u{7f}", "\u{85}",
+    "\u{a0}", "\u{1680}", "\u{180e}", "\u{2003}", "\u{200b}", "\u{2028}", "\u{2029}", "\u{202f}", "\u{205f}", "\u{3000}", "\u{feff}", "é", "e\u{301}",
+    "ß", "漢", "🎉", "👩\u{200d}🚀", "- [x] ", "- [ ] ", "- [", "\u{10ffff}",
+];
+
+struct Random(u64);
+
+impl Random {
+    fn next(&mut self) -> u64 {
+        self.0 ^= self.0 << 13;
+        self.0 ^= self.0 >> 7;
+        self.0 ^= self.0 << 17;
+        self.0
+    }
+
+    fn below(&mut self, limit: u64) -> u64 {
+        (self.next() >> 16) % limit
+    }
+
+    fn one_in(&mut self, many: u64) -> bool {
+        self.below(many) == 0
+    }
+
+    fn text(&mut self) -> String {
+        let mut text = String::new();
+        let most = if self.one_in(8) { 40 } else { 5 };
+        for _ in 0..self.below(most) {
+            text.push_str(PIECES[self.below(PIECES.len() as u64) as usize]);
+        }
+        text
+    }
+
+    /// Mostly small, and now and then as large as can be.
+    fn number(&mut self) -> u32 {
+        match self.below(16) {
+            0 => u32::MAX,
+            1 => self.next() as u32,
+            _ => self.below(14) as u32,
+        }
+    }
+
+    fn place(&mut self) -> usize {
+        match self.below(16) {
+            0 => usize::MAX,
+            _ => self.below(14) as usize,
+        }
+    }
+
+    /// Any event at all, also one that no view would send.
+    fn any(&mut self) -> Event {
+        let (id, item) = (self.number(), self.number());
+        match self.below(11) {
+            0 => Event::Click { id, item },
+            1 => Event::Toggle { id, item, on: self.one_in(2) },
+            2 => Event::Edit { id, item, text: self.text() },
+            3 => Event::Submit { id, item },
+            4 => Event::Select { id, item, row: if self.one_in(4) { None } else { Some(self.place()) } },
+            5 => Event::Pick { id, item, line: if self.one_in(4) { None } else { Some(self.number()) } },
+            6 => Event::Answer { id, choice: self.place() },
+            7 => Event::Opened { id, name: self.text(), text: self.text() },
+            8 => Event::Saved { id, name: self.text() },
+            9 => Event::Canceled { id },
+            _ => Event::Failed { id, message: self.text() },
+        }
+    }
+
+    /// What a user could do to this view, if anything.
+    fn act(&mut self, node: &Node) -> Option<Event> {
+        let (id, item) = (node.id, node.item);
+        match &node.show {
+            Show::Button { enabled: true, .. } => Some(Event::Click { id, item }),
+            Show::Toggle { on, .. } => Some(Event::Toggle { id, item, on: !*on }),
+            Show::Field { .. } if self.one_in(3) => Some(Event::Submit { id, item }),
+            // As a user types, or something else altogether.
+            Show::Field { text, .. } | Show::Editor { text } => {
+                let mut typed = if self.one_in(2) { text.clone() } else { String::new() };
+                if typed.len() > 400 {
+                    typed = String::new();
+                }
+                typed.push_str(&self.text());
+                Some(Event::Edit { id, item, text: typed })
+            }
+            Show::Table { rows, .. } if *rows > 0 => Some(Event::Select { id, item, row: Some(self.below(*rows as u64) as usize) }),
+            Show::Outline { lines } if self.one_in(8) || lines.is_empty() => Some(Event::Pick { id, item, line: None }),
+            Show::Outline { lines } => Some(Event::Pick { id, item, line: Some(lines[self.below(lines.len() as u64) as usize].line) }),
+            _ => None,
+        }
+    }
+
+    fn answer(&mut self, dialog: &Dialog) -> Event {
+        match dialog {
+            Dialog::Ask { id, choices, .. } => Event::Answer { id: *id, choice: self.below(choices.len() as u64 + 1) as usize },
+            Dialog::Open { id } if self.one_in(4) => Event::Failed { id: *id, message: self.text() },
+            Dialog::Open { id } if self.one_in(4) => Event::Canceled { id: *id },
+            Dialog::Open { id } => {
+                let mut text = String::new();
+                for _ in 0..self.below(9) {
+                    text.push_str(["", "- [ ] ", "- [x] "][self.below(3) as usize]);
+                    text.push_str(&self.text());
+                    text.push_str(["\n", "\r\n", ""][self.below(3) as usize]);
+                }
+                Event::Opened { id: *id, name: self.text(), text }
+            }
+            // Mostly opened again, just as it was written.
+            Dialog::Save { id, name, text } if !self.one_in(3) => Event::Opened { id: *id, name: name.clone(), text: text.clone() },
+            Dialog::Save { id, .. } if self.one_in(3) => Event::Failed { id: *id, message: self.text() },
+            Dialog::Save { id, name, .. } => Event::Saved { id: *id, name: name.clone() },
+        }
+    }
+
+    fn event(&mut self, app: &Main, view: &View) -> Event {
+        if self.one_in(8) {
+            return self.any();
+        }
+        if let Some(dialog) = app.dialog() {
+            if !self.one_in(4) {
+                return self.answer(&dialog);
+            }
+        }
+        if self.one_in(8) {
+            let mut commands = Vec::new();
+            for menu in app.menus().iter() {
+                for item in menu.items.iter() {
+                    if item.enabled {
+                        commands.push(item.id);
+                    }
+                }
+            }
+            if !commands.is_empty() {
+                return Event::Click { id: commands[self.below(commands.len() as u64) as usize], item: 0 };
+            }
+        }
+        // The first view that can be used, from some place on.
+        let nodes = view.nodes();
+        let from = self.below(nodes.len() as u64) as usize;
+        for i in 0..nodes.len() {
+            if let Some(event) = self.act(&nodes[(from + i) % nodes.len()]) {
+                return event;
+            }
+        }
+        self.any()
+    }
+}
+
+/// What a step prints.
+struct Out(String);
+
+impl Out {
+    fn word(&mut self, word: &str) {
+        self.0.push_str(word);
+        self.0.push(' ');
+    }
+
+    fn number(&mut self, number: u64) {
+        self.0.push_str(&format!("{number} "));
+    }
+
+    fn yes(&mut self, yes: bool) {
+        self.word(if yes { "yes" } else { "no" });
+    }
+
+    fn text(&mut self, text: &str) {
+        self.0.push('"');
+        for c in text.chars() {
+            if c >= ' ' && c <= '~' && c != '"' && c != '\\' {
+                self.0.push(c);
+            } else {
+                self.0.push_str(&format!("\\{} ", c as u32));
+            }
+        }
+        self.0.push_str("\" ");
+    }
+
+    fn end(&mut self) {
+        self.0.push('\n');
+    }
+
+    fn both(&mut self, name: &str, id: u32, item: u32) {
+        self.word(name);
+        self.number(id as u64);
+        self.number(item as u64);
+    }
+
+    fn event(&mut self, event: &Event) {
+        match event {
+            Event::Click { id, item } => self.both("click", *id, *item),
+            Event::Toggle { id, item, on } => {
+                self.both("toggle", *id, *item);
+                self.yes(*on);
+            }
+            Event::Edit { id, item, text } => {
+                self.both("edit", *id, *item);
+                self.text(text);
+            }
+            Event::Submit { id, item } => self.both("submit", *id, *item),
+            Event::Select { id, item, row } => {
+                self.both("select", *id, *item);
+                if let Some(row) = row {
+                    self.number(*row as u64);
+                }
+            }
+            Event::Pick { id, item, line } => {
+                self.both("pick", *id, *item);
+                if let Some(line) = line {
+                    self.number(*line as u64);
+                }
+            }
+            Event::Answer { id, choice } => {
+                self.both("answer", *id, 0);
+                self.number(*choice as u64);
+            }
+            Event::Opened { id, name, text } => {
+                self.both("opened", *id, 0);
+                self.text(name);
+                self.text(text);
+            }
+            Event::Saved { id, name } => {
+                self.both("saved", *id, 0);
+                self.text(name);
+            }
+            Event::Canceled { id } => self.both("canceled", *id, 0),
+            Event::Failed { id, message } => {
+                self.both("failed", *id, 0);
+                self.text(message);
+            }
+        }
+    }
+
+    fn node(&mut self, node: &Node) {
+        self.number(node.id as u64);
+        self.number(node.item as u64);
+        match &node.show {
+            Show::Column { count } => {
+                self.word("column");
+                self.number(*count as u64);
+            }
+            Show::Row { count } => {
+                self.word("row");
+                self.number(*count as u64);
+            }
+            Show::Scroll => self.word("scroll"),
+            Show::Space => self.word("space"),
+            Show::Text { text } => {
+                self.word("text");
+                self.text(text);
+            }
+            Show::Button { title, enabled } => {
+                self.word("button");
+                self.text(title);
+                self.yes(*enabled);
+            }
+            Show::Toggle { title, on } => {
+                self.word("toggle");
+                self.text(title);
+                self.yes(*on);
+            }
+            Show::Field { text, hint } => {
+                self.word("field");
+                self.text(text);
+                self.text(hint);
+            }
+            Show::Editor { text } => {
+                self.word("editor");
+                self.text(text);
+            }
+            Show::Table { titles, rows, version } => {
+                self.word("table");
+                for title in titles.iter() {
+                    self.text(title);
+                }
+                self.number(*rows as u64);
+                self.number(*version);
+            }
+            Show::Outline { lines } => {
+                self.word("outline");
+                for line in lines.iter() {
+                    self.number(line.line as u64);
+                    self.number(line.level as u64);
+                    self.text(&line.title);
+                }
+            }
+        }
+    }
+
+    fn view(&mut self, view: &View) {
+        self.word("view");
+        for node in view.nodes().iter() {
+            self.word("|");
+            self.node(node);
+        }
+        self.end();
+    }
+
+    fn menus(&mut self, menus: &[Menu]) {
+        self.word("menus");
+        for menu in menus.iter() {
+            self.word("|");
+            self.text(&menu.title);
+            for item in menu.items.iter() {
+                self.number(item.id as u64);
+                self.text(&item.title);
+                self.text(&item.key);
+                self.yes(item.enabled);
+            }
+        }
+        self.end();
+    }
+
+    fn dialog(&mut self, dialog: &Option<Dialog>) {
+        match dialog {
+            None => self.word("no dialog"),
+            Some(Dialog::Ask { id, title, message, choices }) => {
+                self.both("ask", *id, 0);
+                self.text(title);
+                self.text(message);
+                for choice in choices.iter() {
+                    self.text(choice);
+                }
+            }
+            Some(Dialog::Open { id }) => self.both("open", *id, 0),
+            Some(Dialog::Save { id, name, text }) => {
+                self.both("save", *id, 0);
+                self.text(name);
+                self.text(text);
+            }
+        }
+        self.end();
+    }
+
+    /// How the shell gets from the old view to the new one.
+    fn difference(&mut self, old: &View, new: &View) {
+        match difference(old, new) {
+            Difference::Changes(changes) => {
+                self.word("changes");
+                for (at, node) in changes.iter() {
+                    self.word("|");
+                    self.number(*at as u64);
+                    self.node(node);
+                }
+                let mut nodes = Vec::new();
+                for node in old.nodes().iter() {
+                    nodes.push(node.clone());
+                }
+                self.word("| gives the new view:");
+                let after = apply(nodes, changes);
+                self.yes(after.as_slice() == new.nodes());
+            }
+            Difference::Rearrange(plan) => {
+                self.word("rearrange");
+                for from in plan.iter() {
+                    match from {
+                        Some(at) => self.number(*at as u64),
+                        None => self.word("new"),
+                    }
+                }
+            }
+        }
+        self.end();
+    }
+
+    /// The controls' sizes are AppKit's to say, so here they are random.
+    fn layout(&mut self, view: &View, random: &mut Random) {
+        let mut sizes = Vec::new();
+        for _ in 0..view.nodes().len() {
+            sizes.push(Size { width: random.below(300) as u32, height: random.below(60) as u32 });
+        }
+        let window = Size { width: random.below(1200) as u32, height: random.below(900) as u32 };
+        let layout = place(view, &sizes, window);
+        self.word("places");
+        self.number(layout.least.width as u64);
+        self.number(layout.least.height as u64);
+        for place in layout.places.iter() {
+            self.word("|");
+            self.number(place.x as u64);
+            self.number(place.y as u64);
+            self.number(place.width as u64);
+            self.number(place.height as u64);
+            if let Some(scroll) = place.inside {
+                self.number(scroll as u64);
+            }
+        }
+        self.end();
+    }
+
+    fn step(&mut self, step: &Step) {
+        match step {
+            Step::Click { id, item } => self.both("click", *id, *item),
+            Step::Choose { title } => {
+                self.word("choose");
+                self.text(title);
+            }
+            Step::Focus { id, item } => self.both("focus", *id, *item),
+            Step::Type { text } => {
+                self.word("type");
+                self.text(text);
+            }
+            Step::Return => self.word("return"),
+            Step::SelectRow { id, item, row } => {
+                self.both("row", *id, *item);
+                self.number(*row as u64);
+            }
+            Step::PickLine { id, item, line } => {
+                self.both("line", *id, *item);
+                self.number(*line as u64);
+            }
+            Step::Answer { title } => {
+                self.word("answer");
+                self.text(title);
+            }
+            Step::File { name } => {
+                self.word("file");
+                self.text(name);
+            }
+            Step::Shows { text } => {
+                self.word("shows");
+                self.text(text);
+            }
+            Step::Hides { text } => {
+                self.word("hides");
+                self.text(text);
+            }
+            Step::Holds { id, item, text } => {
+                self.both("holds", *id, *item);
+                self.text(text);
+            }
+            Step::Gone { id, item } => self.both("gone", *id, *item),
+            Step::On { id, item, on } => {
+                self.both("on", *id, *item);
+                self.yes(*on);
+            }
+            Step::Enabled { id, item, enabled } => {
+                self.both("enabled", *id, *item);
+                self.yes(*enabled);
+            }
+            Step::Caret { id, item, after } => {
+                self.both("caret", *id, *item);
+                self.number(*after as u64);
+            }
+            Step::Rows { id, item, rows } => {
+                self.both("rows", *id, *item);
+                self.number(*rows as u64);
+            }
+            Step::Apart { id, item, other, other_item } => {
+                self.both("apart", *id, *item);
+                self.both("from", *other, *other_item);
+            }
+        }
+        self.end();
+    }
+
+    fn print(&mut self) {
+        print!("{}", self.0);
+        self.0.clear();
+    }
+}
+
+fn main() {
+    let mut out = Out(String::new());
+    let window = Main::window();
+    out.word("window");
+    out.text(&window.title);
+    out.number(window.width as u64);
+    out.number(window.height as u64);
+    out.end();
+    for step in Main::checks().iter() {
+        out.step(step);
+    }
+
+    let mut random = Random(SEED);
+    let mut app = Main::new();
+    let mut view = app.view();
+    // Some users do the same thing many times over, which is how a counter gets to its limit.
+    let mut last = random.any();
+    let mut turns = 1;
+    for at in 0..EVENTS {
+        if at % LIFE == 0 {
+            turns = [1, 1, 2, 60][random.below(4) as usize];
+            app = Main::new();
+            view = app.view();
+            out.word("new");
+            out.view(&view);
+        }
+        let event = if random.one_in(turns) { random.event(&app, &view) } else { last };
+        last = event.clone();
+        out.word("event");
+        out.number(at + 1);
+        out.event(&event);
+        out.end();
+        app.update(event);
+        let next = app.view();
+        out.view(&next);
+        out.difference(&view, &next);
+        out.layout(&next, &mut random);
+        out.menus(&app.menus());
+        out.dialog(&app.dialog());
+        out.word("cell");
+        out.text(&app.cell(random.number(), random.place(), random.place()));
+        out.end();
+        out.print();
+        view = next;
+    }
+    out.word("done");
+    out.number(EVENTS);
+    out.end();
+    out.print();
+}
