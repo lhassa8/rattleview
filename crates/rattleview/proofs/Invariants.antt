@@ -3,7 +3,7 @@ from RattleGenerated.Prelude use ThisTarget
 mod invariants ⦃this_target : ThisTarget⦄ where
 
 from Prim.Native.Nat use ◌-◌, ◌≤◌, ◌+◌
-from Rattle.rattlekit.crate.given use
+from Rattle.rattleview.crate.given use
     change-apply-given, change-difference-given, change-find-given, change-rearrange-given, place-needs-given,
     place-place-given, place-share-given, place-stacked-given, view-impl-View-container-given,
     view-impl-View-of-given, view-scroll-given

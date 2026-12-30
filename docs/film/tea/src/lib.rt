@@ -2,7 +2,7 @@
 
 #![total(derives)]
 
-use rattlekit::{App, Color, Event, Font, Step, View, Window, button, column, row, styled, symbol};
+use rattleview::{App, Color, Event, Font, Step, View, Window, button, column, row, styled, symbol};
 
 const GREEN: u32 = 1;
 const BLACK: u32 = 2;

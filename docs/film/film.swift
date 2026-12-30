@@ -233,7 +233,7 @@ let mono = font(24, .medium, code: true)
 
 func opening(_ c: CGContext, _ t: Double) {
     let title = between(t, 122.6, 127.4, 0.6), rise = (1 - ease(t, 122.6, 124)) * -34
-    c.middle(words([("Rattlekit", white)], font(190, .heavy), spacing: -6), 560 + rise, alpha: title, shadow: 0.6)
+    c.middle(words([("RattleView", white)], font(190, .heavy), spacing: -6), 560 + rise, alpha: title, shadow: 0.6)
     c.middle(words([("Build native Mac apps. ", cream), ("Prove their logic.", gold)], font(52, .semibold)), 452 + rise * 1.6, alpha: title * ease(t, 123.4, 124.3), shadow: 0.7)
     c.middle(words([("The Mac kit for Rattle, Anthropic’s language with proofs", dim.mix(white, 0.35))], font(30, .medium)), 384 + rise * 2, alpha: title * ease(t, 124.3, 125.1), shadow: 0.7)
 
@@ -543,7 +543,7 @@ func tools(_ c: CGContext, _ t: Double) {
 
 func ending(_ c: CGContext, _ t: Double) {
     let a = ease(t, 175.7, 176.5), rise = (1 - ease(t, 175.7, 177)) * -34
-    c.middle(words([("Rattlekit", white)], font(190, .heavy), spacing: -6), 600 + rise, alpha: a, shadow: 0.6)
+    c.middle(words([("RattleView", white)], font(190, .heavy), spacing: -6), 600 + rise, alpha: a, shadow: 0.6)
     c.middle(words([("Build native Mac apps. ", cream), ("Prove their logic.", gold)], font(52, .semibold)), 496 + rise * 1.5, alpha: a * ease(t, 176.2, 177), shadow: 0.7)
     c.group(ease(t, 177, 177.7)) {
         c.card(CGRect(x: W / 2 - 270, y: 330, width: 540, height: 96), 24, night.fade(0.94), edge: white.fade(0.2))

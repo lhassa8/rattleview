@@ -1,6 +1,6 @@
 //! Counts down some minutes, and says when they are over.
 
-use rattlekit::{App, Color, Dialog, Event, Font, Step, View, Window, button, column, row, space, styled};
+use rattleview::{App, Color, Dialog, Event, Font, Step, View, Window, button, column, row, space, styled};
 
 const LESS: u32 = 1;
 const MORE: u32 = 2;

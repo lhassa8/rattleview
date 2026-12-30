@@ -1,6 +1,6 @@
 # For coding agents
 
-This folder is a native Mac app, written in Rattle with [Rattlekit](https://github.com/lhassa8/rattle-kit). Rattle is Rust with contracts that a compiler proves. If you know Rust, you know most of it.
+This folder is a native Mac app, written in Rattle with [RattleView](https://github.com/lhassa8/rattleview). Rattle is Rust with contracts that a compiler proves. If you know Rust, you know most of it.
 
 **Read `rk reference` before you write code.** It prints the whole API. `rk guide` prints a longer walk through one app. Don't guess at names from other UI kits.
 

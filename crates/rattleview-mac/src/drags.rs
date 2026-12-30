@@ -15,7 +15,7 @@ use objc2_app_kit::{
     NSPasteboardURLReadingContentsConformToTypesKey, NSPasteboardURLReadingFileURLsOnlyKey, NSScrollView, NSTextView, NSView,
 };
 use objc2_foundation::{NSArray, NSComparisonResult, NSData, NSDictionary, NSError, NSInteger, NSNumber, NSOperationQueue, NSObject, NSObjectProtocol, NSPoint, NSString, NSURL};
-use rattlekit::{Dialog, Drops, Event, Show};
+use rattleview::{Dialog, Drops, Event, Show};
 
 use crate::pane::Pane;
 use crate::views::{Content, Native, Target, symbol_image};
@@ -24,7 +24,7 @@ use crate::{dialogs, send, shell};
 pub(crate) type Info = ProtocolObject<dyn NSDraggingInfo>;
 
 /// A table's row, on the way to another place in it.
-const ROW: &str = "dev.rattlekit.row";
+const ROW: &str = "dev.rattleview.row";
 
 /// The kinds of picture that a drag can hold itself, the best first, with what a file of each ends in.
 const DATA: [(&str, &str); 6] =
@@ -180,7 +180,7 @@ fn receive(id: u32, promise: &NSFilePromiseReceiver) {
         static QUEUE: Retained<NSOperationQueue> = NSOperationQueue::new();
     }
     COUNT.set(COUNT.get() + 1);
-    let folder = std::env::temp_dir().join(format!("rattlekit-drop-{}-{}", std::process::id(), COUNT.get()));
+    let folder = std::env::temp_dir().join(format!("rattleview-drop-{}-{}", std::process::id(), COUNT.get()));
     if let Err(e) = std::fs::create_dir_all(&folder) {
         return send(Event::Failed { id, message: e.to_string() });
     }
@@ -218,7 +218,7 @@ define_class!(
     // SAFETY: NSTextView's rules for subclasses are kept, and this has no Drop.
     #[unsafe(super(NSTextView))]
     #[thread_kind = MainThreadOnly]
-    #[name = "RattlekitEditor"]
+    #[name = "RattleViewEditor"]
     pub(crate) struct Editor;
 
     impl Editor {
@@ -309,7 +309,7 @@ define_class!(
     // SAFETY: NSImageView's rules for subclasses are kept, and this has no Drop.
     #[unsafe(super(NSImageView))]
     #[thread_kind = MainThreadOnly]
-    #[name = "RattlekitGrip"]
+    #[name = "RattleViewGrip"]
     #[ivars = GripIvars]
     pub(crate) struct Grip;
 
@@ -428,7 +428,7 @@ define_class!(
     // SAFETY: NSObject has no rules for subclasses, and this has no Drop.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "RattlekitCheckDrag"]
+    #[name = "RattleViewCheckDrag"]
     #[ivars = (Retained<NSPasteboard>, Option<Retained<NSTableView>>)]
     struct CheckDrag;
 

@@ -32,8 +32,8 @@ name = "gate"
 version = "0.1.0-beta.2"
 dependencies = [
  "rattle-erase",
- "rattlekit",
- "rattlekit-mac",
+ "rattleview",
+ "rattleview-mac",
 ]
 
 [[package]]
@@ -216,14 +216,14 @@ name = "rattle-erase"
 version = "0.1.0-beta.2"
 
 [[package]]
-name = "rattlekit"
+name = "rattleview"
 version = "0.1.0-beta.2"
 dependencies = [
  "rattle-erase",
 ]
 
 [[package]]
-name = "rattlekit-mac"
+name = "rattleview-mac"
 version = "0.1.0-beta.2"
 dependencies = [
  "block2",
@@ -232,7 +232,7 @@ dependencies = [
  "objc2-app-kit",
  "objc2-foundation",
  "objc2-quartz-core",
- "rattlekit",
+ "rattleview",
 ]
 
 [[package]]

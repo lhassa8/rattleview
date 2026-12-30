@@ -1,4 +1,4 @@
-use rattlekit::{Date, date, day_of, iso, weekday_name};
+use rattleview::{Date, date, day_of, iso, weekday_name};
 
 fn is_leap(year: u32) -> bool {
     year.is_multiple_of(4) && (!year.is_multiple_of(100) || year.is_multiple_of(400))

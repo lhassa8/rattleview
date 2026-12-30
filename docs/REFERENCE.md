@@ -5,10 +5,10 @@ All that an app can use, on one page. `rk reference` prints it. [The guide](GUID
 ## An app
 
 ```rattle
-use rattlekit::{App, Event, Step, View, Window, button, column, field, row, text};
+use rattleview::{App, Event, Step, View, Window, button, column, field, row, text};
 ```
 
-Everything on this page is in `rattlekit`, by its own name. `src/lib.rt` starts with `#![total(derives)]`, and says `pub type Main = MyApp;`. The type derives `Drop`.
+Everything on this page is in `rattleview`, by its own name. `src/lib.rt` starts with `#![total(derives)]`, and says `pub type Main = MyApp;`. The type derives `Drop`.
 
 | `impl App for MyApp` | | If you leave it out |
 |---|---|---|

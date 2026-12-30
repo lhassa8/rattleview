@@ -1,7 +1,7 @@
 //! A counter that can't leave 0 to 1000. That is an invariant of `Counter`,
 //! so every function that changes one has to prove it.
 
-use rattlekit::{App, Event, Step, View, Window, button, column, row, text, toggle};
+use rattleview::{App, Event, Step, View, Window, button, column, row, text, toggle};
 
 const DOWN: u32 = 1;
 const UP: u32 = 2;

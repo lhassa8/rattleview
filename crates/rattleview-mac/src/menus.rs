@@ -5,7 +5,7 @@ use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
 use objc2_foundation::{NSProcessInfo, NSString};
-use rattlekit::Menu;
+use rattleview::Menu;
 
 use crate::views::{Target, keep};
 

@@ -1,6 +1,6 @@
 //! A diary: a page for each day, with a picture and a star.
 
-use rattlekit::{
+use rattleview::{
     App, Color, Dialog, Drops, Event, Font, Step, Time, View, Window, button, column, date, day_of, editor, iso, month_name, picture, row, space, styled, symbol,
     toggle, weekday_name,
 };

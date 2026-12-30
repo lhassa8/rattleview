@@ -1,5 +1,5 @@
 # The kit, and any app that uses it. After steps.sh, in its container.
-folder[rattlekit]=$REPO/crates/rattlekit deps[rattlekit]="core std"
+folder[rattleview]=$REPO/crates/rattleview deps[rattleview]="core std"
 
 # prove_library CRATE: every function's contract and every type's invariant, for all inputs.
 prove_library() { compile "$1" && contracts "$1" && theorem "$1" && typing "$1"; }
@@ -10,7 +10,7 @@ prove_kit() {
   flock 8
   logic
   library
-  prove_library rattlekit
+  prove_library rattleview
   flock -s 8
 }
 
@@ -23,12 +23,12 @@ into() {
   exec 9> "$OUT/lock"
   flock 9
   for it in logic linux logic.done crate.hashes linux.hashes; do ln -sfn "$shared/$it" "$OUT/$it"; done
-  for it in "${LIBRARY[@]}" rattlekit; do ln -sf "$shared/$it".* "$OUT/"; done
+  for it in "${LIBRARY[@]}" rattleview; do ln -sf "$shared/$it".* "$OUT/"; done
   logic
 }
 
 # program_for NAME: proves the program NAME that uses the app, whose source is in $OUT/NAME.crate.
-program_for() { folder[$1]=$OUT/$1.crate deps[$1]="core std rattlekit myapp"; compile "$1" && program "$1"; }
+program_for() { folder[$1]=$OUT/$1.crate deps[$1]="core std rattleview myapp"; compile "$1" && program "$1"; }
 
 # prove_app FOLDER: proves an app's crate, and then a program with a total `main` that calls the app's
 # methods. A trait can't say that its methods end, so that `main` is what needs each app's to.
@@ -41,7 +41,7 @@ prove_app() {
   cp "$REPO/scripts/prove/main.antt" "$OUT/uses.crate/proofs/Lib.antt"
   cp "$REPO/scripts/prove/main.rt" "$OUT/uses.crate/src/main.rt"
   for it in src proofs specs lemmas; do [ ! -d "$1/$it" ] || cp -R "$1/$it" "$OUT/myapp.crate/"; done
-  folder[myapp]=$OUT/myapp.crate deps[myapp]="core std rattlekit"
+  folder[myapp]=$OUT/myapp.crate deps[myapp]="core std rattleview"
   prove_library myapp && program_for uses || return 1
   "$OUT/uses" || { echo "the proved program exits with $?"; return 1; }
 }

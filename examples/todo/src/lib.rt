@@ -3,7 +3,7 @@
 pub mod checks;
 pub mod file;
 
-use rattlekit::{App, Dialog, Drops, Event, Menu, Step, View, Window, button, column, field, grip, item, menu, row, scroll, separator, space, text, toggle};
+use rattleview::{App, Dialog, Drops, Event, Menu, Step, View, Window, button, column, field, grip, item, menu, row, scroll, separator, space, text, toggle};
 
 // The views' ids. The first five are also the menus' commands.
 pub const ADD: u32 = 1;

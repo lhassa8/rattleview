@@ -1,6 +1,6 @@
 //! A year on the farm, as `rk check` lives through it.
 
-use rattlekit::Step;
+use rattleview::Step;
 
 use super::{PAUSE, PLOT, REAP, SEED, SOW};
 

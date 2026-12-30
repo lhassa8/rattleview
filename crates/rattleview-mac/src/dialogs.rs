@@ -8,7 +8,7 @@ use objc2::{MainThreadOnly, Message};
 use objc2::rc::Retained;
 use objc2_app_kit::{NSAlert, NSAlertFirstButtonReturn, NSApplication, NSBeep, NSModalResponse, NSModalResponseOK, NSOpenPanel, NSRequestUserAttentionType, NSSavePanel, NSWindow};
 use objc2_foundation::{NSArray, NSString, NSStringEncoding};
-use rattlekit::{Dialog, Event};
+use rattleview::{Dialog, Event};
 
 use crate::{send, shell};
 

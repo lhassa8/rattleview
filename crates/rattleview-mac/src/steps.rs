@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use objc2::MainThreadOnly;
 use objc2_app_kit::{NSAccessibility, NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
 use objc2_foundation::{NSIndexSet, NSNotFound, NSPoint, NSRange, NSRect, NSString};
-use rattlekit::{Event, Show, Step};
+use rattleview::{Event, Show, Step};
 
 use crate::checks::Driver;
 use crate::menus;

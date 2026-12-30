@@ -260,7 +260,7 @@ pub fn compare(project: &Project, events: u64, seed: u64) -> Result<(), String> 
     let (name, profiles) = (project.program(), crate::project::PROFILES);
     let manifest = format!(
         "[package]\nname = \"compare-{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[[bin]]\nname = \"compare-{name}\"\npath = \"main.rs\"\n\n\
-         [dependencies]\nrattlekit = {{ path = '{CRATES}/rattlekit' }}\nmyapp = {{ package = \"{name}\", path = \"../rk\" }}\n\n{profiles}"
+         [dependencies]\nrattleview = {{ path = '{CRATES}/rattleview' }}\nmyapp = {{ package = \"{name}\", path = \"../rk\" }}\n\n{profiles}"
     );
     write_if_changed(&made.join("Cargo.toml"), &manifest)?;
     fs::copy(generated.join("Cargo.lock"), made.join("Cargo.lock")).map_err(|e| format!("Cargo.lock: {e}"))?;

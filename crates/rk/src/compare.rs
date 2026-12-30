@@ -6,7 +6,7 @@
 //! library's way to show a string matters.
 
 use myapp::Main;
-use rattlekit::{App, Color, Dialog, Difference, Drops, Event, Extra, Font, Menu, Node, Show, Size, Step, Time, View, apply, date, day_of, difference, iso, place};
+use rattleview::{App, Color, Dialog, Difference, Drops, Event, Extra, Font, Menu, Node, Show, Size, Step, Time, View, apply, date, day_of, difference, iso, place};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;

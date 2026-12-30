@@ -2,7 +2,7 @@
 
 #![total(derives)]
 
-use rattlekit::{App, Color, Event, Font, Menu, Step, View, Window, button, column, item, menu, picture, picture_button, row, space, styled, symbol};
+use rattleview::{App, Color, Event, Font, Menu, Step, View, Window, button, column, item, menu, picture, picture_button, row, space, styled, symbol};
 
 mod checks;
 

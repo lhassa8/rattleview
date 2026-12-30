@@ -101,13 +101,13 @@ name = "{program}"
 path = "main.rs"
 
 [dependencies]
-rattlekit = {{ path = '{CRATES}/rattlekit' }}
-rattlekit-mac = {{ path = '{CRATES}/rattlekit-mac' }}
+rattleview = {{ path = '{CRATES}/rattleview' }}
+rattleview-mac = {{ path = '{CRATES}/rattleview-mac' }}
 
 {PROFILES}"#
         );
         write_if_changed(&made.join("Cargo.toml"), &manifest)?;
-        write_if_changed(&made.join("main.rs"), &format!("fn main() {{\n    rattlekit_mac::main::<rattle_app::Main>({:?}, {:?});\n}}\n", self.identifier, self.pictures()?))?;
+        write_if_changed(&made.join("main.rs"), &format!("fn main() {{\n    rattleview_mac::main::<rattle_app::Main>({:?}, {:?});\n}}\n", self.identifier, self.pictures()?))?;
         let lock = made.join("Cargo.lock");
         if !lock.exists() {
             // The versions that the kit is tested with.

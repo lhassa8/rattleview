@@ -2,7 +2,7 @@
 //! that the shell would. It is total, so each method that it calls has to be.
 
 use myapp::Main;
-use rattlekit::{App, Event};
+use rattleview::{App, Event};
 
 #[total]
 fn main() {

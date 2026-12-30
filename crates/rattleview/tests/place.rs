@@ -1,4 +1,4 @@
-use rattlekit::*;
+use rattleview::*;
 
 const OWN: Size = Size { width: 50, height: 20 };
 

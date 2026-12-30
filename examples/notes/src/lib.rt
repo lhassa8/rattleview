@@ -1,6 +1,6 @@
 //! Notes in folders: an outline beside a text editor, and windows for single notes.
 
-use rattlekit::{App, Dialog, Event, Extra, Line, Menu, Step, View, Window, column, editor, extra, item, line, menu, outline, row, space, text};
+use rattleview::{App, Dialog, Event, Extra, Line, Menu, Step, View, Window, column, editor, extra, item, line, menu, outline, row, space, text};
 
 const NOTES: u32 = 1;
 const BODY: u32 = 2;

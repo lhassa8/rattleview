@@ -11,7 +11,7 @@ use objc2_app_kit::{
     NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSIndexSet, NSInteger, NSNotification, NSNumber, NSObject, NSObjectProtocol, NSString};
-use rattlekit::{Event, Line};
+use rattleview::{Event, Line};
 
 use crate::send;
 use crate::views::keep;
@@ -68,7 +68,7 @@ define_class!(
     // SAFETY: NSObject has no rules for subclasses, and this has no Drop.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "RattlekitOutlineTarget"]
+    #[name = "RattleViewOutlineTarget"]
     #[ivars = OutlineIvars]
     pub(crate) struct OutlineTarget;
 

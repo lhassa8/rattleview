@@ -2,7 +2,7 @@
 
 pub mod money;
 
-use rattlekit::{App, Color, Dialog, Event, Font, Menu, Step, View, Window, button, column, field, item, menu, movable_table, row, space, styled};
+use rattleview::{App, Color, Dialog, Event, Font, Menu, Step, View, Window, button, column, field, item, menu, movable_table, row, space, styled};
 
 const WHAT: u32 = 1;
 const AMOUNT: u32 = 2;

@@ -1,10 +1,10 @@
 #!/bin/bash
-# Checks the proofs about rattlekit's algorithms, with AnTT alone.
+# Checks the proofs about rattleview's algorithms, with AnTT alone.
 #
 #   scripts/prove-model.sh ANTT_BINARY RATTLE_CHECKOUT/antt
 set -euo pipefail
 antt=$(realpath "$1") sources=$(realpath "$2")
-cd "$(dirname "$0")/../crates/rattlekit/model"
+cd "$(dirname "$0")/../crates/rattleview/model"
 work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 cp -R src "$work/src"

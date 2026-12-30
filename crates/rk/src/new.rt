@@ -3,7 +3,7 @@
 // Has `==` and the like, which are derived, proved too.
 #![total(derives)]
 
-use rattlekit::{App, Event, Step, View, Window, button, column, field, row, text};
+use rattleview::{App, Event, Step, View, Window, button, column, field, row, text};
 
 const NAME: u32 = 1;
 const GREET: u32 = 2;

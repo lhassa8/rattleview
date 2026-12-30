@@ -1,4 +1,4 @@
-# Rattlekit: design
+# RattleView: design
 
 Native Mac apps whose logic is written in [Rattle](https://github.com/anthropics/rattle), Anthropic's Rust-like language with contracts proved in AnTT. Mac only. It doesn't depend on Ferrokit, but uses what Ferrokit taught.
 
@@ -51,9 +51,9 @@ pub trait App: Drop {
 | Part | In | What it does |
 |---|---|---|
 | `crates/rattle-erase` | Rust | `.rt` to Rust, keeping each line and column |
-| `crates/rattlekit` | **Rattle** | Views, events, the difference between two views, and the layout |
-| `crates/rattlekit/model` | **AnTT** | The proofs about that difference |
-| `crates/rattlekit-mac` | Rust | The shell: windows, controls, menus, dialogs, and doing an app's checks |
+| `crates/rattleview` | **Rattle** | Views, events, the difference between two views, and the layout |
+| `crates/rattleview/model` | **AnTT** | The proofs about that difference |
+| `crates/rattleview-mac` | Rust | The shell: windows, controls, menus, dialogs, and doing an app's checks |
 | `crates/rk` | Rust | The command that makes, runs, checks and bundles apps |
 | `examples/` | **Rattle** | `counter`, `todo`, `notes`, `spending`, `countdown`, `diary` and `vale`; and `gate`, which measures, with a `main.rs` |
 
@@ -75,7 +75,7 @@ pub trait App: Drop {
 |---|---|
 | Making the computed changes to the old view gives the new one, for any two lists of the same length (`changes_give_new`) | **Proved** in AnTT, with no holes. It is about the algorithm. |
 | When views come, go or move, no old control is used twice, and each one used is of the right kind and key (`plan_is_sound`) | **Proved** in AnTT, likewise about the algorithm |
-| No function of `rattlekit` or of the seven examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
+| No function of `rattleview` or of the seven examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
 | `Counter` stays within 0 to 1000, whatever its saved file holds | **Proved** likewise. Five broken copies are refused: with no limit, with none for saved data, with an overflow, with an endless loop, and with a method that isn't `#[total]`. |
 | The chosen row of `Spending` is always one of its list's | **Proved** likewise. A copy that forgets to clear it is refused. |
 | `date` and `day_of` give the right dates | Not proved, other than that they always give an answer. Every day of the 2,000 years from 1970 agrees with one counted a day at a time, which `scripts/gate.sh` runs. |
@@ -164,7 +164,7 @@ What the compiler asked for:
 
 - `#[total]` can't stand on a trait's method, so four came off `App`.
 - Derived code such as `==` is total only if the crate says `#![total(derives)]`.
-- Invariants or measures for the loops of eleven functions, in `crates/rattlekit/proofs/Invariants.antt`, and four functions' contracts. The default tactic proves the rest.
+- Invariants or measures for the loops of eleven functions, in `crates/rattleview/proofs/Invariants.antt`, and four functions' contracts. The default tactic proves the rest.
 - `todo` counted what is left as `len - done`, which can't be shown not to overflow, since `filter(..).count()` has no contract in Rattle's library. It now counts what is left.
 
 Still open: that `difference` is the model's algorithm.
@@ -180,7 +180,7 @@ One program, `crates/rk/src/compare.rs`, is built both ways. It makes up the eve
 What it doesn't show:
 
 - **It's a test, not a proof.** Another event could still differ.
-- **The shell isn't in it.** AppKit's side, `rattlekit-mac`, has only `rk check`. The controls' sizes are random here.
+- **The shell isn't in it.** AppKit's side, `rattleview-mac`, has only `rk check`. The controls' sizes are random here.
 - **Rattle's binary ran through Rosetta,** not on an x86-64 processor.
 
 ### Phase 4: shipping

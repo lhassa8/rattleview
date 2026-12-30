@@ -1,6 +1,6 @@
 # How the film was made
 
-[`rattlekit.mp4`](../media/rattlekit.mp4) follows one small app from `rk new` to its proof, and then shows what else the kit does.
+[`rattleview.mp4`](../media/rattleview.mp4) follows one small app from `rk new` to its proof, and then shows what else the kit does.
 
 **What is real:** the windows, the code, and what `rk` says. The bug is one that `rk prove` refused, and the second answer is for the corrected app. **What isn't:** the time. Building and proving take seconds to half a minute, and the film leaves the waiting out. The backdrop, the pointer, the panels around the code and the text were drawn.
 

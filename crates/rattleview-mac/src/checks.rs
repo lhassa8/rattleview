@@ -14,7 +14,7 @@ use objc2::rc::{Retained, autoreleasepool};
 use objc2_app_kit::{NSApplication, NSButton, NSEventMask, NSTableView, NSTextField};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSIndexSet, NSNotification, NSPoint, NSRect, NSSize, NSString};
 use objc2_quartz_core::CATransaction;
-use rattlekit::{App, Time};
+use rattleview::{App, Time};
 
 use crate::clock::Clock;
 use crate::pane::Pane;
@@ -41,7 +41,7 @@ pub struct Driver {
 /// Opens `A`, runs `checks`, and ends the process.
 pub fn run<A: App + 'static>(checks: impl FnOnce(&mut Driver)) -> ! {
     let start = Instant::now();
-    let folder = std::env::temp_dir().join(format!("rattlekit-run-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("rattleview-run-{}", std::process::id()));
     run_with::<A>(start, Store::at(Some(folder.join("data.txt"))), Clock::default(), "", |driver| {
         checks(driver);
         let _ = std::fs::remove_dir_all(&folder);
@@ -50,7 +50,7 @@ pub fn run<A: App + 'static>(checks: impl FnOnce(&mut Driver)) -> ! {
 
 /// Does the app's own checks (`App::checks`), with a new folder for its files.
 pub(crate) fn steps<A: App + 'static>(pictures: &str) -> ! {
-    let folder = std::env::temp_dir().join(format!("rattlekit-checks-{}", std::process::id()));
+    let folder = std::env::temp_dir().join(format!("rattleview-checks-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("a folder for the checks' files");
     let store = Store::at(Some(folder.join("saved/data.txt")));
     run_with::<A>(Instant::now(), store, Clock::stopped(), pictures, |driver| {

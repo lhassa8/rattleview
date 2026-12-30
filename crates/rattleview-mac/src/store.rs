@@ -95,7 +95,7 @@ impl Store {
             Ok(text) => {
                 // If a new version of the app misreads it, this still has it.
                 let _ = fs::copy(file, file.with_file_name("data before.txt"));
-                if let Err(e) = keep_day(file, &text, &rattlekit::iso(crate::clock::local().day)) {
+                if let Err(e) = keep_day(file, &text, &rattleview::iso(crate::clock::local().day)) {
                     eprintln!("no copy of today's data: {e}");
                 }
                 self.held.replace(Some(text.clone()));
@@ -211,7 +211,7 @@ mod tests {
     use super::*;
 
     fn folder(name: &str) -> PathBuf {
-        let folder = std::env::temp_dir().join(format!("rattlekit-store-{}-{name}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("rattleview-store-{}-{name}", std::process::id()));
         let _ = fs::remove_dir_all(&folder);
         folder
     }

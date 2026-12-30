@@ -8,7 +8,7 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSBackingStoreType, NSTextField, NSTextView, NSView, NSWindow, NSWindowDelegate, NSWindowOrderingMode, NSWindowStyleMask};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
-use rattlekit::{Difference, Event, Show, Size, View, Window, difference, place};
+use rattleview::{Difference, Event, Show, Size, View, Window, difference, place};
 
 use crate::drags::{Editor, listen, sort};
 use crate::store::save_soon;
@@ -46,7 +46,7 @@ define_class!(
     // SAFETY: NSObject has no rules for subclasses, and this has no Drop.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "RattlekitWindowDelegate"]
+    #[name = "RattleViewWindowDelegate"]
     #[ivars = About]
     struct Delegate;
 
@@ -118,7 +118,7 @@ impl Pane {
         let delegate: Retained<Delegate> = unsafe { msg_send![super(Delegate::alloc(mtm).set_ivars(About { id, typing: OnceCell::new() })), init] };
         window.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         keep(&window, &delegate);
-        let pane = Pane { id, window, content, first: frame.size, shown: RefCell::new(rattlekit::column(vec![])), natives: RefCell::default(), sizes: RefCell::default(), made };
+        let pane = Pane { id, window, content, first: frame.size, shown: RefCell::new(rattleview::column(vec![])), natives: RefCell::default(), sizes: RefCell::default(), made };
         pane.clear();
         pane
     }
@@ -128,7 +128,7 @@ impl Pane {
         for view in self.natives.borrow().iter().filter_map(Native::outer) {
             view.removeFromSuperview();
         }
-        self.shown.replace(rattlekit::column(vec![]));
+        self.shown.replace(rattleview::column(vec![]));
         self.natives.replace(Rc::new(vec![Native::Nothing]));
         self.sizes.replace(vec![Size { width: 0, height: 0 }]);
     }

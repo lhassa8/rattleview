@@ -1,4 +1,4 @@
-# Rattlekit, for coding agents
+# RattleView, for coding agents
 
 A kit for native Mac apps whose logic is written in Rattle, Anthropic's Rust-like language with proofs.
 
@@ -10,8 +10,8 @@ A kit for native Mac apps whose logic is written in Rattle, Anthropic's Rust-lik
 
 | Path | Language | What it does |
 |---|---|---|
-| `crates/rattlekit/src/*.rt` | Rattle | Views, events, steps, the difference between two views, layout. Proved |
-| `crates/rattlekit-mac` | Rust, objc2 | The shell: windows, controls, menus, dialogs, files, checks, `shake` |
+| `crates/rattleview/src/*.rt` | Rattle | Views, events, steps, the difference between two views, layout. Proved |
+| `crates/rattleview-mac` | Rust, objc2 | The shell: windows, controls, menus, dialogs, files, checks, `shake` |
 | `crates/rattle-erase` | Rust | Blanks contracts out of `.rt`, so that rustc can build it |
 | `crates/rk` | Rust | The command. `src/agents.md` and `src/new.rt` are what `rk new` writes |
 | `examples` | Rattle | The apps. `examples/gate` is Rust too, and measures speed |

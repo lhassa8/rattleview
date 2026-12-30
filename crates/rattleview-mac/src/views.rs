@@ -11,7 +11,7 @@ use objc2_app_kit::{
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSString};
-use rattlekit::{Color, Event, Font, Node, Show, Size};
+use rattleview::{Color, Event, Font, Node, Show, Size};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -45,7 +45,7 @@ define_class!(
     // SAFETY: NSView's rules for subclasses are kept, and this has no Drop.
     #[unsafe(super(NSView))]
     #[thread_kind = MainThreadOnly]
-    #[name = "RattlekitContent"]
+    #[name = "RattleViewContent"]
     pub(crate) struct Content;
 
     impl Content {
@@ -117,7 +117,7 @@ define_class!(
     // SAFETY: NSObject has no rules for subclasses, and this has no Drop.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "RattlekitTarget"]
+    #[name = "RattleViewTarget"]
     #[ivars = TargetIvars]
     pub(crate) struct Target;
 

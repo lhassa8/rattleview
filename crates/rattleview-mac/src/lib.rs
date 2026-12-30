@@ -1,4 +1,4 @@
-//! The Mac shell: shows a Rattle app's [`View`](rattlekit::View) as real
+//! The Mac shell: shows a Rattle app's [`View`](rattleview::View) as real
 //! AppKit controls, and passes what the user does back to the app.
 //!
 //! This is ordinary, trusted Rust. It owns every AppKit object and calls the
@@ -13,7 +13,7 @@ use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint};
-use rattlekit::{App, Dialog, Drops, Event, Extra, Menu, Time, View};
+use rattleview::{App, Dialog, Drops, Event, Extra, Menu, Time, View};
 
 pub mod checks;
 mod clock;
@@ -298,7 +298,7 @@ define_class!(
     // SAFETY: NSObject has no rules for subclasses, and this has no Drop.
     #[unsafe(super(NSObject))]
     #[thread_kind = MainThreadOnly]
-    #[name = "RattlekitAppDelegate"]
+    #[name = "RattleViewAppDelegate"]
     struct AppDelegate;
 
     unsafe impl NSObjectProtocol for AppDelegate {}
@@ -322,7 +322,7 @@ define_class!(
 );
 
 fn open<A: App + 'static>(store: store::Store, clock: clock::Clock, pictures: &str) -> (Retained<NSApplication>, Rc<Shell>) {
-    let mtm = MainThreadMarker::new().expect("rattlekit-mac runs on the main thread");
+    let mtm = MainThreadMarker::new().expect("rattleview-mac runs on the main thread");
     let app = NSApplication::sharedApplication(mtm);
     app.setActivationPolicy(NSApplicationActivationPolicy::Regular);
     // SAFETY: NSObject's init.

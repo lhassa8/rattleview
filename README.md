@@ -1,11 +1,12 @@
-<h1 align="center">Rattlekit</h1>
+<h1 align="center">RattleView</h1>
 
 <p align="center"><b>Build real Mac apps in Rattle.</b><br>
-For everyone who saw <a href="https://github.com/anthropics/rattle">Rattle</a>, Anthropic's new language with proofs, and wants to make something with it that has a window.</p>
+For everyone who saw <a href="https://github.com/anthropics/rattle">Rattle</a>, Anthropic's new language with proofs, and wants to make something with it that has a window.<br>
+<sub>An independent project, not made or endorsed by Anthropic.</sub></p>
 
 <p align="center">
-  <a href="docs/media/rattlekit.mp4"><img src="docs/media/rattlekit.webp" width="880" alt="An app is written in Rattlekit and its window grows with the code; rk prove finds a bug in it, and proves it once that is fixed; then seven apps are used at random"></a><br>
-  <sub><b><a href="docs/media/rattlekit.mp4">▶ Watch it with sound</a></b> (1 min). The windows, the code and the answers are real. The waiting is left out.</sub>
+  <a href="docs/media/rattleview.mp4"><img src="docs/media/rattleview.webp" width="880" alt="An app is written in RattleView and its window grows with the code; rk prove finds a bug in it, and proves it once that is fixed; then seven apps are used at random"></a><br>
+  <sub><b><a href="docs/media/rattleview.mp4">▶ Watch it with sound</a></b> (1 min). The windows, the code and the answers are real. The waiting is left out.</sub>
 </p>
 
 <p align="center">
@@ -21,7 +22,7 @@ For everyone who saw <a href="https://github.com/anthropics/rattle">Rattle</a>, 
 
 Rattle came out on 17 December 2026. It reads like Rust, and its compiler can prove that a program never panics, never overflows, always ends, and keeps the promises that you write down. But it makes programs for x86-64 Linux, and it comes with no way to open a window.
 
-Rattlekit adds that part, for people who want to try the language now:
+RattleView adds that part, for people who want to try the language now:
 
 - **You write the app in Rattle.** Its data, what happens on a click, and what the window shows are all `.rt` files.
 - **You get a native Mac app.** The buttons, tables, text editors, menus, dialogs, drag and drop, dark mode and VoiceOver are the Mac's own. It runs on Apple silicon, with no Linux and no browser in it.
@@ -37,7 +38,7 @@ Rattlekit adds that part, for people who want to try the language now:
 You need a Mac with Apple silicon, macOS 14 or later, Xcode's command line tools, and [Rust](https://rustup.rs) 1.88 or later.
 
 ```bash
-git clone https://github.com/lhassa8/rattle-kit && cd rattle-kit
+git clone https://github.com/lhassa8/rattleview && cd rattleview
 cargo install --path crates/rk
 
 rk new ~/hello                    # an app of your own, which works already
@@ -238,14 +239,14 @@ Rattle's compiler doesn't make Mac programs. So the kit takes the contracts out 
 
 **Which Rattle is this for?** Commit `3237c14`, Anthropic's first and so far only release.
 
-**Is this from Anthropic?** No. Rattlekit is independent, and not made or endorsed by Anthropic.
+**Is this from Anthropic?** No. RattleView is independent, and not made or endorsed by Anthropic.
 
 ## Where things are
 
 | | |
 |---|---|
-| [`crates/rattlekit`](crates/rattlekit) | views, events, layout: in Rattle, and proved |
-| [`crates/rattlekit-mac`](crates/rattlekit-mac) | the shell around AppKit, in Rust |
+| [`crates/rattleview`](crates/rattleview) | views, events, layout: in Rattle, and proved |
+| [`crates/rattleview-mac`](crates/rattleview-mac) | the shell around AppKit, in Rust |
 | [`crates/rattle-erase`](crates/rattle-erase) | takes the contracts out |
 | [`crates/rk`](crates/rk) | the command |
 | [`docs`](docs) | the guide, the reference, proofs, design, the beta's state, and [how the film was made](docs/film) |

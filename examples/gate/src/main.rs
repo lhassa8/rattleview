@@ -7,12 +7,12 @@ mod erased {
 }
 use erased::*;
 
-use rattlekit_mac::checks;
+use rattleview_mac::checks;
 use std::time::{Duration, Instant};
 
 fn main() {
     if std::env::var_os("CHECK").is_none() {
-        return rattlekit_mac::main::<Gate>("dev.rattlekit.gate", "");
+        return rattleview_mac::main::<Gate>("dev.rattleview.gate", "");
     }
     checks::run::<Gate>(|d| {
         let ms = Duration::from_millis;
@@ -47,7 +47,7 @@ fn main() {
         d.check("the selected row stays", d.shows("Order 999996"), format!("{:?}", &d.texts()[..2]));
         d.type_text("naïve 漢字 🎉");
         d.check("typed text reaches the app", d.shows("Finding: naïve 漢字 🎉"), format!("{:?}", &d.texts()[..2]));
-        let clock = |d: &rattlekit_mac::checks::Driver| {
+        let clock = |d: &rattleview_mac::checks::Driver| {
             let text = d.texts().into_iter().find(|t| t.ends_with(" ticks")).unwrap_or_default();
             let numbers: Vec<u64> = text.split(' ').filter_map(|word| word.parse().ok()).collect();
             (numbers[0], numbers[1])

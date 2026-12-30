@@ -1,7 +1,7 @@
 use std::collections::HashSet;
 
-use rattlekit::change::fits;
-use rattlekit::*;
+use rattleview::change::fits;
+use rattleview::*;
 
 /// A small generator, so the cases are the same on every run.
 struct Random(u64);

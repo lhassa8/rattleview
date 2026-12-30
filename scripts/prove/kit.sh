@@ -26,7 +26,7 @@ refused() {
 }
 
 prove_kit
-echo "PROVED rattlekit"
+echo "PROVED rattleview"
 apps=("$@")
 [ $# -gt 0 ] || for it in "$REPO"/examples/*/rk.toml; do it=${it%/rk.toml}; apps+=("${it##*/}"); done
 # They need nothing of each other, so some run at once: as many as the memory is for.

@@ -110,7 +110,7 @@ mod tests {
 
     #[test]
     fn keeps_a_copy_of_what_is_chosen() {
-        let folder = std::env::temp_dir().join(format!("rattlekit-pictures-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("rattleview-pictures-{}", std::process::id()));
         fs::create_dir_all(&folder).unwrap();
         let (good, bad) = (folder.join("A photo.PNG"), folder.join("bad.png"));
         fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/diary/pictures/empty.png"), &good).unwrap();
@@ -128,7 +128,7 @@ mod tests {
 
     #[test]
     fn keeps_what_a_web_page_gives() {
-        let folder = std::env::temp_dir().join(format!("rattlekit-web-{}", std::process::id()));
+        let folder = std::env::temp_dir().join(format!("rattleview-web-{}", std::process::id()));
         let png = fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/diary/pictures/empty.png")).unwrap();
         let tiff = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(&png)).unwrap().TIFFRepresentation().unwrap();
         let pictures = Pictures { own: folder.clone(), chosen: Some(folder.clone()), read: RefCell::default() };

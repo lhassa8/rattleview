@@ -1,6 +1,6 @@
 //! What `rk check` does.
 
-use rattlekit::Step;
+use rattleview::Step;
 
 use crate::{ADD, CLEAR, DELETE, DONE, DRAFT, GRIP, LIST, TITLE};
 

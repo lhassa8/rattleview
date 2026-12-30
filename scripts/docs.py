@@ -3,7 +3,7 @@
 reference names all that an app can use, and every link leads to a file."""
 import pathlib, re, sys
 root = pathlib.Path(__file__).parent.parent
-kit = root / "crates/rattlekit/src"
+kit = root / "crates/rattleview/src"
 bad = []
 
 source = "".join(p.read_text() for p in sorted(root.glob("examples/*/src/*.rt"))) + (root / "crates/rk/src/new.rt").read_text()

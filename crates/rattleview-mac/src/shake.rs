@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::{NSControlStateValueOn, NSTextField, NSUserInterfaceItemIdentification};
-use rattlekit::{Dialog, Show, Step, Time, View};
+use rattleview::{Dialog, Show, Step, Time, View};
 
 use crate::checks::Driver;
 use crate::views::Native;
@@ -150,8 +150,8 @@ impl Driver {
             let (id, item) = (node.id, node.item);
             return match &node.show {
                 Show::Button { enabled: true, .. } | Show::PictureButton { enabled: true, .. } | Show::Toggle { .. } => Step::Click { id, item },
-                Show::Field { .. } | Show::Editor { .. } if self.shell.drops(pane.id) != rattlekit::Drops::Nothing && random.below(8) == 0 => {
-                    let is_text = matches!(self.shell.drops(pane.id), rattlekit::Drops::Text { .. });
+                Show::Field { .. } | Show::Editor { .. } if self.shell.drops(pane.id) != rattleview::Drops::Nothing && random.below(8) == 0 => {
+                    let is_text = matches!(self.shell.drops(pane.id), rattleview::Drops::Text { .. });
                     Step::Drop { id, item, name: FILES[if is_text { random.below(2) } else { 2 }].into() }
                 }
                 Show::Field { .. } | Show::Editor { .. } => Step::Focus { id, item },

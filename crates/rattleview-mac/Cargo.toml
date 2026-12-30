@@ -1,5 +1,5 @@
 [package]
-name = "rattlekit-mac"
+name = "rattleview-mac"
 description = "Shows a Rattle app's views as real AppKit controls"
 version.workspace = true
 rust-version.workspace = true
@@ -7,7 +7,7 @@ edition.workspace = true
 publish.workspace = true
 
 [dependencies]
-rattlekit = { path = "../rattlekit" }
+rattleview = { path = "../rattleview" }
 objc2 = "0.6"
 block2 = "0.6"
 objc2-app-kit = "0.3"

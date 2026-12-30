@@ -1,5 +1,5 @@
 //! What a Mac app in Rattle is made of. An app is plain data and total
-//! functions; the shell (`rattlekit-mac`, not in Rattle) owns every AppKit
+//! functions; the shell (`rattleview-mac`, not in Rattle) owns every AppKit
 //! object and calls them. Nothing here knows about AppKit.
 
 #![total(derives)]
