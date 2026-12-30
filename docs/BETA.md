@@ -2,7 +2,7 @@
 
 **Beta ready means:** someone who has never seen this project can take the repository, write a Mac app with it, prove it, and trust it with their own data every day. When something is wrong, they're told what to do about it.
 
-This is 0.1.0-beta.2. Every line below is ticked by a check that passed on 2026-12-29, on an M2 with macOS 27.0.1. The checks of the kit, the ten examples and their proofs passed again on 2026-12-30, with drawing, the menu bar, sliders, tabs, pop-up menus, the network and `rk live` in it. What only a person can check is listed after that, and isn't ticked.
+This is 0.1.0, the first public beta. Every line below is ticked by a check that passed on 2026-12-29, on an M2 with macOS 27.0.1. The checks of the kit, the ten examples and their proofs passed again on 2026-12-30, with drawing, the menu bar, sliders, tabs, pop-up menus, the network and `rk live` in it. What only a person can check is listed after that, and isn't ticked.
 
 ## Checklist
 

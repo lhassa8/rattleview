@@ -1,6 +1,8 @@
 # Changes
 
-## Not yet in a version
+## 0.1.0, 2026-12-30
+
+The first public version. It is a beta.
 
 - **The kit is now called RattleView.** It was Rattlekit, and other projects are called that. In an app, write `use rattleview::` for `use rattlekit::`. The command is still `rk`. An app's saved data stays, as long as its `identifier` in `rk.toml` does. Those of the examples changed, so they start with nothing saved.
 - **`rk live` opens the app again each time that you save a file,** half a second later, with what it saved.
