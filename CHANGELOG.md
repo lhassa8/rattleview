@@ -3,6 +3,7 @@
 ## Not yet in a version
 
 - The film and the README are about the kit itself. The film's app is in `docs/film/tea`.
+- The README is for people who want to try Rattle on an app: what it's for, a tour of what the proofs catch, and what there isn't yet.
 
 ## 0.1.0-beta.2, 2026-12-29
 

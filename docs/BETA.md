@@ -60,7 +60,7 @@ Fifteen minutes on this Mac, and one other Mac if there is one. `rk` stands for 
 **Decisions, for the owner**
 - **Who gets it, and how.** The repository is private. Inviting someone to it is up to the owner.
 - **A licence.** Without one, nobody else may use it.
-- **The name.** "Rattle" is Anthropic's.
+- **The name.** "Rattle" is Anthropic's, and since 26 December there are other public projects called RattleKit, one of them also for Mac apps.
 - **Updates.** They need a public place to download from.
 
 ## Known limits

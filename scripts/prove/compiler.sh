@@ -8,7 +8,7 @@ set -euo pipefail
 here=$(cd "$(dirname "$0")" && pwd) checkout=$(cd "$1" && pwd)
 # The one that the kit is tested with.
 wanted=3237c1496bb7566637d2bacf51c67d8c984d4e56
-[ "$(git -C "$checkout" rev-parse HEAD)" = $wanted ] || { echo "$1 has to be at $wanted: README.md says how to get it" >&2; exit 1; }
+[ "$(git -C "$checkout" rev-parse HEAD)" = $wanted ] || { echo "$1 has to be at $wanted: docs/PROOFS.md says how to get it" >&2; exit 1; }
 docker build -q -t rattle-build "$here/compiler"
 docker run --rm --platform linux/amd64 debian:trixie-slim grep -qwm1 avx2 /proc/cpuinfo || { echo "no AVX2 under Docker's x86-64" >&2; exit 1; }
 if docker run --rm -v rattle-build:/work rattle-build test -x /work/rattle/rattle/build/rattle; then echo "the volume rattle-build has a compiler already"; exit; fi

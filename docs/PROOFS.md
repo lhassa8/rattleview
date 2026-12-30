@@ -1,6 +1,6 @@
 # Setting up the proofs
 
-`rk prove` and `rk compare` need Rattle's own compiler. It runs only on x86-64 Linux and there are no builds of it to download, so you build it in Docker, once. Everything else in the kit works without.
+`rk prove` and `rk compare` need Rattle's own compiler. It runs only on x86-64 Linux, and Anthropic gives it as source only, so you build it in Docker, once. (Others have put builds of it online. The kit hasn't been tried with one.) Everything else in the kit works without.
 
 **What it takes:** a few hours, about 25 GB of disk while it builds, and Docker with 18 GB of memory and 16 GB of swap (Docker Desktop, Settings, Resources). It took 3 h 24 min on an 8-core M2. A first proof then takes about 12 minutes for Rattle's library. After that an app takes about half a minute in 8 GB, and a second or two if nothing changed.
 
