@@ -10,6 +10,7 @@ For everyone who saw <a href="https://github.com/anthropics/rattle">Rattle</a>, 
 </p>
 
 <p align="center">
+  <a href="https://rattleview.com"><b>rattleview.com</b></a> ·
   <a href="#your-first-app"><b>Your first app</b></a> ·
   <a href="#try-what-is-new-about-rattle"><b>Try the proofs</b></a> ·
   <a href="docs/GUIDE.md"><b>Guide</b></a> ·
