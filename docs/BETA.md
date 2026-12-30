@@ -2,7 +2,7 @@
 
 **Beta ready means:** someone who has never seen this project can take the repository, write a Mac app with it, prove it, and trust it with their own data every day. When something is wrong, they're told what to do about it.
 
-This is 0.1.0-beta.1. Every line below is ticked by a check that passed on 2026-12-29, on an M2 with macOS 27.0.1. What only a person can check is listed after that, and isn't ticked.
+This is 0.1.0-beta.2. Every line below is ticked by a check that passed on 2026-12-29, on an M2 with macOS 27.0.1. What only a person can check is listed after that, and isn't ticked.
 
 ## Checklist
 
@@ -29,13 +29,16 @@ This is 0.1.0-beta.1. Every line below is ticked by a check that passed on 2026-
 - [x] The menus that every Mac app has are there
 
 **Proofs**
-- [x] The kit and all six examples are proved, ten broken copies are refused, and the two builds agree on 100,000 events each
+- [x] The kit and all seven examples are proved, eleven broken copies are refused, and the two builds agree on 100,000 events each
 
 **Trying it as a newcomer**
 - [x] An app that isn't one of the examples, written from the guide, passes `check`, `shake`, `prove`, `compare` and `bundle`. *A book shelf of about 320 lines. Claude wrote it, so it isn't yet what a person makes of the guide. It showed that a loop in an app with an invariant needs advice, which `rk prove` and the guide now give.*
+- [x] The reference names all that an app can use, the code in the docs is the examples', and no link is dead. *`scripts/docs.py`.*
 - [x] The guide, the known limits and the list of changes are up to date
 
 ## What needs a person
+
+On 2026-12-29 the owner went through the first list of these (dragging, choosing a picture, sleep, a second screen, VoiceOver) and said that they're fine. The rest, from 8 on, is open. The steps stay here for the next version.
 
 Fifteen minutes on this Mac, and one other Mac if there is one. `rk` stands for `target/release/rk`, from the repository's folder.
 
@@ -69,7 +72,8 @@ Fifteen minutes on this Mac, and one other Mac if there is one. `rk` stands for 
 - **Copies of chosen pictures are never deleted.** The kit can't tell for certain that an app no longer uses one, and a lost picture is worse than a used megabyte.
 - **About 1,000 rows of controls get slow.** A table has no such limit. In an editor, each key takes about 1 ms for each 100 KB of its text.
 - **One question at a time.**
-- **The kit may still change** in ways that an app has to follow, until 1.0. CHANGELOG.md says how.
+- **One speed check doesn't always pass.** Reloading a table of a million rows takes about 5.6 ms, but on the evening of 2026-12-29 one reload in a hundred took 13 ms, which misses a 120 Hz frame. The version that had passed that afternoon then did the same, so it isn't a change in the kit. The reason isn't known.
+- **The kit may still change** in ways that an app has to follow, until 1.0. [CHANGELOG.md](../CHANGELOG.md) says how.
 
 ## When something goes wrong
 

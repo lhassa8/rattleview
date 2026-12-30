@@ -1,0 +1,52 @@
+# For coding agents
+
+This folder is a native Mac app, written in Rattle with [Rattlekit](https://github.com/lhassa8/rattle-kit). Rattle is Rust with contracts that a compiler proves. If you know Rust, you know most of it.
+
+**Read `rk reference` before you write code.** It prints the whole API. `rk guide` prints a longer walk through one app. Don't guess at names from other UI kits.
+
+## The files
+
+- `src/lib.rt` is the app. More files go beside it, as `mod name;` and `src/name.rt`.
+- `rk.toml` has its name, identifier and version.
+- `pictures/` holds its pictures, if it has any, and `icon.icns` its icon.
+- `target/` is made by `rk`. Never edit what is in it.
+
+There is no Cargo.toml, and there are no other crates: an app has the kit, and the parts of Rust's standard library that Rattle knows.
+
+## The loop
+
+1. Change `src/lib.rt`, and the steps in `checks` along with it.
+2. `rk check` builds it, does the steps in its real window, and prints PASS or FAIL for each. Compile errors name the `.rt` line.
+3. `rk shake . 300 1` uses it at random, and finds what the steps don't.
+4. `rk prove` proves that nothing in it can panic, overflow or run forever. It needs Docker and Rattle's compiler: `rk doctor` says whether they are there. If they aren't, say that the app is checked but **not proved**. Don't start building the compiler unasked, since that takes hours.
+
+Each ends by itself, with a nonzero status if something is wrong. `rk run` doesn't: it is the app, for a person to use. During `rk check` and `rk shake` nobody should type.
+
+## The shape
+
+- An app is a `struct` of plain data, and `impl App for` it. `pub type Main = MyApp;` tells `rk` which.
+- **`update` is the only place that changes the app. `view` only looks.** The kit changes the controls to match.
+- Everything a user does comes as an `Event` with the `id` that you gave the control. Use a `const` for each `id`, from 1 up, all different.
+- For a list, give each item a number of its own that never changes, and put `.of(number)` on its row. Don't use its place in the list. 0 means none.
+- An app can't read files, the clock or the network by itself. Files come through `dialog` and `drops`, time through `timer` and `Event::Time`, and saved data through `save` and `Event::Restored`.
+
+## What proves, and what doesn't
+
+- Write `#[total]` above **every** function, also those in `impl App`.
+- Keep `#![total(derives)]` at the top of `src/lib.rt`. Without it, `==` on your own types can't be proved.
+- Don't use `unwrap`, `expect`, `panic!`, or `list[i]` with an `i` that wasn't tested. Use `if let`, `unwrap_or`, `list.get(i)`.
+- Don't use bare `+ - *` on numbers that could grow. Use `saturating_add`, `saturating_sub`, `checked_mul`, or test first.
+- `n as u32` from a larger type has to fit. Test it, or start from the smaller type.
+- Use `for`, not `while` or `loop`. For a count, add up in a `for`. `filter(..).count()` can't be proved to be small.
+- No closures that change something, and no recursion.
+- An invariant is a line in the struct: `ghost within: { count ≤ 1000 },`. After it, each function that changes the app has to keep it.
+- In an app with an invariant, don't change `self` inside a `for`. Fill a local variable, and put it into `self` after the loop.
+- What `rk prove` can't prove is mostly a real mistake. Read the line it names. Don't take an invariant away to make it pass without saying so.
+
+## Before you say that it's done
+
+- `rk check` passes, and `checks` has steps for what you added.
+- `rk shake . 300 1` passes.
+- `rk prove` says PROVED, or you said that you couldn't run it.
+- Text from `Event::Restored` and `Event::Opened` can hold anything. Leave out what you can't read.
+- Every control can be told apart by its text, or has `.called("...")` for VoiceOver.

@@ -1,8 +1,39 @@
-# Rattlekit
+<h1 align="center">Rattlekit</h1>
 
-Native Mac apps whose logic is written in [Rattle](https://github.com/anthropics/rattle). Every view is a real AppKit control.
+<p align="center"><b>Native Mac apps whose logic is proved.</b><br>
+You write plain data and functions in <a href="https://github.com/anthropics/rattle">Rattle</a>. You get real AppKit windows, and a proof that nothing in your code can panic, overflow or run forever.</p>
 
-**Private, and a beta.** [BETA.md](BETA.md) says what that means, what was checked, and what it can't do. Apps written only in Rattle run natively on Apple silicon, with windows, menus, dialogs, pictures, drag and drop, and self-checks. The Rattle compiler proves that no function of theirs can panic, overflow or run forever, and that the counter below stays within its limit. `rk prove` does the same for an app of yours. **That is about the source, not the Mac binary**, which rustc compiles. `rk compare` tests the two builds against each other, and each example's agree on 100,000 random events. **[Start with the guide](docs/GUIDE.md)**; [DESIGN.md](DESIGN.md) says what else isn't proved.
+<p align="center">
+  <a href="docs/media/vale.mp4"><img src="docs/media/vale.webp" width="880" alt="Vale, a farm game made with Rattlekit: the field is sown in spring, grows through summer and is reaped in autumn"></a><br>
+  <sub><b><a href="docs/media/vale.mp4">▶ Watch it with sound</a></b> (1 min). The app is <a href="examples/vale">Vale</a>, about 500 lines of Rattle. Its window is real, and the game is speeded up to go with the song.</sub>
+</p>
+
+<p align="center">
+  <a href="docs/GUIDE.md"><b>Guide</b></a> ·
+  <a href="docs/REFERENCE.md"><b>Reference</b></a> ·
+  <a href="AGENTS.md"><b>For coding agents</b></a> ·
+  <a href="docs/PROOFS.md"><b>Proofs</b></a> ·
+  <a href="docs/BETA.md"><b>What the beta can and can't do</b></a>
+</p>
+
+## Start
+
+You need a Mac with Apple silicon, macOS 14 or later, Xcode's command line tools, and [Rust](https://rustup.rs) 1.88 or later.
+
+```bash
+git clone https://github.com/lhassa8/rattle-kit && cd rattle-kit
+cargo install --path crates/rk
+rk run examples/vale              # the farm
+
+rk new ~/hello                    # an app of your own
+rk run ~/hello
+```
+
+If something is missing, `rk doctor` says what, and how to get it.
+
+## What an app looks like
+
+This is [`examples/counter`](examples/counter/src/lib.rt), but for its checks and what it saves:
 
 ```rattle
 pub struct Counter {
@@ -12,34 +43,71 @@ pub struct Counter {
 }
 ```
 
-```bash
-cargo install --path crates/rk    # or use target/release/rk
-rk doctor                         # what this Mac still needs
-rk run examples/todo              # a to-do list, all of it in Rattle
-rk check examples/todo            # it checks itself, through its own window
-rk shake examples/todo            # and is used at random, which finds what the checks don't
-rk new ~/hello                    # an app of your own
-rk prove ~/hello                  # nothing in it can panic, overflow or run forever
-rk compare ~/hello                # Rattle's build and the Mac's do the same
-rk bundle examples/todo           # examples/todo/target/To Do.app, not signed
-rk ship examples/todo PROFILE     # signs and notarises it, and makes a zip
-scripts/gate.sh                   # every check on the Mac
-scripts/prove.sh                  # the proofs of the kit and the examples, in Docker
-scripts/agree.sh                  # rk compare for each example, in Docker
+- **`new`** makes one, **`update`** changes it when something happens, and **`view`** says what the window shows. The kit changes the controls on screen to match.
+- **The `ghost` line is a promise:** the count never passes 1,000. It costs nothing when the app runs. `rk prove` proves that no event can break it, whatever the user does and whatever the saved file holds.
+- **It has no callbacks and no AppKit in it.** The shell around it does all that.
+
+## The commands
+
+| | |
+|---|---|
+| `rk new FOLDER` | makes a small app that works, with instructions for coding agents |
+| `rk run` | builds and opens it. Errors name the line in your `.rt` file |
+| `rk check` | has the app check itself: real clicks and typing in its real window |
+| `rk shake` | uses it at random, and compares every control with what the app says |
+| `rk prove` | proves that nothing in it can panic, overflow or run forever, and its invariants |
+| `rk compare` | sends 100,000 random events to Rattle's build and the Mac's. Both have to show the same |
+| `rk bundle`, `rk ship` | makes a `.app`; signs and notarises it |
+| `rk guide`, `rk reference` | prints the docs that belong to this version |
+
+All but `rk prove` and `rk compare` work right away. Those two need Docker and Rattle's own compiler, which takes [some hours to build, once](docs/PROOFS.md).
+
+## With a coding agent
+
+Rattle is new, so no model has seen much of it. The kit makes up for that:
+
+- **`rk new` writes an `AGENTS.md` and a `CLAUDE.md`,** so Claude Code, Codex and others know the rules and the commands from the first message.
+- **[The reference](docs/REFERENCE.md) is the whole API on one page.** A test fails if it leaves anything out.
+- **Every command but `rk run` ends by itself,** prints plain text, and has a nonzero status if something is wrong. So an agent can write, check, shake and prove without anyone looking on.
+- **`rk prove` answers in plain words,** with a file, a line and mostly what to do.
+
+Try it: run `rk new ~/tea`, start your agent in that folder, and ask for *a tea timer with three kinds of tea, checked and proved*.
+
+## Examples
+
+<img src="docs/media/examples.jpg" width="880" alt="Six example apps: to-do, diary, spending, counter, notes and countdown">
+
+| | Shows how to use |
+|---|---|
+| [`vale`](examples/vale) | pictures that can be clicked, a timer, a game's rules as invariants |
+| [`counter`](examples/counter) | the smallest invariant |
+| [`todo`](examples/todo) | rows that can be dragged, files, menus, questions |
+| [`spending`](examples/spending) | a table, and fields that refuse what isn't a number. [The guide](docs/GUIDE.md) builds this one |
+| [`notes`](examples/notes) | an outline, a text editor, several windows |
+| [`countdown`](examples/countdown) | time that stays right when the Mac sleeps |
+| [`diary`](examples/diary) | the date, and pictures that the user chooses or drops |
+
+All seven are proved.
+
+## How it works
+
+```
+ your app.rt ──┬── contracts blanked out ── rustc ──► the Mac app ◄── the shell: AppKit, files, time
+               └── Rattle's compiler ───────────────► the proof
 ```
 
-You need macOS 14 or later on Apple silicon, and Rust 1.88 or later. `rk doctor` says what is missing.
+Rattle's compiler only makes x86-64 Linux programs. So the kit takes the contracts out and has rustc build the rest for the Mac, while the real compiler proves the same source.
 
-## Proofs
+**What "proved" means here:** it is about your source, and not about the Mac binary, rustc, the shell or AppKit. `rk compare` tests that the two builds agree. A proof doesn't say that the app does what you meant, either. And Rattle itself is a research preview with known holes. [DESIGN.md](docs/DESIGN.md) lists what is proved, what is only tested, and what is trusted.
 
-To also check the eraser against Rattle's own programs, and the proof, give `scripts/gate.sh` a checkout of Rattle and a built `antt`:
+## Where things are
 
-```bash
-git init -q ~/src/rattle && cd ~/src/rattle      # the one commit that this is tested with
-git fetch --depth 1 https://github.com/anthropics/rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
-git checkout -q FETCH_HEAD && cd -
-(cd ~/src/rattle/antt && cargo build --release -p antt)     # fetches its own pinned nightly
-scripts/gate.sh ~/src/rattle ~/src/rattle/antt/target/release/antt
-```
+| | |
+|---|---|
+| [`crates/rattlekit`](crates/rattlekit) | views, events, layout: in Rattle, and proved |
+| [`crates/rattlekit-mac`](crates/rattlekit-mac) | the shell around AppKit, in Rust |
+| [`crates/rattle-erase`](crates/rattle-erase) | takes the contracts out |
+| [`crates/rk`](crates/rk) | the command |
+| [`docs`](docs) | the guide, the reference, proofs, design, the beta's state, and [how the film was made](docs/film) |
 
-The proofs need Rattle's own compiler, which runs only on x86-64 Linux. `scripts/prove/compiler.sh ~/src/rattle` builds it in Docker, once. That took 3 h 24 min on an 8-core M2, with Docker given 18 GB of memory and 16 GB of swap. Proving an app then takes about half a minute in 8 GB, and a second or two if nothing changed, after a first run of about 12 minutes for Rattle's standard library, which was only tried with 18 GB.
+This is a beta, and private for now. It has no licence yet, so it isn't for passing on. [CHANGELOG.md](CHANGELOG.md) says what is new.

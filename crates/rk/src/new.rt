@@ -1,5 +1,8 @@
 //! A small app: `rk run` opens it, and `rk check` has it check itself.
 
+// Has `==` and the like, which are derived, proved too.
+#![total(derives)]
+
 use rattlekit::{App, Event, Step, View, Window, button, column, field, row, text};
 
 const NAME: u32 = 1;

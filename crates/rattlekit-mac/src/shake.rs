@@ -149,7 +149,7 @@ impl Driver {
         for node in nodes.iter().cycle().skip(from).take(nodes.len()) {
             let (id, item) = (node.id, node.item);
             return match &node.show {
-                Show::Button { enabled: true, .. } | Show::Toggle { .. } => Step::Click { id, item },
+                Show::Button { enabled: true, .. } | Show::PictureButton { enabled: true, .. } | Show::Toggle { .. } => Step::Click { id, item },
                 Show::Field { .. } | Show::Editor { .. } if self.shell.drops(pane.id) != rattlekit::Drops::Nothing && random.below(8) == 0 => {
                     let is_text = matches!(self.shell.drops(pane.id), rattlekit::Drops::Text { .. });
                     Step::Drop { id, item, name: FILES[if is_text { random.below(2) } else { 2 }].into() }
@@ -224,6 +224,9 @@ impl Driver {
                 (Native::Text(label), Show::Text { text, .. }) if label.stringValue().to_string() != *text => label.stringValue().to_string(),
                 (Native::Button(b), Show::Button { title, enabled }) if b.title().to_string() != *title || b.isEnabled() != *enabled => {
                     format!("{} {}", b.title(), b.isEnabled())
+                }
+                (Native::Button(b), Show::PictureButton { name, enabled, .. }) if b.isEnabled() != *enabled || b.identifier().is_none_or(|shown| shown.to_string() != *name) => {
+                    format!("{:?} {}", b.identifier(), b.isEnabled())
                 }
                 (Native::Toggle(b), Show::Toggle { title, on }) if b.title().to_string() != *title || (b.state() == NSControlStateValueOn) != *on => {
                     format!("{} {}", b.title(), b.state())

@@ -8,7 +8,7 @@ mod project;
 mod prove;
 mod ship;
 
-use std::io::{BufRead, BufReader, IsTerminal};
+use std::io::{BufRead, BufReader, IsTerminal, Write};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode, Stdio};
@@ -36,6 +36,8 @@ Mac apps written in Rattle.
                      a zip that opens on other Macs. PROFILE is the login you
                      gave `xcrun notarytool store-credentials PROFILE`
 
+  rk guide           prints the guide: one app, step by step
+  rk reference       prints all that an app can use, on one page
   rk doctor          says what is missing on this Mac, and how to get it
   rk --version
 
@@ -54,6 +56,8 @@ fn main() -> ExitCode {
             println!("rk {}", env!("CARGO_PKG_VERSION"));
             Ok(())
         }
+        ["guide"] => print(include_str!("../../../docs/GUIDE.md")),
+        ["reference"] => print(include_str!("../../../docs/REFERENCE.md")),
         ["doctor"] => doctor::doctor(),
         ["new", folder] => project::new(Path::new(folder)),
         ["run"] => run(".", false),
@@ -87,6 +91,14 @@ fn main() -> ExitCode {
             eprintln!("error: {message}");
             ExitCode::FAILURE
         }
+    }
+}
+
+/// Prints a page, of which a reader such as `head` may take only a part.
+fn print(page: &str) -> Result<(), String> {
+    match std::io::stdout().write_all(page.as_bytes()) {
+        Err(e) if e.kind() != std::io::ErrorKind::BrokenPipe => Err(e.to_string()),
+        _ => Ok(()),
     }
 }
 

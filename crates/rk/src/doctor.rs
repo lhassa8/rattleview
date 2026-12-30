@@ -86,8 +86,7 @@ pub fn doctor() -> Result<(), String> {
     if is_up {
         let inside = |script: &str| quick("docker", &["run", "--rm", "-v", "rattle-build:/work:ro", "rattle-build", "bash", "-c", script], 60);
         // Without the volume, `docker run` would make an empty one.
-        let there = quick("docker", &["volume", "inspect", "rattle-build"], 20).is_some() && quick("docker", &["image", "inspect", "rattle-build"], 20).is_some();
-        let built = there && inside("test -x /work/rattle/rattle/build/rattle").is_some();
+        let built = has_compiler() && inside("test -x /work/rattle/rattle/build/rattle").is_some();
         say(false, "Rattle's compiler", if built { compiler(inside("git -c safe.directory='*' -C /work/rattle rev-parse HEAD")) } else { Err(NOT_BUILT.into()) });
         if built && inside("test -e /work/prove/std.typing").is_none() {
             let memory = quick("docker", &["info", "--format", "{{.MemTotal}}"], 20).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0) / 1_000_000_000;
@@ -103,7 +102,14 @@ pub fn doctor() -> Result<(), String> {
     if missing > 0 { Err(format!("{missing} of what every app needs {} missing", if missing == 1 { "is" } else { "are" })) } else { Ok(()) }
 }
 
-pub const NOT_BUILT: &str = "Rattle's compiler isn't built yet. scripts/prove/compiler.sh in the kit does it, once, in some hours (README.md, \"Proofs\")";
+/// Whether Docker has the image and the volume that the compiler is in. This looks in its lists, as
+/// `docker image inspect` has said "No such image" of one that `docker run` then ran.
+pub fn has_compiler() -> bool {
+    let lists = |args: &[&str]| quick("docker", args, 20).is_some_and(|found| !found.is_empty());
+    lists(&["image", "ls", "-q", "rattle-build"]) && lists(&["volume", "ls", "-q", "--filter", "name=^rattle-build$"])
+}
+
+pub const NOT_BUILT: &str = "Rattle's compiler isn't built yet. scripts/prove/compiler.sh in the kit does it, once, in some hours (docs/PROOFS.md)";
 
 fn compiler(commit: Option<String>) -> Result<String, String> {
     match commit {
@@ -146,8 +152,8 @@ mod tests {
     }
 
     #[test]
-    fn the_scripts_and_the_readme_have_the_same_rattle() {
-        for file in ["scripts/prove/compiler.sh", "README.md"] {
+    fn the_script_and_the_docs_have_the_same_rattle() {
+        for file in ["scripts/prove/compiler.sh", "docs/PROOFS.md"] {
             let text = std::fs::read_to_string(Path::new(CRATES).join("..").join(file)).unwrap();
             assert!(text.contains(RATTLE), "{file}");
         }

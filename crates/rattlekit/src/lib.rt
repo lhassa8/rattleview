@@ -16,4 +16,4 @@ pub use crate::change::{Difference, apply, difference};
 pub use crate::check::Step;
 pub use crate::place::{Layout, Place, Size, place};
 pub use crate::time::{Date, Time, date, day_of, iso, month_name, weekday_name};
-pub use crate::view::{Color, Font, Line, Node, Show, View, button, column, editor, field, grip, line, movable_table, outline, picture, row, scroll, space, styled, symbol, table, text, toggle};
+pub use crate::view::{Color, Font, Line, Node, Show, View, button, column, editor, field, grip, line, movable_table, outline, picture, picture_button, row, scroll, space, styled, symbol, table, text, toggle};

@@ -1,0 +1,426 @@
+//! A small farm. Sow in spring, reap before the frost, and mind the coins.
+
+#![total(derives)]
+
+use rattlekit::{App, Color, Event, Font, Menu, Step, View, Window, button, column, item, menu, picture, picture_button, row, space, styled, symbol};
+
+mod checks;
+
+/// A place in the field, which is its `item`. They count from 1.
+const PLOT: u32 = 1;
+/// What to sow next. Its `item` is the crop's place in `crops`, from 1.
+const SEED: u32 = 2;
+const SOW: u32 = 3;
+const REAP: u32 = 4;
+const PAUSE: u32 = 5;
+const AGAIN: u32 = 6;
+
+const COLUMNS: usize = 10;
+const PLOTS: usize = 40;
+/// Milliseconds.
+const SEASON: u64 = 20_000;
+const YEAR: u64 = 80_000;
+const MOST_COINS: u32 = 999_999;
+
+#[derive(Clone, Copy, PartialEq, Drop)]
+enum Crop {
+    Wheat,
+    Sunflower,
+    Pumpkin,
+}
+
+#[derive(Clone, Copy, PartialEq, Drop)]
+struct Plot {
+    crop: Option<Crop>,
+    /// How long it has grown, in milliseconds.
+    age: u64,
+}
+
+#[derive(Drop)]
+pub struct Vale {
+    plots: Vec<Plot>,
+    seed: Crop,
+    coins: u32,
+    year: u32,
+    /// How much of the year has gone by.
+    passed: u64,
+    paused: bool,
+    /// The barn never holds more than fits its label, and every year ends.
+    ghost barn: { coins ≤ 999999 },
+    ghost ends: { passed < 80000 },
+}
+
+pub type Main = Vale;
+
+#[total]
+fn crops() -> Vec<Crop> {
+    vec![Crop::Wheat, Crop::Sunflower, Crop::Pumpkin]
+}
+
+impl Crop {
+    #[total]
+    fn name(self) -> &'static str {
+        match self {
+            Crop::Wheat => "wheat",
+            Crop::Sunflower => "sunflower",
+            Crop::Pumpkin => "pumpkin",
+        }
+    }
+
+    #[total]
+    fn title(self) -> &'static str {
+        match self {
+            Crop::Wheat => "Wheat",
+            Crop::Sunflower => "Sunflowers",
+            Crop::Pumpkin => "Pumpkins",
+        }
+    }
+
+    /// Milliseconds until it's ripe.
+    #[total]
+    fn time(self) -> u64 {
+        match self {
+            Crop::Wheat => 12_000,
+            Crop::Sunflower => 20_000,
+            Crop::Pumpkin => 32_000,
+        }
+    }
+
+    #[total]
+    fn price(self) -> u32 {
+        match self {
+            Crop::Wheat => 2,
+            Crop::Sunflower => 4,
+            Crop::Pumpkin => 8,
+        }
+    }
+}
+
+impl Plot {
+    #[total]
+    fn bare() -> Plot {
+        Plot { crop: None, age: 0 }
+    }
+
+    /// 0 for bare, and 4 for ripe.
+    #[total]
+    fn stage(&self) -> u32 {
+        match self.crop {
+            None => 0,
+            Some(crop) if self.age >= crop.time() => 4,
+            Some(crop) if self.age >= crop.time() / 3 * 2 => 3,
+            Some(crop) if self.age >= crop.time() / 3 => 2,
+            Some(_) => 1,
+        }
+    }
+}
+
+#[total]
+fn field() -> Vec<Plot> {
+    vec![Plot::bare(); PLOTS]
+}
+
+impl Vale {
+    #[total]
+    fn is_winter(&self) -> bool {
+        self.passed >= 3 * SEASON
+    }
+
+    #[total]
+    fn season(&self) -> &'static str {
+        if self.passed < SEASON { "Spring" } else if self.passed < 2 * SEASON { "Summer" } else if self.is_winter() { "Winter" } else { "Autumn" }
+    }
+
+    #[total]
+    fn earn(&mut self, coins: u32) {
+        self.coins = self.coins.saturating_add(coins).min(MOST_COINS);
+    }
+
+    /// Reaps a plot that is ripe, or sows one that is bare.
+    #[total]
+    fn work(&mut self, item: u32) {
+        let mut plots = self.plots.clone();
+        let mut earned = 0u32;
+        let mut spent = 0u32;
+        let can_sow = !self.is_winter() && self.coins > 0;
+        let mut place = 0u32;
+        for plot in plots.iter_mut() {
+            place = place.saturating_add(1);
+            if place == item {
+                if plot.stage() == 4 {
+                    if let Some(crop) = plot.crop {
+                        earned = crop.price();
+                    }
+                    *plot = Plot::bare();
+                } else if plot.crop.is_none() && can_sow {
+                    *plot = Plot { crop: Some(self.seed), age: 0 };
+                    spent = 1;
+                }
+            }
+        }
+        self.plots = plots;
+        self.coins = self.coins.saturating_sub(spent);
+        self.earn(earned);
+    }
+
+    /// Sows every bare plot, for as long as there are coins.
+    #[total]
+    fn sow(&mut self) {
+        if self.is_winter() {
+            return;
+        }
+        let mut plots = self.plots.clone();
+        let mut left = self.coins;
+        for plot in plots.iter_mut() {
+            if plot.crop.is_none() && left > 0 {
+                left -= 1;
+                *plot = Plot { crop: Some(self.seed), age: 0 };
+            }
+        }
+        self.plots = plots;
+        self.coins = left.min(MOST_COINS);
+    }
+
+    #[total]
+    fn reap(&mut self) {
+        let mut plots = self.plots.clone();
+        let mut earned = 0u32;
+        for plot in plots.iter_mut() {
+            if plot.stage() == 4 {
+                if let Some(crop) = plot.crop {
+                    earned = earned.saturating_add(crop.price());
+                }
+                *plot = Plot::bare();
+            }
+        }
+        self.plots = plots;
+        self.earn(earned);
+    }
+
+    /// Lets time go by. The frost takes what is still in the field.
+    #[total]
+    fn grow(&mut self, ms: u64) {
+        // The farm sleeps when the Mac does.
+        let ms = ms.min(1000);
+        let passed = self.passed.saturating_add(ms);
+        if passed >= YEAR {
+            self.passed = 0;
+            self.year = self.year.saturating_add(1);
+            // A neighbour helps those who lost everything.
+            self.coins = self.coins.max(10);
+        } else {
+            self.passed = passed;
+        }
+        if self.is_winter() {
+            self.plots = field();
+        } else {
+            for plot in self.plots.iter_mut() {
+                if plot.crop.is_some() {
+                    plot.age = plot.age.saturating_add(ms);
+                }
+            }
+        }
+    }
+
+    #[total]
+    fn plot(&self, plot: &Plot, item: u32) -> View {
+        let stage = plot.stage();
+        let (name, words, enabled) = match plot.crop {
+            _ if self.is_winter() => (format!("winter-{}.png", if item % 11 == 3 { 1 } else if item == 27 { 2 } else if item % 13 == 5 { 3 } else { 0 }), "Snow".to_string(), false),
+            None => (format!("{}-bare.png", self.picture_season()), "Bare soil".to_string(), self.coins > 0),
+            Some(crop) if stage == 4 => (format!("{}-{}-4.png", self.picture_season(), crop.name()), format!("{}, ripe", crop.title()), true),
+            Some(crop) => (format!("{}-{}-{}.png", self.picture_season(), crop.name(), stage), format!("{}, growing", crop.title()), true),
+        };
+        picture_button(PLOT, &name, &words, 80, 80, enabled).of(item)
+    }
+
+    #[total]
+    fn picture_season(&self) -> &'static str {
+        if self.passed < SEASON { "spring" } else if self.passed < 2 * SEASON { "summer" } else { "autumn" }
+    }
+
+    #[total]
+    fn ripe(&self) -> u32 {
+        let mut ripe = 0u32;
+        for plot in self.plots.iter() {
+            if plot.stage() == 4 {
+                ripe = ripe.saturating_add(1);
+            }
+        }
+        ripe
+    }
+
+    /// What to do now, in a few words.
+    #[total]
+    fn advice(&self, ripe: u32) -> (String, Color) {
+        if self.is_winter() {
+            ("The field rests until spring.".to_string(), Color::Quiet)
+        } else if self.passed >= 2 * SEASON {
+            (format!("{ripe} ripe. Frost in {} s", (3 * SEASON).saturating_sub(self.passed).div_ceil(1000)), Color::Orange)
+        } else if ripe > 0 {
+            (format!("{ripe} ripe"), Color::Green)
+        } else {
+            ("Click a plot to sow it.".to_string(), Color::Quiet)
+        }
+    }
+}
+
+/// What `save` gave, if it’s that: three numbers, and two for each plot.
+#[total]
+fn read(text: &str) -> Vec<u64> {
+    let mut numbers = Vec::new();
+    for word in text.split_whitespace() {
+        if let Ok(number) = word.parse::<u64>() {
+            numbers.push(number);
+        }
+    }
+    numbers
+}
+
+#[total]
+fn crop_of(number: u64) -> Option<Crop> {
+    match number {
+        1 => Some(Crop::Wheat),
+        2 => Some(Crop::Sunflower),
+        3 => Some(Crop::Pumpkin),
+        _ => None,
+    }
+}
+
+#[total]
+fn number_of(crop: Option<Crop>) -> u32 {
+    match crop {
+        None => 0,
+        Some(Crop::Wheat) => 1,
+        Some(Crop::Sunflower) => 2,
+        Some(Crop::Pumpkin) => 3,
+    }
+}
+
+impl App for Vale {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Vale".to_string(), width: 912, height: 664 }
+    }
+
+    #[total]
+    fn new() -> Vale {
+        Vale { plots: field(), seed: Crop::Wheat, coins: 40, year: 1, passed: 0, paused: false }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Click { id: PLOT, item } => self.work(item),
+            Event::Click { id: SEED, item } => {
+                if let Some(crop) = crop_of(item as u64) {
+                    self.seed = crop;
+                }
+            }
+            Event::Click { id: SOW, .. } => self.sow(),
+            Event::Click { id: REAP, .. } => self.reap(),
+            Event::Click { id: PAUSE, .. } => self.paused = !self.paused,
+            Event::Click { id: AGAIN, .. } => *self = Vale::new(),
+            Event::Tick { ms } => {
+                if !self.paused {
+                    self.grow(ms);
+                }
+            }
+            Event::Restored { text } => {
+                let numbers = read(&text);
+                if let (Some(coins), Some(year), Some(passed)) = (numbers.get(0), numbers.get(1), numbers.get(2)) {
+                    // Whatever the file says, it's within what always holds.
+                    self.coins = (*coins).min(MOST_COINS as u64) as u32;
+                    self.year = (*year).min(MOST_COINS as u64) as u32;
+                    self.passed = (*passed).min(YEAR - 1);
+                    let mut plots = field();
+                    let mut at = 3usize;
+                    for plot in plots.iter_mut() {
+                        if let (Some(crop), Some(age)) = (numbers.get(at), numbers.get(at.saturating_add(1))) {
+                            *plot = Plot { crop: crop_of(*crop), age: *age };
+                        }
+                        at = at.saturating_add(2);
+                    }
+                    self.plots = plots;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let ripe = self.ripe();
+        let (advice, color) = self.advice(ripe);
+        let season = self.season();
+        let sign = if self.passed < SEASON { "leaf.fill" } else if self.passed < 2 * SEASON { "sun.max.fill" } else if self.is_winter() { "snowflake" } else { "wind" };
+        let mut rows = vec![
+            picture(&format!("vale-{}.jpg", self.passed / (SEASON / 3 + 1)), &format!("The vale in {}", season.to_lowercase()), 872, 190),
+            row(vec![
+                symbol(sign, season, Font::Title, Color::Accent),
+                styled(season.to_string(), Font::Title, Color::Normal),
+                styled(format!("Year {}", self.year), Font::Heading, Color::Quiet),
+                space(),
+                styled(advice, Font::Heading, color),
+                space(),
+                symbol("circle.circle.fill", "Coins", Font::Title, Color::Orange),
+                styled(format!("{}", self.coins), Font::Title, Color::Normal),
+            ]),
+        ];
+        let mut line: Vec<View> = Vec::new();
+        let mut item = 0u32;
+        for plot in self.plots.iter() {
+            item = item.saturating_add(1);
+            line.push(self.plot(plot, item));
+            if line.len() >= COLUMNS {
+                rows.push(row(line));
+                line = Vec::new();
+            }
+        }
+        let mut tools: Vec<View> = Vec::new();
+        for crop in crops() {
+            let is_chosen = crop == self.seed;
+            let name = format!("seed-{}{}.png", crop.name(), if is_chosen { "-chosen" } else { "" });
+            tools.push(picture_button(SEED, &name, &format!("Sow {}{}", crop.name(), if is_chosen { ", chosen" } else { "" }), 56, 56, true).of(number_of(Some(crop))));
+        }
+        tools.push(column(vec![
+            styled(self.seed.title().to_string(), Font::Heading, Color::Normal),
+            styled(format!("Ripe in {} s, worth {} coins. A seed costs 1.", self.seed.time() / 1000, self.seed.price()), Font::Small, Color::Quiet),
+        ]));
+        tools.push(space());
+        tools.push(button(PAUSE, if self.paused { "Go On" } else { "Pause" }, true));
+        tools.push(button(SOW, "Sow All", !self.is_winter() && self.coins > 0));
+        tools.push(button(REAP, "Reap All", ripe > 0));
+        rows.push(row(tools));
+        column(rows)
+    }
+
+    #[total]
+    fn menus(&self) -> Vec<Menu> {
+        vec![menu("Farm", vec![
+            item(SOW, "Sow All", "s", !self.is_winter() && self.coins > 0),
+            item(REAP, "Reap All", "r", self.ripe() > 0),
+            item(PAUSE, if self.paused { "Go On" } else { "Pause" }, "p", true),
+            item(AGAIN, "Start Again", "", true),
+        ])]
+    }
+
+    #[total]
+    fn timer(&self) -> Option<u32> {
+        if self.paused { None } else { Some(100) }
+    }
+
+    #[total]
+    fn save(&self) -> Option<String> {
+        let mut text = format!("{} {} {}\n", self.coins, self.year, self.passed);
+        for plot in self.plots.iter() {
+            text.push_str(&format!("{} {}\n", number_of(plot.crop), plot.age));
+        }
+        Some(text)
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        checks::all()
+    }
+}

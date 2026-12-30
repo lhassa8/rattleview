@@ -227,7 +227,7 @@ impl Driver {
                 for pane in self.shell.panes() {
                     for node in pane.shown.borrow().nodes() {
                         let there = match &node.show {
-                            Show::Picture { name, words: own, .. } if own == words => self.shell.pictures.image(name).is_some(),
+                            Show::Picture { name, words: own, .. } | Show::PictureButton { name, words: own, .. } if own == words => self.shell.pictures.image(name).is_some(),
                             Show::Symbol { name, words: own, .. } if own == words => symbol_image(name, words).is_some(),
                             _ => continue,
                         };

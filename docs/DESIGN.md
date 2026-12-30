@@ -55,7 +55,7 @@ pub trait App: Drop {
 | `crates/rattlekit/model` | **AnTT** | The proofs about that difference |
 | `crates/rattlekit-mac` | Rust | The shell: windows, controls, menus, dialogs, and doing an app's checks |
 | `crates/rk` | Rust | The command that makes, runs, checks and bundles apps |
-| `examples/` | **Rattle** | `counter`, `todo`, `notes`, `spending`, `countdown` and `diary`; and `gate`, which measures, with a `main.rs` |
+| `examples/` | **Rattle** | `counter`, `todo`, `notes`, `spending`, `countdown`, `diary` and `vale`; and `gate`, which measures, with a `main.rs` |
 
 ### How the window follows the view
 
@@ -75,7 +75,7 @@ pub trait App: Drop {
 |---|---|
 | Making the computed changes to the old view gives the new one, for any two lists of the same length (`changes_give_new`) | **Proved** in AnTT, with no holes. It is about the algorithm. |
 | When views come, go or move, no old control is used twice, and each one used is of the right kind and key (`plan_is_sound`) | **Proved** in AnTT, likewise about the algorithm |
-| No function of `rattlekit` or of the six examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
+| No function of `rattlekit` or of the seven examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
 | `Counter` stays within 0 to 1000, whatever its saved file holds | **Proved** likewise. Five broken copies are refused: with no limit, with none for saved data, with an overflow, with an endless loop, and with a method that isn't `#[total]`. |
 | The chosen row of `Spending` is always one of its list's | **Proved** likewise. A copy that forgets to clear it is refused. |
 | `date` and `day_of` give the right dates | Not proved, other than that they always give an answer. Every day of the 2,000 years from 1970 agrees with one counted a day at a time, which `scripts/gate.sh` runs. |
@@ -118,7 +118,7 @@ An app is a folder with `rk.toml` and `src/lib.rt`, which says `pub type Main = 
 6. `rk prove` proves it, and says in plain words what it can't. A green build without that means *built and tested*, not proved.
 7. `rk compare` sends it the same random events in Rattle's build and in the Mac's.
 
-[The guide](docs/GUIDE.md) goes through all of it.
+[The guide](GUIDE.md) goes through all of it.
 
 `rk` uses the kit in the checkout it was built from.
 
@@ -197,7 +197,7 @@ Updates aren't started. They need a public place to download from, and so the ow
 
 Someone with this repository can write a new app, prove it, and use it every day.
 
-**Check:** the app that [the guide](docs/GUIDE.md) builds passes `rk check`, `rk prove`, `rk compare` and `rk bundle`. **Passed**, with `examples/spending`. `scripts/guide.py` keeps the guide's code the same as the app's.
+**Check:** the app that [the guide](GUIDE.md) builds passes `rk check`, `rk prove`, `rk compare` and `rk bundle`. **Passed**, with `examples/spending`. `scripts/docs.py` keeps the guide's code the same as the app's.
 
 - **`rk prove` and `rk compare`** work for any app. Proving one takes about half a minute, and a second or two if nothing changed.
 - **Apps keep their data,** written a second after a change and on quitting. A file that can't be read is left alone, and the user is told.
@@ -258,6 +258,15 @@ What it doesn't do: drag anything out of an app or between two apps.
 - **A run locks its data** with `flock`, which ends with the process however it ends. A disk that can't lock doesn't keep an app from running.
 - **Earlier data is kept by day,** and not by start, so that an app that is opened ten times with a bad version doesn't lose the good text.
 - **A name for VoiceOver is part of a view's node,** so an app says it where it says the rest.
+
+### A picture that can be clicked, and docs for agents. Done, 2026-12-29
+
+- **`picture_button` is a kind of its own,** and not a flag of `picture`, since AppKit has a button for one and an image view for the other. AppKit dims a picture that can't be clicked. Ours doesn't: what that looks like is up to the app, and snow shouldn't be grey.
+- **An app's own pictures are read once.** Those that the user chose aren't kept, as photos are large.
+- **The reference is checked, not made.** `scripts/docs.py` fails if it leaves out a view, an event or a step, or if one of their fields is missing. What it says about them is still written by hand.
+- **`rk` carries the docs,** so an agent in an app's folder can read them without the repository, and they are always those of its version.
+
+**Check:** `vale` passes its steps, is proved, and agrees in its two builds. A copy whose barn has no limit is refused. No agent other than the one that wrote it has tried `AGENTS.md` yet.
 
 ## Undecided
 

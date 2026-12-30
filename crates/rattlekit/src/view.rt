@@ -31,6 +31,8 @@ pub enum Show {
     /// One of Apple's SF Symbols, which go with text.
     Symbol { name: String, words: String, font: Font, color: Color },
     Button { title: String, enabled: bool },
+    /// A picture that is a button, with nothing around it.
+    PictureButton { name: String, words: String, width: u32, height: u32, enabled: bool },
     Toggle { title: String, on: bool },
     Field { text: String, hint: String },
     /// Text of many lines.
@@ -199,6 +201,13 @@ pub fn symbol(name: &str, words: &str, font: Font, color: Color) -> View {
 #[total]
 pub fn button(id: u32, title: &str, enabled: bool) -> View {
     View::leaf(id, Show::Button { title: title.to_string(), enabled })
+}
+
+/// A picture that the user can click, such as a card or a place on a board. Its `words` are its name
+/// for VoiceOver, so say what is there, and not that it is a button.
+#[total]
+pub fn picture_button(id: u32, name: &str, words: &str, width: u32, height: u32, enabled: bool) -> View {
+    View::leaf(id, Show::PictureButton { name: name.to_string(), words: words.to_string(), width, height, enabled })
 }
 
 #[total]

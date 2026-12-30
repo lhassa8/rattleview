@@ -16,9 +16,8 @@ const INSIDE: &str = "myapp.crate/";
 
 /// The command that runs a program in the container that has the compiler.
 fn container(project: &Project, made: Option<&Path>) -> Result<Command, String> {
-    let ready = |args: &[&str]| doctor::quick("docker", args, 20).is_some();
     doctor::docker()?;
-    if !ready(&["volume", "inspect", "rattle-build"]) || !ready(&["image", "inspect", "rattle-build"]) {
+    if !doctor::has_compiler() {
         return Err(doctor::NOT_BUILT.into());
     }
     let full = |path: &Path| fs::canonicalize(path).map(|p| p.display().to_string()).map_err(|e| format!("{}: {e}", path.display()));
@@ -188,6 +187,9 @@ fn explain(block: &[&str], source: &dyn Fn(&str) -> String) -> Vec<String> {
 
 /// What a goal's name and statement mean for the user.
 fn goal(name: &str, needs: &str) -> (String, String) {
+    if needs.contains("-impl-PartialEq-eq-total_if") {
+        return ("`==` on a type of yours may never end".into(), "Put `#![total(derives)]` at the top of src/lib.rt, below its `//!` lines, so that derived code is proved too".into());
+    }
     let clean = |text: &str| text.replace("args.", "").replace(".now", "").replace(".old", "");
     let needed = || format!("needs: {}", clean(needs));
     let kinds = [
@@ -364,6 +366,12 @@ error: can't read /work/prove/apps/bad/myapp.theorem: No such file or directory 
         let (what, needs) = goal("invariant_of-self", "Shelf-invariant-as-written loop-line.self");
         assert!(what.contains("`Shelf` may not hold in this loop") && needs.starts_with("A loop forgets"), "{what} {needs}");
         assert!(!goal("invariant_of-self", "Shelf-invariant-as-written args.self").1.contains("loop"));
+    }
+
+    #[test]
+    fn says_what_to_do_about_equality() {
+        let (what, needs) = goal("vec!eq-then-not-is_empty-ends", "(impl-App-for-Greeter-view-total_if this-call self) → (Mood-impl-PartialEq-eq-total_if this-call)");
+        assert!(what.contains("==") && needs.contains("#![total(derives)]"), "{what} {needs}");
     }
 
     #[test]

@@ -1,5 +1,7 @@
 //! Where an app's pictures are: its own, which come with it, and those that the user chose.
 
+use std::cell::RefCell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::{fs, io};
 
@@ -16,13 +18,16 @@ const NOT_ONE: &str = "It isn\u{2019}t a picture that this Mac can show.";
 pub(crate) struct Pictures {
     own: PathBuf,
     chosen: Option<PathBuf>,
+    /// The app's own that were shown, since a board may show one of them many times. The user's
+    /// aren't kept: photos are large, and there may be thousands.
+    read: RefCell<HashMap<String, Retained<NSImage>>>,
 }
 
 impl Pictures {
     /// `own` is where they are for a build that isn't in a bundle.
     pub(crate) fn new(own: &str, chosen: Option<PathBuf>) -> Pictures {
         let bundled = NSBundle::mainBundle().bundleIdentifier().and_then(|_| NSBundle::mainBundle().resourcePath());
-        Pictures { own: bundled.map_or_else(|| own.into(), |path| Path::new(&path.to_string()).join("pictures")), chosen }
+        Pictures { own: bundled.map_or_else(|| own.into(), |path| Path::new(&path.to_string()).join("pictures")), chosen, read: RefCell::default() }
     }
 
     fn file(&self, name: &str) -> Option<PathBuf> {
@@ -35,7 +40,14 @@ impl Pictures {
     }
 
     pub(crate) fn image(&self, name: &str) -> Option<Retained<NSImage>> {
-        load(&self.file(name)?)
+        if let Some(image) = self.read.borrow().get(name) {
+            return Some(image.clone());
+        }
+        let image = load(&self.file(name)?)?;
+        if !name.starts_with(CHOSEN) {
+            self.read.borrow_mut().insert(name.to_string(), image.clone());
+        }
+        Some(image)
     }
 
     /// The app's own picture with this name, for checks to choose.
@@ -103,7 +115,7 @@ mod tests {
         let (good, bad) = (folder.join("A photo.PNG"), folder.join("bad.png"));
         fs::copy(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/diary/pictures/empty.png"), &good).unwrap();
         fs::write(&bad, "not a picture").unwrap();
-        let pictures = Pictures { own: folder.clone(), chosen: Some(folder.join("chosen")) };
+        let pictures = Pictures { own: folder.clone(), chosen: Some(folder.join("chosen")), read: RefCell::default() };
         assert!(pictures.choose(&bad).is_err() && pictures.choose(&folder).is_err() && !folder.join("chosen").exists());
         let name = pictures.choose(&good).unwrap();
         assert_eq!(pictures.choose(&good), Ok(name.clone()));
@@ -119,7 +131,7 @@ mod tests {
         let folder = std::env::temp_dir().join(format!("rattlekit-web-{}", std::process::id()));
         let png = fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples/diary/pictures/empty.png")).unwrap();
         let tiff = NSBitmapImageRep::imageRepWithData(&NSData::with_bytes(&png)).unwrap().TIFFRepresentation().unwrap();
-        let pictures = Pictures { own: folder.clone(), chosen: Some(folder.clone()) };
+        let pictures = Pictures { own: folder.clone(), chosen: Some(folder.clone()), read: RefCell::default() };
         for kind in ["png", "tiff"] {
             assert!(pictures.choose_data(&NSData::with_bytes(b"not a picture"), kind).is_err() && !folder.exists());
         }
@@ -132,7 +144,7 @@ mod tests {
 
     #[test]
     fn a_name_stays_in_its_folder() {
-        let pictures = Pictures { own: "/own".into(), chosen: Some("/chosen".into()) };
+        let pictures = Pictures { own: "/own".into(), chosen: Some("/chosen".into()), read: RefCell::default() };
         assert_eq!(pictures.file("a b.png"), Some("/own/a b.png".into()));
         assert_eq!(pictures.file("chosen:1.png"), Some("/chosen/1.png".into()));
         for name in ["", "../x.png", "/etc/x", "a/../../x", ".hidden", "chosen:", "chosen:../x", "chosen:/x", "a\0b"] {

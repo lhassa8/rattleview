@@ -111,7 +111,7 @@ impl Random {
     fn act(&mut self, node: &Node) -> Option<Event> {
         let (id, item) = (node.id, node.item);
         match &node.show {
-            Show::Button { enabled: true, .. } => Some(Event::Click { id, item }),
+            Show::Button { enabled: true, .. } | Show::PictureButton { enabled: true, .. } => Some(Event::Click { id, item }),
             Show::Toggle { on, .. } => Some(Event::Toggle { id, item, on: !*on }),
             Show::Grip => Some(Event::Move { id, item, to: self.number() }),
             Show::Field { .. } if self.one_in(3) => Some(Event::Submit { id, item }),
@@ -373,6 +373,14 @@ impl Out {
             Show::Button { title, enabled } => {
                 self.word("button");
                 self.text(title);
+                self.yes(*enabled);
+            }
+            Show::PictureButton { name, words, width, height, enabled } => {
+                self.word("picture-button");
+                self.text(name);
+                self.text(words);
+                self.number(*width as u64);
+                self.number(*height as u64);
                 self.yes(*enabled);
             }
             Show::Toggle { title, on } => {

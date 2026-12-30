@@ -1,0 +1,89 @@
+//! A year on the farm, as `rk check` lives through it.
+
+use rattlekit::Step;
+
+use super::{PAUSE, PLOT, REAP, SEED, SOW};
+
+#[total]
+fn shows(text: &str) -> Step {
+    Step::Shows { text: text.to_string() }
+}
+
+#[total]
+fn seen(words: &str) -> Step {
+    Step::Picture { words: words.to_string() }
+}
+
+#[total]
+fn plot(item: u32) -> Step {
+    Step::Click { id: PLOT, item }
+}
+
+/// So many seconds, a tick each: no tick counts for more than one.
+#[total]
+fn wait(steps: &mut Vec<Step>, seconds: u32) {
+    for _ in 0..seconds {
+        steps.push(Step::Tick { ms: 1000 });
+    }
+}
+
+#[total]
+pub fn all() -> Vec<Step> {
+    let mut steps = vec![
+        shows("Spring"),
+        shows("40"),
+        seen("The vale in spring"),
+        seen("Bare soil"),
+        Step::Enabled { id: REAP, item: 0, enabled: false },
+        Step::Apart { id: PLOT, item: 40, other: SEED, other_item: 1 },
+        // One coin a seed. Clicking what grows does nothing.
+        plot(1),
+        shows("39"),
+        seen("Wheat, growing"),
+        plot(1),
+        shows("39"),
+        Step::Called { id: PLOT, item: 1, words: "Wheat, growing".to_string() },
+    ];
+    wait(&mut steps, 12);
+    steps.push(shows("1 ripe"));
+    steps.push(plot(1));
+    steps.push(shows("41"));
+    steps.push(Step::Click { id: SEED, item: 2 });
+    steps.push(shows("Sunflowers"));
+    steps.push(plot(2));
+    // Quit in the middle, and all of it is there again.
+    steps.push(Step::Reopen);
+    steps.push(shows("40"));
+    steps.push(seen("Sunflowers, growing"));
+    steps.push(shows("Wheat"));
+    steps.push(Step::Click { id: SOW, item: 0 });
+    steps.push(shows("1"));
+    // An hour's sleep is no more than a second here.
+    steps.push(Step::Tick { ms: 3_600_000 });
+    steps.push(shows("Spring"));
+    wait(&mut steps, 11);
+    steps.push(shows("Summer"));
+    steps.push(shows("39 ripe"));
+    steps.push(Step::Choose { title: "Reap All".to_string() });
+    steps.push(shows("79"));
+    steps.push(Step::Click { id: PAUSE, item: 0 });
+    steps.push(shows("Go On"));
+    steps.push(Step::Click { id: PAUSE, item: 0 });
+    wait(&mut steps, 9);
+    steps.push(plot(2));
+    steps.push(shows("83"));
+    steps.push(plot(5));
+    wait(&mut steps, 7);
+    steps.push(shows("Autumn"));
+    // The frost takes what is left.
+    wait(&mut steps, 20);
+    steps.push(shows("Winter"));
+    steps.push(seen("Snow"));
+    steps.push(Step::Enabled { id: PLOT, item: 5, enabled: false });
+    steps.push(Step::Enabled { id: SOW, item: 0, enabled: false });
+    wait(&mut steps, 20);
+    steps.push(shows("Year 2"));
+    steps.push(shows("82"));
+    steps.push(seen("Bare soil"));
+    steps
+}

@@ -1,8 +1,18 @@
 # Changes
 
+## 0.1.0-beta.2, 2026-12-29
+
+- `picture_button` is a picture that can be clicked. `examples/vale`, a small farm, is made of them.
+- `rk new` also writes `AGENTS.md` and `CLAUDE.md`, for coding agents.
+- `rk guide` and `rk reference` print the docs. The reference is new, and has all that an app can use.
+- `rk prove` says what to do when `==` on an app's own type can't be proved: `#![total(derives)]`, which new apps have.
+- `rk doctor`, `prove` and `compare` no longer say that Rattle's compiler isn't built when Docker wrongly answers that its image isn't there.
+
+An app needs no change.
+
 ## 0.1.0-beta.1, 2026-12-29
 
-The first beta. What it can do is in [the guide](docs/GUIDE.md), and what was checked in [BETA.md](BETA.md).
+The first beta. What it can do is in [the guide](docs/GUIDE.md), and what was checked in [BETA.md](docs/BETA.md).
 
 New since the examples were first proved:
 

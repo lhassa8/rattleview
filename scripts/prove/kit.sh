@@ -50,6 +50,9 @@ fi
 if [[ " ${apps[*]} " = *" countdown "* ]]; then
   start refused countdown long_sleep 'overflow_sub' 's/self.left.saturating_sub(ms)/self.left - ms/'
 fi
+if [[ " ${apps[*]} " = *" vale "* ]]; then
+  start refused vale full_barn 'invariant_of' 's/saturating_add(coins).min(MOST_COINS)/saturating_add(coins)/'
+fi
 if [[ " ${apps[*]} " = *" diary "* ]]; then
   start refused diary first_day 'overflow_sub' 's/self.shown().saturating_sub(1)/self.shown() - 1/'
 fi

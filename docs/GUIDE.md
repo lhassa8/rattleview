@@ -1,8 +1,10 @@
 # Writing an app
 
+*[The reference](REFERENCE.md) has everything that an app can use, on one page.*
+
 This builds [`examples/spending`](../examples/spending): a list of what was spent, against a budget. You need no Rattle to start. It reads like Rust, and most proofs are found for you.
 
-You need macOS on Apple silicon and Rust 1.88 or later. `rk prove` and `rk compare` also need Docker and Rattle's compiler ([how to build it](../README.md#proofs)); everything else works without them.
+You need macOS on Apple silicon and Rust 1.88 or later. `rk prove` and `rk compare` also need Docker and Rattle's compiler ([how to build it](PROOFS.md)); everything else works without them.
 
 ```bash
 cargo install --path crates/rk
@@ -11,7 +13,7 @@ cd spending
 rk run
 ```
 
-If something doesn't work, `rk doctor` says what this Mac still needs. `rk new` makes `rk.toml` (the app's name, its identifier and its version) and `src/lib.rt`, a small app that works. Change it as you read on. `rk run` builds and opens it, and names the line if something is wrong.
+If something doesn't work, `rk doctor` says what this Mac still needs. `rk new` makes `rk.toml` (the app's name, its identifier and its version) and `src/lib.rt`, a small app that works. It also writes `AGENTS.md` and `CLAUDE.md`, which tell a coding agent how to work on the app. Change it as you read on. `rk run` builds and opens it, and names the line if something is wrong.
 
 ## An app is data, and functions that always end
 
@@ -47,6 +49,7 @@ pub struct Spending {
 | `text(string)`, `styled(string, font, color)` | |
 | `picture(name, words, width, height)`, `symbol(name, words, font, color)` | |
 | `button(id, title, enabled)` | `Click` |
+| `picture_button(id, name, words, width, height, enabled)`, a picture that can be clicked | `Click` |
 | `toggle(id, title, on)`, a checkbox | `Toggle` |
 | `field(id, text, hint)`, one line | `Edit`, and `Submit` for Return |
 | `editor(id, text)`, many lines | `Edit` |
@@ -84,6 +87,7 @@ A field shows what `view` says. So an app that doesn't take what was typed has a
 - **An app's own pictures** are the files in its `pictures` folder, by name. `rk bundle` puts them in the app.
 - **`Dialog::Picture` has the user choose one.** The app gets a copy, and `Event::Pictured` brings a name for `picture`. The name still works in later runs, so save it with the rest.
 - **`symbol` shows one of Apple's SF Symbols,** such as `"star.fill"`, in a font's size and a colour.
+- **`picture_button` is a picture that can be clicked.** `examples/vale` makes a whole field of them. It looks the same when it can't be clicked, so give it another picture if that matters.
 - **`words` say what it shows,** for VoiceOver and for `Step::Picture`.
 
 A picture that isn't there shows a grey placeholder. Copies of chosen pictures are never deleted, also when the app no longer uses them.
@@ -190,7 +194,7 @@ The file is `~/Library/Application Support/IDENTIFIER/data.txt`. `rk run` has it
             Step::Holds { id: AMOUNT, item: 0, text: "450.50".to_string() },
 ```
 
-`checks` says what to do to the app, and what it then has to show. `rk check` does it on the real window, so don't type meanwhile. `Step::Reopen` quits and starts again, with what was saved. [`check.rt`](../crates/rattlekit/src/check.rt) has all the steps. Checks never touch your real data.
+`checks` says what to do to the app, and what it then has to show. `rk check` does it on the real window, so don't type meanwhile. `Step::Reopen` quits and starts again, with what was saved. [The reference](REFERENCE.md#checks) has all the steps. Checks never touch your real data.
 
 `rk shake` then uses the app at random, a thousand steps of clicking, typing, dragging, choosing and reopening. After each it compares every control with what `view` says, and at the end it looks whether memory grew. If something is wrong, it lists the last steps, and the same number after `rk shake . 1000` does them again.
 
@@ -206,6 +210,7 @@ src/lib.rt:20: this could go below what its type holds
 
 Mostly it has found a real mistake. What helps:
 
+- **Keep `#![total(derives)]` at the top of `src/lib.rt`.** `==` on a type of your own is derived code, and without this line it isn't proved.
 - **Test it first:** `if count < step { 0 } else { count - step }`.
 - **Or use what can't fail:** `saturating_sub`, `wrapping_add`, `checked_mul(10)?`, `list.get(i)`.
 - **Use `for`, not `while`.** A `for` over a list always ends. For a `while`, `rk prove` prints a proof file to fill in, with what gets smaller each time.

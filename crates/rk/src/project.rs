@@ -187,7 +187,15 @@ pub fn new(folder: &Path) -> Result<(), String> {
     }
     let settings = format!("name = \"{name}\"\nidentifier = \"com.example.{}\"\nversion = \"0.1.0\"\n", slug(name));
     Project::parse(folder, &settings)?;
-    for (file, text) in [("rk.toml", settings.as_str()), ("src/lib.rt", include_str!("new.rt")), (".gitignore", "target\n")] {
+    let files = [
+        ("rk.toml", settings.as_str()),
+        ("src/lib.rt", include_str!("new.rt")),
+        (".gitignore", "target\n"),
+        // Codex and others read the first. Claude Code reads the second, which brings in the first.
+        ("AGENTS.md", include_str!("agents.md")),
+        ("CLAUDE.md", "@AGENTS.md\n"),
+    ];
+    for (file, text) in files {
         if !folder.join(file).exists() {
             write_if_changed(&folder.join(file), text)?;
         }

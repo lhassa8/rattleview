@@ -16,7 +16,7 @@ cargo build -q --release --all-targets || exit 1
 names=() pids=()
 start() { local name=$1; shift; "$@" > "$logs/$name" 2>&1 & names+=("$name") pids+=($!); }
 start tests cargo test -q --release
-start guide scripts/guide.py
+start docs scripts/docs.py
 start clippy cargo clippy -q --release --all-targets -- -D warnings
 [ "${2:-}" ] && start model scripts/prove-model.sh "$2" "$1/antt"
 [ "${1:-}" ] && start corpus scripts/corpus.py "$1/rattle"

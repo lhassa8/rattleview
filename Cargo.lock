@@ -29,7 +29,7 @@ dependencies = [
 
 [[package]]
 name = "gate"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "rattle-erase",
  "rattlekit",
@@ -213,18 +213,18 @@ dependencies = [
 
 [[package]]
 name = "rattle-erase"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 
 [[package]]
 name = "rattlekit"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "rattle-erase",
 ]
 
 [[package]]
 name = "rattlekit-mac"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "block2",
  "libc",
@@ -237,7 +237,7 @@ dependencies = [
 
 [[package]]
 name = "rk"
-version = "0.1.0-beta.1"
+version = "0.1.0-beta.2"
 dependencies = [
  "rattle-erase",
 ]

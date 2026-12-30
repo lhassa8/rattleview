@@ -6,7 +6,7 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSDragOperation, NSDraggingInfo, NSPasteboardWriting, NSTableViewDropOperation,
-    NSBorderType, NSButton, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenuItem,
+    NSBorderType, NSButton, NSButtonCell, NSCellImagePosition, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenuItem,
     NSOutlineView, NSScrollView, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
@@ -31,6 +31,7 @@ pub(crate) enum Native {
     Grip(Retained<Grip>),
     /// A picture or a symbol.
     Picture(Retained<NSImageView>),
+    /// Also one that is a picture.
     Button(Retained<NSButton>),
     Toggle(Retained<NSButton>),
     Field(Retained<NSTextField>, Retained<Target>),
@@ -332,6 +333,11 @@ pub(crate) fn symbol_image(name: &str, words: &str) -> Option<Retained<NSImage>>
     NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), Some(&NSString::from_str(words)))
 }
 
+/// A picture of the app's, or a grey sign that it isn't there.
+fn picture_image(name: &str) -> Option<Retained<NSImage>> {
+    shell().and_then(|s| s.pictures.image(name)).or_else(|| symbol_image("photo", ""))
+}
+
 pub(crate) fn font_of(font: Font) -> Retained<NSFont> {
     // SAFETY: AppKit's own constants.
     let (regular, semibold) = unsafe { (NSFontWeightRegular, NSFontWeightSemibold) };
@@ -377,8 +383,7 @@ impl Native {
                 // Reading a photo again takes a while.
                 let named = NSString::from_str(name);
                 if view.image().is_none() || view.identifier().as_deref() != Some(&*named) {
-                    let image = shell().and_then(|s| s.pictures.image(name));
-                    view.setImage(image.or_else(|| symbol_image("photo", "")).as_deref());
+                    view.setImage(picture_image(name).as_deref());
                     view.setIdentifier(Some(&named));
                 }
                 view.setAccessibilityLabel(Some(&NSString::from_str(words)));
@@ -394,6 +399,15 @@ impl Native {
             (Native::Button(button), Show::Button { title, enabled }) => {
                 button.setTitle(&NSString::from_str(title));
                 button.setEnabled(*enabled);
+            }
+            (Native::Button(button), Show::PictureButton { name, words, enabled, .. }) => {
+                let named = NSString::from_str(name);
+                if button.identifier().as_deref() != Some(&*named) {
+                    button.setImage(picture_image(name).as_deref());
+                    button.setIdentifier(Some(&named));
+                }
+                button.setEnabled(*enabled);
+                button.setAccessibilityLabel(Some(&NSString::from_str(words)));
             }
             (Native::Toggle(button), Show::Toggle { title, on }) => {
                 button.setTitle(&NSString::from_str(title));
@@ -447,7 +461,7 @@ impl Native {
         let own = match show {
             _ if !called.is_empty() => Some(called),
             Show::Grip => Some("Move"),
-            Show::Picture { words, .. } | Show::Symbol { words, .. } => Some(words.as_str()),
+            Show::Picture { words, .. } | Show::PictureButton { words, .. } | Show::Symbol { words, .. } => Some(words.as_str()),
             _ => None,
         };
         view.setAccessibilityLabel(own.map(NSString::from_str).as_deref());
@@ -532,6 +546,19 @@ impl Native {
                 let button = button(title, false);
                 button.setEnabled(*enabled);
                 Native::Button(button)
+            }
+            Show::PictureButton { .. } => {
+                let button = button("", false);
+                button.setBordered(false);
+                button.setImagePosition(NSCellImagePosition::ImageOnly);
+                button.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);
+                if let Some(cell) = button.cell().and_then(|cell| cell.downcast::<NSButtonCell>().ok()) {
+                    // The app has a picture of its own for what can't be clicked, if it wants one.
+                    cell.setImageDimsWhenDisabled(false);
+                }
+                let native = Native::Button(button);
+                native.show(node);
+                native
             }
             Show::Toggle { title, on } => {
                 let button = button(title, true);
