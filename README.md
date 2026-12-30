@@ -35,7 +35,7 @@ RattleView adds that part, for people who want to try the language now:
 
 ## Your first app
 
-You need a Mac with Apple silicon, macOS 14 or later, Xcode's command line tools, and [Rust](https://rustup.rs) 1.88 or later.
+You need a Mac with Apple silicon, macOS 14 or later (so far it has only been tried on 27), Xcode's command line tools, and [Rust](https://rustup.rs) 1.88 or later.
 
 ```bash
 git clone https://github.com/lhassa8/rattleview && cd rattleview
@@ -255,4 +255,8 @@ Rattle's compiler doesn't make Mac programs. So the kit takes the contracts out 
 
 You are early, and so is this. What helps most is an app that you tried to make and couldn't, or an answer from `rk prove` that left you stuck. Send what `rk doctor` prints with it, and the app if you can.
 
-This is a beta, and private for now. It has no licence yet, so it isn't for passing on. [CHANGELOG.md](CHANGELOG.md) says what is new, and [BETA.md](docs/BETA.md) what was checked.
+This is a beta. [CHANGELOG.md](CHANGELOG.md) says what is new, and [BETA.md](docs/BETA.md) what was checked.
+
+## Licence
+
+[Apache 2.0](LICENSE), the same as Rattle: use it, change it, and sell what you make with it. The film and its music aren't part of that. They're the author's, with all rights reserved, as [NOTICE](NOTICE) says.

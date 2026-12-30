@@ -152,7 +152,7 @@ Views that come and go, our own layout, menus, dialogs, outlines, a text editor,
 
 What it doesn't do yet:
 
-- **File panels are only half checked.** `rk check` opens the real one, but then chooses a file around it: AppKit runs it in another process. the owner saved and opened a list by hand in the notarised to-do app, and both work.
+- **File panels are only half checked.** `rk check` opens the real one, but then chooses a file around it: AppKit runs it in another process. The owner saved and opened a list by hand in the notarised to-do app, and both work.
 - **Typing is checked from AppKit's `insertText` and `setMarkedText` on,** not from the keyboard. So an input method's calls are checked (phase 5), and a real one, for Japanese say, wasn't tried.
 - **Long lists of controls are slow.** Adding a row to 1,000 rows of three controls takes about 42 ms, some of it the menu's own. A long list belongs in a table, which has no such limit but only shows text.
 
@@ -187,7 +187,7 @@ What it doesn't show:
 
 Signing, notarising, and updates. Needs the owner.
 
-`rk ship FOLDER PROFILE` is written: it bundles the app, signs it with the Developer ID certificate and the hardened runtime, has the signed app check itself, sends it to Apple, staples the answer to it and zips it. Apple accepted the to-do app on 2026-12-29. Its zip, unpacked and marked as downloaded, passes Gatekeeper's assessment (`spctl`) and the app's 52 steps on the Mac that made it. the owner then opened it on another Mac. `rk` never sees the login, which `notarytool` keeps in the keychain.
+`rk ship FOLDER PROFILE` is written: it bundles the app, signs it with the Developer ID certificate and the hardened runtime, has the signed app check itself, sends it to Apple, staples the answer to it and zips it. Apple accepted the to-do app on 2026-12-29. Its zip, unpacked and marked as downloaded, passes Gatekeeper's assessment (`spctl`) and the app's 52 steps on the Mac that made it. It then opened on another Mac. `rk` never sees the login, which `notarytool` keeps in the keychain.
 
 Updates aren't started. They need a public place to download from, and so the owner's decision.
 
@@ -234,7 +234,7 @@ What it doesn't do:
 - **A row moves while it's dragged.** Its `grip` sends `Event::Move` each time that it passes the middle of others. That works since a control that goes elsewhere stays the same one, so AppKit goes on sending it the mouse.
 - **VoiceOver reads the rows in their new order,** which the shell sorts AppKit's views into.
 
-**Check:** the to-do list's steps drag rows both ways with the caret in one, and drop files, and the diary's drop a picture on its text. They go through AppKit's own calls and mouse events, but those are made up. the owner then dragged a row, and a photo from the Finder, by hand, and both work. All examples are proved, and agree in their two builds.
+**Check:** the to-do list's steps drag rows both ways with the caret in one, and drop files, and the diary's drop a picture on its text. They go through AppKit's own calls and mouse events, but those are made up. The owner then dragged a row, and a photo from the Finder, by hand, and both work. All examples are proved, and agree in their two builds.
 
 What it doesn't do: drag anything out of an app or between two apps.
 
@@ -268,7 +268,7 @@ What it doesn't do: drag anything out of an app or between two apps.
 
 **Check:** `vale` passes its steps, is proved, and agrees in its two builds. A copy whose barn has no limit is refused. No agent other than the one that wrote it has tried `AGENTS.md` yet.
 
-## Undecided
+## Licence and name
 
-- **A licence.** None is given yet. Rattle is Apache-2.0. No code of Rattle's or Ferrokit's is copied here.
-- **The name.** "Rattle" is Anthropic's, so ask before anything public carries it.
+- **The licence** is Apache 2.0, as Rattle's is. The film and its music are left out of it (`NOTICE`). No code of Rattle's or Ferrokit's is copied here.
+- **The name.** "Rattle" is Anthropic's, and the licence of Rattle gives no right to it. We could be asked for another.

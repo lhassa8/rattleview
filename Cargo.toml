@@ -8,6 +8,7 @@ version = "0.1.0-beta.2"
 rust-version = "1.88"
 edition = "2024"
 publish = false
+license = "Apache-2.0"
 
 # Rattle proves its operators in range and checks nothing at run time. Until
 # (and even after) those proofs are run, a build here checks them all.

@@ -3,6 +3,7 @@
 ## Not yet in a version
 
 - **The kit is now called RattleView.** It was Rattlekit, and other projects are called that. In an app, write `use rattleview::` for `use rattlekit::`. The command is still `rk`. An app's saved data stays, as long as its `identifier` in `rk.toml` does. Those of the examples changed, so they start with nothing saved.
+- The licence is Apache 2.0. The film and its music are left out of it.
 - The film and the README are about the kit itself. The film's app is in `docs/film/tea`.
 - The README is for people who want to try Rattle on an app: what it's for, a tour of what the proofs catch, and what there isn't yet.
 
