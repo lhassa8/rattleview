@@ -22,7 +22,8 @@ fn container(project: &Project, made: Option<&Path>) -> Result<Command, String> 
     }
     let full = |path: &Path| fs::canonicalize(path).map(|p| p.display().to_string()).map_err(|e| format!("{}: {e}", path.display()));
     let mut command = Command::new("docker");
-    command.args(["run", "--rm", "--init", "-v", "rattle-build:/work"]);
+    // Neither the compiler nor what it reads needs a network, so there is none.
+    command.args(["run", "--rm", "--init", "--network", "none", "-v", "rattle-build:/work"]);
     command.args(["-v", &format!("{}:/repo:ro", full(&Path::new(CRATES).join(".."))?), "-v", &format!("{}:/app:ro", full(&project.folder)?)]);
     if let Some(made) = made {
         command.args(["-v", &format!("{}:/made:ro", full(made)?)]);
@@ -31,7 +32,7 @@ fn container(project: &Project, made: Option<&Path>) -> Result<Command, String> 
     for (name, value) in [("REPO", "/repo"), ("OUT", "/work/prove"), ("CHECKOUT", compiler), ("RATTLE", &format!("{compiler}/build/rattle"))] {
         command.args(["-e", &format!("{name}={value}")]);
     }
-    command.arg("rattle-build");
+    command.arg(doctor::IMAGE);
     Ok(command)
 }
 

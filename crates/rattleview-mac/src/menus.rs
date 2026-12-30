@@ -5,7 +5,7 @@ use objc2::runtime::Sel;
 use objc2::{MainThreadMarker, MainThreadOnly, sel};
 use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
 use objc2_foundation::{NSProcessInfo, NSString};
-use rattleview::Menu;
+use rattleview::{Item, Menu};
 
 use crate::views::{Target, keep};
 
@@ -64,7 +64,13 @@ fn own(menu: &Menu, mtm: MainThreadMarker) -> Retained<NSMenu> {
     let native = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(&menu.title));
     // The app says which can be chosen.
     native.setAutoenablesItems(false);
-    for item in &menu.items {
+    fill(&native, &menu.items, mtm);
+    native
+}
+
+/// Adds the app's own items.
+pub(crate) fn fill(native: &NSMenu, items: &[Item], mtm: MainThreadMarker) {
+    for item in items {
         if item.title.is_empty() {
             native.addItem(&NSMenuItem::separatorItem(mtm));
             continue;
@@ -79,13 +85,14 @@ fn own(menu: &Menu, mtm: MainThreadMarker) -> Retained<NSMenu> {
         choice.setEnabled(item.enabled);
         keep(&choice, &target);
     }
-    native
 }
 
 /// Chooses the app's own item with this title: whether there is one that can be chosen.
 pub(crate) fn choose(title: &str, mtm: MainThreadMarker) -> bool {
-    let Some(bar) = NSApplication::sharedApplication(mtm).mainMenu() else { return false };
-    for menu in bar.itemArray().iter().filter_map(|item| item.submenu()) {
+    let bar = NSApplication::sharedApplication(mtm).mainMenu();
+    let mut all: Vec<Retained<NSMenu>> = bar.iter().flat_map(|bar| bar.itemArray()).filter_map(|item| item.submenu()).collect();
+    all.extend(crate::shell().and_then(|shell| shell.bar.menu()));
+    for menu in all {
         for (at, item) in menu.itemArray().iter().enumerate() {
             // The Mac's own items have another action, such as Quit.
             if item.title().to_string() == title && item.action() == Some(sel!(choose:)) {

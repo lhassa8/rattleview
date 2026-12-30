@@ -20,7 +20,7 @@ impl Random {
 
     fn view(&mut self, depth: u32) -> View {
         let id = self.below(2) as u32;
-        let view = match self.below(if depth == 0 { 8 } else { 11 }) {
+        let view = match self.below(if depth == 0 { 12 } else { 15 }) {
             0 => text(self.word()),
             1 => button(id, &self.word(), self.below(2) == 0),
             2 => toggle(id, &self.word(), self.below(2) == 0),
@@ -29,10 +29,14 @@ impl Random {
             5 => editor(id, &self.word()),
             6 => outline(id, vec![line(id, 0, &self.word())]),
             7 => space(),
-            8 => scroll(id, self.view(depth - 1)),
+            8 => slider(id, self.below(3) as u32, 0, 2),
+            9 => popup(id, vec![self.word()], self.below(2) as usize),
+            10 => tabs(id, vec![self.word()], self.below(2) as usize),
+            11 => drawing(id, &self.word(), 10, 10 + self.below(2) as u32, vec![oval(0, 0, self.below(3) as u32, 5, Color::Blue)]),
+            12 => scroll(id, self.view(depth - 1)),
             kind => {
                 let children = (0..self.below(4)).map(|_| self.view(depth - 1)).collect();
-                if kind == 9 { column(children) } else { row(children) }
+                if kind == 13 { column(children) } else { row(children) }
             }
         };
         view.of(self.below(3) as u32)

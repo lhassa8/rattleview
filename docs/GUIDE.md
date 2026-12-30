@@ -241,4 +241,4 @@ An invariant is about numbers and lists as mathematics has them: `≤`, `≡` fo
 
 ## What there isn't yet
 
-Dragging things out of an app, drawing of your own, the network, or updates.
+Dragging things out of an app, sound, the network, or updates. Two things that the guide didn't need are in [the reference](REFERENCE.md): drawing, which `examples/sketch` shows, and living in the menu bar, which `examples/water` does.

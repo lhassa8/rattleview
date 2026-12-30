@@ -1,0 +1,90 @@
+//! What an app draws, as plain data. Places are in points, from a drawing's top left corner.
+
+use crate::view::{Color, Font};
+
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+pub struct Point {
+    pub x: i32,
+    pub y: i32,
+}
+
+/// Where a text's `x` is in it.
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+pub enum Align {
+    Left,
+    Middle,
+    Right,
+}
+
+/// One thing in a drawing. Each covers those before it, and nothing shows outside the drawing.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub enum Shape {
+    /// With corners as round as said.
+    Rectangle { x: i32, y: i32, width: u32, height: u32, round: u32, color: Color },
+    /// As large as fits in this rectangle.
+    Oval { x: i32, y: i32, width: u32, height: u32, color: Color },
+    /// From each point to the next. A single point is a dot.
+    Path { points: Vec<Point>, thick: u32, color: Color },
+    /// All that is between these points.
+    Area { points: Vec<Point>, color: Color },
+    /// One line of text, whose top is at `y`.
+    Words { text: String, x: i32, y: i32, align: Align, font: Font, color: Color },
+    /// A picture, as `picture` has it, as large as it can be in this rectangle.
+    Image { name: String, x: i32, y: i32, width: u32, height: u32 },
+}
+
+/// A key that the user pressed in a drawing. The Tab key goes to the next control instead, and
+/// those with ⌘ are the menus'.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub enum Key {
+    Up,
+    Down,
+    Left,
+    Right,
+    Return,
+    Escape,
+    Delete,
+    /// What the key types, such as "a", "A" or " ".
+    Text { text: String },
+}
+
+#[total]
+pub fn point(x: i32, y: i32) -> Point {
+    Point { x, y }
+}
+
+#[total]
+pub fn rectangle(x: i32, y: i32, width: u32, height: u32, color: Color) -> Shape {
+    Shape::Rectangle { x, y, width, height, round: 0, color }
+}
+
+/// A rectangle whose corners are round, as a circle of this radius is.
+#[total]
+pub fn rounded(x: i32, y: i32, width: u32, height: u32, round: u32, color: Color) -> Shape {
+    Shape::Rectangle { x, y, width, height, round, color }
+}
+
+#[total]
+pub fn oval(x: i32, y: i32, width: u32, height: u32, color: Color) -> Shape {
+    Shape::Oval { x, y, width, height, color }
+}
+
+#[total]
+pub fn path(points: Vec<Point>, thick: u32, color: Color) -> Shape {
+    Shape::Path { points, thick, color }
+}
+
+#[total]
+pub fn area(points: Vec<Point>, color: Color) -> Shape {
+    Shape::Area { points, color }
+}
+
+#[total]
+pub fn words(text: &str, x: i32, y: i32, align: Align, font: Font, color: Color) -> Shape {
+    Shape::Words { text: text.to_string(), x, y, align, font, color }
+}
+
+#[total]
+pub fn image(name: &str, x: i32, y: i32, width: u32, height: u32) -> Shape {
+    Shape::Image { name: name.to_string(), x, y, width, height }
+}

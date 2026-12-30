@@ -38,6 +38,7 @@ Mac apps written in Rattle.
 
   rk guide           prints the guide: one app, step by step
   rk reference       prints all that an app can use, on one page
+  rk setup           gets what `rk prove` and `rk compare` need, once
   rk doctor          says what is missing on this Mac, and how to get it
   rk --version
 
@@ -59,6 +60,7 @@ fn main() -> ExitCode {
         ["guide"] => print(include_str!("../../../docs/GUIDE.md")),
         ["reference"] => print(include_str!("../../../docs/REFERENCE.md")),
         ["doctor"] => doctor::doctor(),
+        ["setup"] => doctor::setup(),
         ["new", folder] => project::new(Path::new(folder)),
         ["run"] => run(".", false),
         ["run", folder] => run(folder, false),

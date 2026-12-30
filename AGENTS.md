@@ -3,7 +3,7 @@
 A kit for native Mac apps whose logic is written in Rattle, Anthropic's Rust-like language with proofs.
 
 **Two jobs, two places to start:**
-- **Writing an app with the kit?** Make a folder with `rk new FOLDER` and follow the `AGENTS.md` in it. Don't add your app to this repository. [docs/REFERENCE.md](docs/REFERENCE.md) is the whole API, and [examples/](examples) are seven apps that are proved.
+- **Writing an app with the kit?** Make a folder with `rk new FOLDER` and follow the `AGENTS.md` in it. Don't add your app to this repository. [docs/REFERENCE.md](docs/REFERENCE.md) is the whole API, and [examples/](examples) are nine apps that are proved.
 - **Changing the kit itself?** Read on.
 
 ## The parts

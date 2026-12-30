@@ -21,11 +21,11 @@ def need(name, where, what=None):
     names += 1
     if not re.search(rf"(?<![\w]){re.escape(name)}(?![\w])", reference):
         bad.append(f"docs/REFERENCE.md doesn't name {what or name}, of {where}")
-exported = re.findall(r"^pub use crate::(app|check|time|view)::(?:\{([^}]*)\}|(\w+));", (kit / "lib.rt").read_text(), re.M)
+exported = re.findall(r"^pub use crate::(app|check|draw|time|view)::(?:\{([^}]*)\}|(\w+));", (kit / "lib.rt").read_text(), re.M)
 for module, several, one in exported:
     text = (kit / f"{module}.rt").read_text()
     for name in (several or one).split(", "):
-        if name in ("Node", "Show", "Line", "Item"):        # What the functions make. An app has no need of their names.
+        if name in ("Node", "Show", "Shape", "Line", "Item"):        # What the functions make. An app has no need of their names.
             continue
         need(name, module)
         enum = re.search(rf"^pub enum {name} \{{\n(.*?)^\}}", text, re.M | re.S)

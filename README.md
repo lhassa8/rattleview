@@ -27,11 +27,11 @@ RattleView adds that part, for people who want to try the language now:
 - **You write the app in Rattle.** Its data, what happens on a click, and what the window shows are all `.rt` files.
 - **You get a native Mac app.** The buttons, tables, text editors, menus, dialogs, drag and drop, dark mode and VoiceOver are the Mac's own. It runs on Apple silicon, with no Linux and no browser in it.
 - **You can have all of it proved.** `rk prove` gives your app to Rattle's real compiler, and tells you in plain words which line it doesn't believe.
-- **You can start today.** Making, running and testing an app needs only Rust, and takes minutes. The proofs need a longer setup, which can wait.
+- **You can start today.** Making, running and testing an app needs only Rust, and takes minutes. The proofs need Docker and one more command.
 
 **It's for you if** you're curious about Rattle and would rather learn it on an app than on a command-line program, if you know Rust and wonder what proofs add, or if you want a coding agent to write an app and something stricter than tests to check it.
 
-**It isn't for you yet if** you need Windows or Linux, want to draw your own graphics, need the network, or are about to ship something that people depend on. Rattle is a research preview, and this is a beta.
+**It isn't for you yet if** you need Windows or Linux, need the network or sound, or are about to ship something that people depend on. Rattle is a research preview, and this is a beta.
 
 ## Your first app
 
@@ -159,9 +159,18 @@ counter/src/lib.rt:27: Rattle can't prove `returns`
 
 ### What the proofs need
 
-`rk prove` and `rk compare` run Rattle's own compiler, in Docker. Anthropic gives it as source only, so you build it once: **some hours, about 25 GB of disk, and 18 GB of memory for Docker**. [PROOFS.md](docs/PROOFS.md) has the steps. The first proof then takes about 12 minutes, for Rattle's own library, and after that an app takes 10 to 30 seconds.
+`rk prove` and `rk compare` run Rattle's own compiler, in Docker. With Docker open, one command gets it:
 
-Until then, everything else here works, and your app is *checked*, but not proved.
+```bash
+rk setup                          # once: about 100 MB, and half a minute
+rk prove ~/hello
+```
+
+The first proof takes about 18 minutes, for Rattle's own library, and after that an app takes 10 to 30 seconds.
+
+Anthropic gives the compiler as source only. `rk setup` downloads one that somebody else built. Two people built it on their own and got the same file, byte for byte. The kit takes no other, and runs it only in Docker, with the network off. If you'd rather trust nobody's build, [PROOFS.md](docs/PROOFS.md) says how to make your own, which takes some hours.
+
+Without that, everything else here works, and your app is *checked*, but not proved.
 
 ## The commands
 
@@ -171,12 +180,13 @@ Until then, everything else here works, and your app is *checked*, but not prove
 | `rk run` | builds and opens it. Errors name the line in your `.rt` file |
 | `rk check` | has the app check itself: real clicks and typing in its real window |
 | `rk shake` | uses it at random, and compares every control with what the app says |
+| `rk setup` | gets Rattle's compiler, once, for the next two |
 | `rk prove` | proves that nothing in it can panic, overflow or run forever, and its invariants |
 | `rk compare` | sends 100,000 random events to Rattle's build and the Mac's. Both have to show the same |
 | `rk bundle`, `rk ship` | makes a `.app`; signs and notarises it |
 | `rk guide`, `rk reference` | prints the docs that belong to this version |
 
-All but `rk prove` and `rk compare` work right away. Those two need Docker and Rattle's own compiler, which takes [some hours to build, once](docs/PROOFS.md).
+All but `rk prove` and `rk compare` work right away. Those two need Docker and `rk setup`.
 
 ## With a coding agent
 
@@ -191,9 +201,11 @@ Try it: run `rk new ~/tea`, start your agent in that folder, and ask for *a tea 
 
 ## Examples
 
-Seven apps to run, take apart and copy from, of about 90 to 510 lines each. All are proved. `rk run examples/todo` opens one.
+Nine apps to run, take apart and copy from, of about 90 to 510 lines each. All are proved. `rk run examples/todo` opens one.
 
 <img src="docs/media/examples.jpg" width="880" alt="Six example apps: to-do, diary, spending, counter, notes and countdown">
+
+<img src="docs/media/drawing.jpg" width="880" alt="Two more: Sketch, with a drawing of a snake in the sun, and Water, with a glass that fills up and a chart of the week">
 
 | | Shows how to use |
 |---|---|
@@ -204,19 +216,23 @@ Seven apps to run, take apart and copy from, of about 90 to 510 lines each. All 
 | [`countdown`](examples/countdown) | time that stays right when the Mac sleeps |
 | [`diary`](examples/diary) | the date, and pictures that the user chooses or drops |
 | [`vale`](examples/vale) | pictures that can be clicked, a timer, a game's rules as invariants |
+| [`sketch`](examples/sketch) | drawing by mouse and by keys, a slider, a pop-up menu |
+| [`water`](examples/water) | an app that lives in the menu bar, tabs, a chart |
 
 ## What you can build with it
 
 | There is | There isn't yet |
 |---|---|
-| text, buttons, checkboxes, fields, text editors | sliders, pop-up menus, tabs |
-| tables of a million rows, outlines, lists whose rows can be dragged | drawing of your own |
-| pictures, SF Symbols, pictures that can be clicked | sound, video |
-| several windows, menus with shortcuts, questions, opening and saving files | menu bar apps |
-| files and pictures dropped on a window | dragging things out of an app |
-| timers, the date and the time of day | the network |
-| saved data, with the last ten days kept | updates |
-| a signed and notarised `.app`, with your own Apple Developer account | the App Store, Intel Macs |
+| text, buttons, checkboxes, sliders, pop-up menus, tabs, fields, text editors | sound, video |
+| tables of a million rows, outlines, lists whose rows can be dragged | dragging things out of an app |
+| your own drawing with the mouse and the keys: charts, boards, games | the network |
+| pictures, SF Symbols, pictures that can be clicked | updates |
+| several windows, menus with shortcuts, questions, opening and saving files | the App Store, Intel Macs |
+| apps that live in the menu bar | |
+| files and pictures dropped on a window | |
+| timers, the date and the time of day | |
+| saved data, with the last ten days kept | |
+| a signed and notarised `.app`, with your own Apple Developer account | |
 
 ## How it works
 
@@ -233,7 +249,7 @@ Rattle's compiler doesn't make Mac programs. So the kit takes the contracts out 
 
 **Do I have to know Rattle?** No. If you know some Rust, you can read every example. Most proofs are found for you, and when one isn't, the answer names the line and mostly what to do.
 
-**Do I have to write proofs?** Not for the basics. None of the seven examples has a proof written by hand. You write `#[total]` and, if you like, promises.
+**Do I have to write proofs?** Not for the basics. None of the nine examples has a proof written by hand. You write `#[total]` and, if you like, promises.
 
 **Is it still Rattle if rustc builds it?** The source is, and Rattle's own compiler has to accept it for a proof. The Mac program is rustc's. `rk compare` is there because those are two builds: it sends both the same 100,000 random events, and they have to show the same.
 

@@ -13,8 +13,9 @@ use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint};
-use rattleview::{App, Dialog, Drops, Event, Extra, Menu, Time, View};
+use rattleview::{App, Dialog, Drops, Event, Extra, Menu, Status, Time, View};
 
+mod canvas;
 pub mod checks;
 mod clock;
 mod dialogs;
@@ -25,6 +26,7 @@ mod outline;
 mod pane;
 mod pictures;
 mod shake;
+mod status;
 mod steps;
 mod store;
 mod views;
@@ -39,6 +41,7 @@ trait Core {
     fn cell(&self, table: u32, row: usize, column: usize) -> String;
     fn menus(&self) -> Vec<Menu>;
     fn dialog(&self) -> Option<Dialog>;
+    fn status(&self) -> Option<Status>;
     fn save(&self) -> Option<String>;
     fn windows(&self) -> Vec<Extra>;
     fn drops(&self, window: Option<u32>) -> Drops;
@@ -64,6 +67,10 @@ impl<A: App> Core for A {
 
     fn dialog(&self) -> Option<Dialog> {
         App::dialog(self)
+    }
+
+    fn status(&self) -> Option<Status> {
+        App::status(self)
     }
 
     fn save(&self) -> Option<String> {
@@ -100,6 +107,7 @@ pub(crate) struct Shell {
     pub(crate) used: Cell<Option<u32>>,
     menus: RefCell<Vec<Menu>>,
     dialogs: dialogs::Dialogs,
+    pub(crate) bar: status::Bar,
     waiting: RefCell<VecDeque<Event>>,
     draining: Cell<bool>,
     /// How many controls were made so far.
@@ -129,14 +137,14 @@ pub(crate) fn send(event: Event) {
             // The queue isn't borrowed while the app runs.
             let next = shell.waiting.borrow_mut().pop_front();
             let Some(event) = next else { break };
-            let typed_in = match &event {
-                Event::Edit { id, item, .. } => Some((*id, *item)),
+            let used = match &event {
+                Event::Edit { id, item, .. } | Event::Toggle { id, item, .. } | Event::Slide { id, item, .. } | Event::Choose { id, item, .. } => Some((*id, *item)),
                 _ => None,
             };
             shell.tell_time(&event);
             shell.core.borrow_mut().update(event);
             shell.show();
-            if let Some((id, item)) = typed_in {
+            if let Some((id, item)) = used {
                 shell.correct(id, item);
             }
         }
@@ -153,6 +161,7 @@ impl Shell {
         self.main.show(view);
         self.show_extras();
         self.show_menus();
+        self.show_status();
         self.show_dialog();
         let timer = self.core.borrow().timer();
         self.clock.set(timer);
@@ -186,8 +195,29 @@ impl Shell {
                 let corner = before.cascadeTopLeftFromPoint(NSPoint::new(0.0, 0.0));
                 pane.window.cascadeTopLeftFromPoint(corner);
             }
-            pane.window.makeKeyAndOrderFront(None);
+            self.come(&pane);
             self.used.set(Some(id));
+        }
+    }
+
+    /// Shows a window in front of all others.
+    fn come(&self, pane: &Pane) {
+        if self.bar.is_home() && !self.clock.is_stopped() {
+            // Nothing else does that for an app that isn't in the Dock.
+            NSApplication::sharedApplication(pane.window.mtm()).activate();
+        }
+        pane.window.makeKeyAndOrderFront(None);
+    }
+
+    /// Opens the first window, which is shut at times if the app lives in the menu bar.
+    pub(crate) fn come_back(&self) {
+        self.come(&self.main);
+    }
+
+    fn show_status(&self) {
+        let status = self.core.borrow().status();
+        if self.bar.show(status, self.main.window.mtm()) && !self.main.window.isVisible() {
+            self.come_back();
         }
     }
 
@@ -217,8 +247,8 @@ impl Shell {
         }
     }
 
-    /// The app may not take what was typed. Its view then needn't change at
-    /// all, but the control has the typed text.
+    /// The app may not take what was typed or chosen. Its view then needn't change at
+    /// all, but the control has what the user did.
     fn correct(&self, id: u32, item: u32) {
         if let Some(pane) = self.pane_of(id, item) {
             pane.correct(id, item);
@@ -286,6 +316,9 @@ impl Shell {
         let dialog = self.core.borrow().dialog();
         let panes = self.panes();
         let pane = panes.iter().find(|p| p.id == self.used.get()).unwrap_or(&self.main);
+        if dialog.is_some() && !pane.window.isVisible() {
+            self.come(pane);
+        }
         self.dialogs.show(dialog, &pane.window);
     }
 
@@ -307,6 +340,15 @@ define_class!(
         /// Closing the first window quits too, though others are open (`pane`).
         #[unsafe(method(applicationShouldTerminateAfterLastWindowClosed:))]
         fn quits_with_its_window(&self, _app: &NSApplication) -> bool {
+            shell().is_none_or(|shell| !shell.bar.is_home())
+        }
+
+        /// The user opened the app again, though it runs.
+        #[unsafe(method(applicationShouldHandleReopen:hasVisibleWindows:))]
+        fn opens_again(&self, _app: &NSApplication, _visible: bool) -> bool {
+            if let Some(shell) = shell() {
+                shell.come_back();
+            }
             true
         }
 
@@ -356,6 +398,7 @@ fn open<A: App + 'static>(store: store::Store, clock: clock::Clock, pictures: &s
         used: Cell::new(None),
         menus: RefCell::new(menus),
         dialogs: dialogs::Dialogs::default(),
+        bar: status::Bar::default(),
         waiting: RefCell::default(),
         draining: Cell::new(false),
         made,
@@ -369,7 +412,10 @@ fn open<A: App + 'static>(store: store::Store, clock: clock::Clock, pictures: &s
     shell.draining.set(false);
     // Now that its least size is known.
     shell.put_main();
-    shell.main.window.makeKeyAndOrderFront(None);
+    // Checks need its controls on the screen.
+    if !shell.bar.is_home() || shell.clock.is_stopped() {
+        shell.main.window.makeKeyAndOrderFront(None);
+    }
     shell.store.say_trouble();
     (app, shell)
 }

@@ -1,0 +1,270 @@
+//! A sheet to draw on, with the mouse or with the keys.
+
+#![total(derives)]
+
+use rattleview::{Align, App, Color, Event, Font, Item, Key, Menu, Point, Shape, Step, View, Window, button, column, drawing, item, menu, oval, path, point, popup, rectangle, row, slider, space, text, words};
+
+const SHEET: u32 = 1;
+const COLOR: u32 = 2;
+const THICK: u32 = 3;
+const UNDO: u32 = 4;
+const CLEAR: u32 = 5;
+
+const WIDTH: u32 = 560;
+const HEIGHT: u32 = 360;
+const THICKEST: u32 = 40;
+/// How far an arrow key moves the pen.
+const STEP: i32 = 10;
+
+#[derive(Clone, Drop)]
+struct Line {
+    color: usize,
+    thick: u32,
+    points: Vec<Point>,
+}
+
+#[derive(Drop)]
+pub struct Sketch {
+    lines: Vec<Line>,
+    color: usize,
+    thick: u32,
+    /// Where the keys have the pen, once one was used.
+    pen: Option<Point>,
+    /// Whether the last line still grows.
+    down: bool,
+    ghost thick_enough: { (1 ≤ thick) × (thick ≤ 40) },
+}
+
+/// What `rk` runs.
+pub type Main = Sketch;
+
+#[total]
+fn names() -> Vec<String> {
+    vec!["Black".to_string(), "Red".to_string(), "Orange".to_string(), "Green".to_string(), "Blue".to_string(), "Purple".to_string()]
+}
+
+#[total]
+fn color(at: usize) -> Color {
+    match at {
+        1 => Color::Red,
+        2 => Color::Orange,
+        3 => Color::Green,
+        4 => Color::Blue,
+        5 => Color::Purple,
+        // White in dark mode, as the sheet is black then.
+        _ => Color::Normal,
+    }
+}
+
+/// The nearest place on the sheet.
+#[total]
+fn on_sheet(x: i32, y: i32) -> Point {
+    point(x.max(0).min(WIDTH as i32), y.max(0).min(HEIGHT as i32))
+}
+
+impl Sketch {
+    #[total]
+    fn begin(&mut self, at: Point) {
+        self.lines.push(Line { color: self.color, thick: self.thick, points: vec![at] });
+        self.down = true;
+    }
+
+    #[total]
+    fn go_on(&mut self, at: Point) {
+        if self.down {
+            if let Some(line) = self.lines.last_mut() {
+                line.points.push(at);
+            }
+        }
+    }
+
+    #[total]
+    fn move_pen(&mut self, x: i32, y: i32) {
+        let from = self.pen.unwrap_or(point(WIDTH as i32 / 2, HEIGHT as i32 / 2));
+        let to = on_sheet(from.x.saturating_add(x), from.y.saturating_add(y));
+        self.pen = Some(to);
+        self.go_on(to);
+    }
+
+    #[total]
+    fn undo(&mut self) {
+        self.lines.pop();
+        self.down = false;
+    }
+
+    #[total]
+    fn press(&mut self, key: Key) {
+        match key {
+            Key::Up => self.move_pen(0, -STEP),
+            Key::Down => self.move_pen(0, STEP),
+            Key::Left => self.move_pen(-STEP, 0),
+            Key::Right => self.move_pen(STEP, 0),
+            Key::Delete => self.undo(),
+            Key::Escape => {
+                self.pen = None;
+                self.down = false;
+            }
+            // The space bar puts the pen down, and lifts it.
+            Key::Text { text } if text == " " => {
+                if self.down {
+                    self.down = false;
+                } else {
+                    self.move_pen(0, 0);
+                    if let Some(at) = self.pen {
+                        self.begin(at);
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn shapes(&self) -> Vec<Shape> {
+        let mut shapes = vec![rectangle(0, 0, WIDTH, HEIGHT, Color::Paper)];
+        let (right, bottom) = (WIDTH as i32, HEIGHT as i32);
+        if self.lines.is_empty() && self.pen.is_none() {
+            shapes.push(words("Draw here", right / 2, bottom / 2 - 12, Align::Middle, Font::Title, Color::Quiet));
+        }
+        for line in self.lines.iter() {
+            shapes.push(path(line.points.clone(), line.thick, color(line.color)));
+        }
+        if let Some(at) = self.pen {
+            shapes.push(oval(at.x.saturating_sub(4), at.y.saturating_sub(4), 8, 8, Color::Accent));
+        }
+        // The sheet's edge, over all that was drawn.
+        shapes.push(path(vec![point(0, 0), point(right, 0), point(right, bottom), point(0, bottom), point(0, 0)], 2, Color::Faint));
+        shapes
+    }
+}
+
+/// A line of the saved text: colour, thickness, and each point's x and y.
+#[total]
+fn read(text: &str) -> Option<Line> {
+    let (color, rest) = text.split_once(' ')?;
+    let (thick, rest) = rest.split_once(' ')?;
+    let (color, thick) = (color.parse::<usize>().ok()?, thick.parse::<u32>().ok()?);
+    let mut points = Vec::new();
+    for part in rest.split_whitespace() {
+        let (x, y) = part.split_once(',')?;
+        points.push(on_sheet(x.parse::<i32>().ok()?, y.parse::<i32>().ok()?));
+    }
+    if points.is_empty() || thick < 1 || thick > THICKEST { None } else { Some(Line { color, thick, points }) }
+}
+
+impl App for Sketch {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Sketch".to_string(), width: 600, height: 432 }
+    }
+
+    #[total]
+    fn new() -> Sketch {
+        Sketch { lines: Vec::new(), color: 0, thick: 4, pen: None, down: false }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Press { id: SHEET, x, y, .. } => {
+                self.pen = None;
+                self.begin(on_sheet(x, y));
+            }
+            Event::Drag { id: SHEET, x, y, .. } => self.go_on(on_sheet(x, y)),
+            Event::Release { id: SHEET, .. } => self.down = false,
+            Event::Key { id: SHEET, key, .. } => self.press(key),
+            Event::Choose { id: COLOR, choice, .. } => self.color = choice,
+            Event::Slide { id: THICK, value, .. } => self.thick = value.max(1).min(THICKEST),
+            Event::Click { id: UNDO, .. } => self.undo(),
+            Event::Click { id: CLEAR, .. } => {
+                self.lines.clear();
+                self.down = false;
+            }
+            Event::Restored { text } => {
+                let mut lines = Vec::new();
+                for line in text.lines() {
+                    if let Some(line) = read(line) {
+                        lines.push(line);
+                    }
+                }
+                self.lines = lines;
+            }
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let some = !self.lines.is_empty();
+        column(vec![
+            row(vec![
+                popup(COLOR, names(), self.color).called("Color"),
+                slider(THICK, self.thick, 1, THICKEST).called("Thickness"),
+                text(format!("{} pt", self.thick)),
+                space(),
+                button(UNDO, "Undo", some),
+                button(CLEAR, "Clear", some),
+            ]),
+            drawing(SHEET, &format!("Sheet, lines: {}", self.lines.len()), WIDTH, HEIGHT, self.shapes()),
+        ])
+    }
+
+    #[total]
+    fn menus(&self) -> Vec<Menu> {
+        let some = !self.lines.is_empty();
+        let items: Vec<Item> = vec![item(UNDO, "Take Back Last Line", "", some), item(CLEAR, "Clear Sheet", "K", some)];
+        vec![menu("Sheet", items)]
+    }
+
+    #[total]
+    fn save(&self) -> Option<String> {
+        let mut text = String::new();
+        for line in self.lines.iter() {
+            text.push_str(&format!("{} {}", line.color, line.thick));
+            for at in line.points.iter() {
+                text.push_str(&format!(" {},{}", at.x, at.y));
+            }
+            text.push_str("\n");
+        }
+        Some(text)
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        vec![
+            Step::Called { id: SHEET, item: 0, words: "Sheet, lines: 0".to_string() },
+            Step::Paints { id: SHEET, item: 0, x: 50, y: 50, color: Color::Paper },
+            Step::Enabled { id: UNDO, item: 0, enabled: false },
+            // A thick red line, by the mouse.
+            Step::PickChoice { id: COLOR, item: 0, choice: 1 },
+            Step::Chosen { id: COLOR, item: 0, title: "Red".to_string() },
+            Step::Slide { id: THICK, item: 0, value: 20 },
+            Step::Value { id: THICK, item: 0, value: 20 },
+            Step::Shows { text: "20 pt".to_string() },
+            Step::Draw { id: SHEET, item: 0, points: vec![point(100, 100), point(200, 100), point(200, 200)] },
+            Step::Called { id: SHEET, item: 0, words: "Sheet, lines: 1".to_string() },
+            Step::Paints { id: SHEET, item: 0, x: 150, y: 100, color: Color::Red },
+            Step::Paints { id: SHEET, item: 0, x: 200, y: 150, color: Color::Red },
+            Step::Paints { id: SHEET, item: 0, x: 150, y: 150, color: Color::Paper },
+            // A blue one over it, by the keys: from the middle, two steps down and one to the right.
+            Step::PickChoice { id: COLOR, item: 0, choice: 4 },
+            Step::Press { id: SHEET, item: 0, key: Key::Text { text: " ".to_string() } },
+            Step::Press { id: SHEET, item: 0, key: Key::Down },
+            Step::Press { id: SHEET, item: 0, key: Key::Down },
+            Step::Press { id: SHEET, item: 0, key: Key::Right },
+            Step::Press { id: SHEET, item: 0, key: Key::Text { text: " ".to_string() } },
+            Step::Press { id: SHEET, item: 0, key: Key::Right },
+            Step::Press { id: SHEET, item: 0, key: Key::Escape },
+            Step::Paints { id: SHEET, item: 0, x: 280, y: 190, color: Color::Blue },
+            Step::Paints { id: SHEET, item: 0, x: 310, y: 200, color: Color::Paper },
+            // It's all there the next time.
+            Step::Reopen,
+            Step::Called { id: SHEET, item: 0, words: "Sheet, lines: 2".to_string() },
+            Step::Paints { id: SHEET, item: 0, x: 150, y: 100, color: Color::Red },
+            Step::Press { id: SHEET, item: 0, key: Key::Delete },
+            Step::Paints { id: SHEET, item: 0, x: 280, y: 190, color: Color::Paper },
+            Step::Click { id: CLEAR, item: 0 },
+            Step::Paints { id: SHEET, item: 0, x: 150, y: 100, color: Color::Paper },
+        ]
+    }
+}

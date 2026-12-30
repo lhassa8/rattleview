@@ -10,9 +10,11 @@ use crate::project::CRATES;
 
 /// The Rattle that all of this is tested with.
 pub const RATTLE: &str = "3237c1496bb7566637d2bacf51c67d8c984d4e56";
+/// What proofs run in. scripts/prove/setup.sh makes it.
+pub const IMAGE: &str = "rattle-prove";
 const OLDEST_RUST: (u32, u32) = (1, 88);
-/// What proving Rattle's own library takes, the first time.
-const FIRST_PROOF_GB: u64 = 12;
+/// What proving Rattle's own library takes, the first time. Docker says 8.2 of these when it is set to 8 GB.
+const FIRST_PROOF_GB: u64 = 8;
 
 /// What a program prints, or none if it fails, isn't there, or takes longer than this: a Docker that
 /// is half shut never answers.
@@ -84,14 +86,14 @@ pub fn doctor() -> Result<(), String> {
     let is_up = up.is_ok();
     say(false, "Docker", up.map(|()| "running".into()));
     if is_up {
-        let inside = |script: &str| quick("docker", &["run", "--rm", "-v", "rattle-build:/work:ro", "rattle-build", "bash", "-c", script], 60);
+        let inside = |script: &str| quick("docker", &["run", "--rm", "--network", "none", "-v", "rattle-build:/work:ro", IMAGE, "bash", "-c", script], 60);
         // Without the volume, `docker run` would make an empty one.
         let built = has_compiler() && inside("test -x /work/rattle/rattle/build/rattle").is_some();
         say(false, "Rattle's compiler", if built { compiler(inside("git -c safe.directory='*' -C /work/rattle rev-parse HEAD")) } else { Err(NOT_BUILT.into()) });
         if built && inside("test -e /work/prove/std.typing").is_none() {
             let memory = quick("docker", &["info", "--format", "{{.MemTotal}}"], 20).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0) / 1_000_000_000;
-            say(false, "Rattle's library", Err(format!("the first proof does it too, in about 12 minutes. That takes {FIRST_PROOF_GB} GB of memory, and Docker has {memory}{}",
-                if memory < FIRST_PROOF_GB { ": give it more, or as much swap, in Docker's settings under Resources" } else { "" })));
+            say(false, "Rattle's library", Err(format!("the first proof does it too, in about 18 minutes. That takes {FIRST_PROOF_GB} GB of memory, and Docker has {memory}{}",
+                if memory < FIRST_PROOF_GB { ": give it more in Docker's settings under Resources" } else { "" })));
         }
     }
 
@@ -106,14 +108,26 @@ pub fn doctor() -> Result<(), String> {
 /// `docker image inspect` has said "No such image" of one that `docker run` then ran.
 pub fn has_compiler() -> bool {
     let lists = |args: &[&str]| quick("docker", args, 20).is_some_and(|found| !found.is_empty());
-    lists(&["image", "ls", "-q", "rattle-build"]) && lists(&["volume", "ls", "-q", "--filter", "name=^rattle-build$"])
+    lists(&["image", "ls", "-q", IMAGE]) && lists(&["volume", "ls", "-q", "--filter", "name=^rattle-build$"])
 }
 
-pub const NOT_BUILT: &str = "Rattle's compiler isn't built yet. scripts/prove/compiler.sh in the kit does it, once, in some hours (docs/PROOFS.md)";
+pub const NOT_BUILT: &str = "Rattle's compiler isn't here yet. Run `rk setup`, once, which takes about a minute";
+
+/// Gets the compiler and the part of Rattle's source that proofs read.
+pub fn setup() -> Result<(), String> {
+    kit()?;
+    docker()?;
+    let script = Path::new(CRATES).join("../scripts/prove/setup.sh");
+    match Command::new("bash").arg(&script).status() {
+        Ok(status) if status.success() => Ok(()),
+        Ok(_) => Err("the setup stopped. Running it again is safe".into()),
+        Err(e) => Err(format!("{}: {e}", script.display())),
+    }
+}
 
 fn compiler(commit: Option<String>) -> Result<String, String> {
     match commit {
-        Some(commit) if commit == RATTLE => Ok(format!("built, from {}", &RATTLE[..7])),
+        Some(commit) if commit == RATTLE => Ok(format!("there, from {}", &RATTLE[..7])),
         Some(commit) => Err(format!("built from {}, but the kit is tested with {}. Proofs may fail that shouldn't", commit.get(..7).unwrap_or("?"), &RATTLE[..7])),
         None => Err("it's there, but doesn't say what it was built from".into()),
     }
@@ -153,7 +167,7 @@ mod tests {
 
     #[test]
     fn the_script_and_the_docs_have_the_same_rattle() {
-        for file in ["scripts/prove/compiler.sh", "docs/PROOFS.md"] {
+        for file in ["scripts/prove/setup.sh", "scripts/prove/compiler.sh", "docs/PROOFS.md"] {
             let text = std::fs::read_to_string(Path::new(CRATES).join("..").join(file)).unwrap();
             assert!(text.contains(RATTLE), "{file}");
         }

@@ -1,6 +1,6 @@
 # Reference
 
-All that an app can use, on one page. `rk reference` prints it. [The guide](GUIDE.md) goes through one app step by step, and [`examples/`](../examples) has seven to copy from.
+All that an app can use, on one page. `rk reference` prints it. [The guide](GUIDE.md) goes through one app step by step, and [`examples/`](../examples) has nine to copy from.
 
 ## An app
 
@@ -19,6 +19,7 @@ Everything on this page is in `rattleview`, by its own name. `src/lib.rt` starts
 | `fn windows(&self) -> Vec<Extra>` | the other windows that are open now | none |
 | `fn cell(&self, table: u32, row: usize, column: usize) -> String` | a table's text. It may be asked for a row that has just gone | empty |
 | `fn menus(&self) -> Vec<Menu>` | the app's own menus. The usual ones are there anyway | none |
+| `fn status(&self) -> Option<Status>` | what it shows at the right of the menu bar: see [Menus](#menus-the-menu-bar-and-windows) | nothing |
 | `fn dialog(&self) -> Option<Dialog>` | the question to show now, until this is `None` | none |
 | `fn drops(&self, window: Option<u32>) -> Drops` | what can be dropped on a window. `None` is the first one | `Drops::Nothing` |
 | `fn timer(&self) -> Option<u32>` | milliseconds between ticks | no timer |
@@ -40,6 +41,10 @@ Texts are `&str` unless it says `String`.
 | `picture_button(id, name, words, width, height, enabled)` | the same, and can be clicked | `Click` |
 | `button(id, title, enabled)` | a button | `Click` |
 | `toggle(id, title, on)` | a checkbox | `Toggle` |
+| `slider(id, value, least, most)` | a slider over whole numbers, each a `u32` | `Slide` |
+| `popup(id, titles, chosen)` | a button that shows a list to choose from. `titles` is a `Vec<String>`, and `chosen` a `usize` from 0 | `Choose` |
+| `tabs(id, titles, chosen)` | tabs, side by side. What is below them is up to your `view` | `Choose` |
+| `drawing(id, words, width, height, shapes)` | [what you draw](#drawing), of just this size | `Press`, `Drag`, `Release`, `Key` |
 | `field(id, text, hint)` | one line to type in | `Edit`, `Submit` |
 | `editor(id, text)` | many lines to type in | `Edit` |
 | `table(id, titles, rows, version)` | rows whose text `cell` gives. `titles` is a `Vec<String>` | `Select` |
@@ -53,11 +58,33 @@ Texts are `&str` unless it says `String`.
 On any view: `.of(item)` says which of many it is, with a `u32` above 0, and also counts for what is in it. `.called("Delete Milk")` is its name for VoiceOver.
 
 - **`Font`:** `Body`, `Large`, `Title`, `Heading`, `Small`, `Code`.
-- **`Color`:** `Normal`, `Quiet`, `Accent`, `Red`, `Orange`, `Green`. Each suits light and dark mode.
-- **Layout:** views are 8 points apart. Fields, editors, tables, outlines and `space()` take the room that is left. There are no other sizes to set: put `space()` where you want nothing.
+- **`Color`:** `Normal`, `Quiet`, `Faint` (for lines), `Accent`, `Paper` (what one writes on), `Red`, `Orange`, `Yellow`, `Green`, `Teal`, `Blue`, `Purple`, `Pink`, `Brown`, `Gray`. Each suits light and dark mode. `Rgb { red, green, blue }`, each a `u8`, is always the same.
+- **Layout:** views are 8 points apart. Fields, sliders, editors, tables, outlines and `space()` take the room that is left. There are no other sizes to set: put `space()` where you want nothing.
 - **`words`** say what a picture shows, for VoiceOver and for `Step::Picture`. A picture that isn't there shows a grey sign.
 - **`version`** is a `u64`. Change it whenever a table's text changes, or the table keeps the old text.
-- **No drawing of your own.** Make a board or a chart from `picture` or `picture_button`, as `examples/vale` does.
+- **`chosen`** may be past the end, which shows nothing chosen.
+
+## Drawing
+
+`drawing(id, words, width, height, shapes)` shows a `Vec<Shape>`, the first one at the back. Places are whole points, as `i32`, from the top left corner. Sizes are `u32`. What goes past the edge isn't seen.
+
+| | |
+|---|---|
+| `rectangle(x, y, width, height, Color)` | a filled rectangle |
+| `rounded(x, y, width, height, round, Color)` | the same with round corners |
+| `oval(x, y, width, height, Color)` | a filled oval, or a circle |
+| `path(points, thick, Color)` | a line through a `Vec<Point>`. A single point is a dot |
+| `area(points, Color)` | what is inside such a line, filled |
+| `words(text, x, y, Align, Font, Color)` | a line of text. `y` is its top, and `x` is its `Align::Left`, `Align::Middle` or `Align::Right` |
+| `image(name, x, y, width, height)` | a picture, as large as fits in there, by the same name as for `picture` |
+
+`point(x, y)` makes a `Point { x, y }`.
+
+- **With an `id` above 0** it takes the mouse and the keys: a click in it, or Tab, gives it the keys. With 0 it's only to look at.
+- **`Key`:** `Up`, `Down`, `Left`, `Right`, `Return`, `Escape`, `Delete`, or `Text { text }` with what was typed. Tab goes to the next control, and ⌘ to the menus.
+- **It's one picture for VoiceOver,** with `words` for its name. So say there what matters in it, and let the keys do all that the mouse can.
+- **To animate,** use `timer`, and move things in `update`.
+- `examples/sketch` draws by mouse and by keys, and `examples/water` has a chart.
 
 ## Events
 
@@ -67,6 +94,12 @@ On any view: `.of(item)` says which of many it is, with a `u32` above 0, and als
 |---|---|
 | `Click { id, item }` | a button, a picture button, or a menu's item |
 | `Toggle { id, item, on }` | a checkbox |
+| `Slide { id, item, value }` | a slider's number, each time that it changes: a `u32` |
+| `Choose { id, item, choice }` | a popup's or tabs' choice: a `usize` from 0 |
+| `Press { id, item, x, y }` | the mouse went down in a drawing, at this place: two `i32` |
+| `Drag { id, item, x, y }` | it moved while down. This can be outside the drawing |
+| `Release { id, item, x, y }` | it's up again |
+| `Key { id, item, key }` | a key, while the drawing has the keys |
 | `Edit { id, item, text }` | a field's or editor's whole text, after each change. If you don't take it, the control goes back |
 | `Submit { id, item }` | Return, in a field |
 | `Select { id, item, row }` | a table's selected row: `Option<usize>` |
@@ -95,9 +128,10 @@ On any view: `.of(item)` says which of many it is, with a `u32` above 0, and als
 
 What a window takes by dropping: `Drops::Nothing`, `Drops::Text { id }`, `Drops::Picture { id }`.
 
-## Menus and windows
+## Menus, the menu bar and windows
 
 - `menu(title, items)`, `item(id, title, key, enabled)`, `separator()`. `key` goes with ⌘: `"n"`, or `"N"` for ⇧⌘N, or `""`.
+- `status(symbol, title, words, items)` is a `Status` for the right of the menu bar: an SF Symbol and a short text, of which one may be `""`, a name for VoiceOver, and a menu of `item`s, which come as `Click`. The kit adds Open and Quit. The app then lives there: it isn't in the Dock, starts without a window, and closing the window doesn't quit it. To have it in the Dock too, use `Status { symbol, title, words, items, dock: true }`.
 - `extra(id, title, width, height, view)` is a window for `windows`. No two windows may have a control with the same `id` and `item`.
 
 ## Time
@@ -115,7 +149,10 @@ Each `Step` does something, or looks at what shows. `rk check` stops at none, an
 | Does | |
 |---|---|
 | `Click { id, item }` | a button, picture button or checkbox, which has to be enabled |
-| `Choose { title }` | a menu's item |
+| `Choose { title }` | a menu's item, also in the menu bar's right end |
+| `Slide { id, item, value }`, `PickChoice { id, item, choice }` | a slider; a popup or tabs |
+| `Draw { id, item, points }` | presses the mouse at the first `Point`, drags it over the others, and lets go |
+| `Press { id, item, key }` | a `Key`, in a drawing |
 | `Focus { id, item }` | puts the caret at the end of a field or editor |
 | `Type { text }`, `Return` | where the caret is |
 | `Compose { texts }` | types as an input method does |
@@ -135,6 +172,9 @@ Each `Step` does something, or looks at what shows. `rk check` stops at none, an
 | `Looks { text, font, color }` | a label has this text, and looks so |
 | `Holds { id, item, text }` | a field's or editor's text |
 | `Enabled { id, item, enabled }`, `On { id, item, on }` | a button, a checkbox |
+| `Value { id, item, value }`, `Chosen { id, item, title }` | a slider's number, and the title that a popup or tabs show |
+| `Paints { id, item, x, y, color }` | a drawing has this colour at this place |
+| `Status { title }` | the text in the menu bar |
 | `Picture { words }` | a picture or symbol with these words, and there is such a file |
 | `Called { id, item, words }` | what VoiceOver calls it |
 | `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table |
@@ -171,5 +211,5 @@ These are used in the examples, and prove: on lists `push`, `insert`, `remove` (
 
 - **`rk.toml`** has `name`, `identifier` and `version`, each `= "..."`, and nothing else.
 - **Data** is in `~/Library/Application Support/IDENTIFIER/`. `rk run` uses `IDENTIFIER.dev`, and checks use neither.
-- **An app can't** use the network, draw, make sounds, run other programs, or read files that the user didn't choose.
+- **An app can't** use the network, make sounds, run other programs, or read files that the user didn't choose.
 - **About 1,000 rows of controls get slow.** A table has no such limit.

@@ -3,6 +3,12 @@
 ## Not yet in a version
 
 - **The kit is now called RattleView.** It was Rattlekit, and other projects are called that. In an app, write `use rattleview::` for `use rattlekit::`. The command is still `rk`. An app's saved data stays, as long as its `identifier` in `rk.toml` does. Those of the examples changed, so they start with nothing saved.
+- **`rk setup` gets Rattle's compiler in about half a minute.** Before, you had to build it for hours. You still can.
+- Proofs now run without a network. If you built the compiler yourself, run `rk setup` once: it finds yours, and keeps it.
+- `drawing` shows what you draw, and takes the mouse and the keys. `examples/sketch` is made with it.
+- `slider`, `popup` and `tabs` are new.
+- An app with a `status` lives in the menu bar, as `examples/water` does.
+- There are more colours, and `Rgb` for one of your own.
 - The licence is Apache 2.0. The film and its music are left out of it.
 - The film and the README are about the kit itself. The film's app is in `docs/film/tea`.
 - The README is for people who want to try Rattle on an app: what it's for, a tour of what the proofs catch, and what there isn't yet.

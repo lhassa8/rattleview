@@ -6,7 +6,7 @@
 //! library's way to show a string matters.
 
 use myapp::Main;
-use rattleview::{App, Color, Dialog, Difference, Drops, Event, Extra, Font, Menu, Node, Show, Size, Step, Time, View, apply, date, day_of, difference, iso, place};
+use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Font, Item, Key, Menu, Node, Point, Shape, Show, Size, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;
@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(18) {
+        match self.below(24) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -103,7 +103,35 @@ impl Random {
             14 => Event::Close { window: self.number() },
             15 => Event::Move { id, item, to: self.number() },
             16 => Event::MoveRow { id, item, row: self.place(), to: self.place() },
+            17 => Event::Slide { id, item, value: self.number() },
+            18 => Event::Choose { id, item, choice: self.place() },
+            19 => Event::Press { id, item, x: self.point(400), y: self.point(400) },
+            20 => Event::Drag { id, item, x: self.point(400), y: self.point(400) },
+            21 => Event::Release { id, item, x: self.point(400), y: self.point(400) },
+            22 => Event::Key { id, item, key: self.key() },
             _ => Event::Failed { id, message: self.text() },
+        }
+    }
+
+    /// Mostly in a drawing this large, or a little outside, and now and then as far as can be.
+    fn point(&mut self, size: u32) -> i32 {
+        match self.below(32) {
+            0 => i32::MAX,
+            1 => i32::MIN,
+            _ => self.below(size.min(10_000) as u64 + 40) as i32 - 20,
+        }
+    }
+
+    fn key(&mut self) -> Key {
+        match self.below(9) {
+            0 => Key::Up,
+            1 => Key::Down,
+            2 => Key::Left,
+            3 => Key::Right,
+            4 => Key::Return,
+            5 => Key::Escape,
+            6 => Key::Delete,
+            _ => Key::Text { text: self.text() },
         }
     }
 
@@ -113,6 +141,19 @@ impl Random {
         match &node.show {
             Show::Button { enabled: true, .. } | Show::PictureButton { enabled: true, .. } => Some(Event::Click { id, item }),
             Show::Toggle { on, .. } => Some(Event::Toggle { id, item, on: !*on }),
+            Show::Slider { least, most, .. } if *least < *most => Some(Event::Slide { id, item, value: *least + self.below((*most - *least) as u64 + 1) as u32 }),
+            Show::Popup { titles, .. } | Show::Tabs { titles, .. } if !titles.is_empty() => {
+                Some(Event::Choose { id, item, choice: self.below(titles.len() as u64) as usize })
+            }
+            Show::Drawing { width, height, .. } if id != 0 => {
+                let (x, y) = (self.point(*width), self.point(*height));
+                Some(match self.below(6) {
+                    0 | 1 => Event::Press { id, item, x, y },
+                    2 | 3 => Event::Drag { id, item, x, y },
+                    4 => Event::Release { id, item, x, y },
+                    _ => Event::Key { id, item, key: self.key() },
+                })
+            }
             Show::Grip => Some(Event::Move { id, item, to: self.number() }),
             Show::Field { .. } if self.one_in(3) => Some(Event::Submit { id, item }),
             // As a user types, or something else altogether.
@@ -187,6 +228,13 @@ impl Random {
                     }
                 }
             }
+            if let Some(status) = app.status() {
+                for item in status.items.iter() {
+                    if item.enabled {
+                        commands.push(item.id);
+                    }
+                }
+            }
             if !commands.is_empty() {
                 return Event::Click { id: commands[self.below(commands.len() as u64) as usize], item: 0 };
             }
@@ -253,8 +301,56 @@ impl Out {
         self.number(item as u64);
     }
 
+    /// Also below zero.
+    fn point(&mut self, x: i32, y: i32) {
+        self.0.push_str(&format!("{x},{y} "));
+    }
+
+    fn points(&mut self, points: &[Point]) {
+        for point in points.iter() {
+            self.point(point.x, point.y);
+        }
+    }
+
+    fn key(&mut self, key: &Key) {
+        match key {
+            Key::Up => self.word("up"),
+            Key::Down => self.word("down"),
+            Key::Left => self.word("left"),
+            Key::Right => self.word("right"),
+            Key::Return => self.word("return"),
+            Key::Escape => self.word("escape"),
+            Key::Delete => self.word("delete"),
+            Key::Text { text } => self.text(text),
+        }
+    }
+
     fn event(&mut self, event: &Event) {
         match event {
+            Event::Slide { id, item, value } => {
+                self.both("slide", *id, *item);
+                self.number(*value as u64);
+            }
+            Event::Choose { id, item, choice } => {
+                self.both("choose", *id, *item);
+                self.number(*choice as u64);
+            }
+            Event::Press { id, item, x, y } => {
+                self.both("press", *id, *item);
+                self.point(*x, *y);
+            }
+            Event::Drag { id, item, x, y } => {
+                self.both("drag", *id, *item);
+                self.point(*x, *y);
+            }
+            Event::Release { id, item, x, y } => {
+                self.both("release", *id, *item);
+                self.point(*x, *y);
+            }
+            Event::Key { id, item, key } => {
+                self.both("key", *id, *item);
+                self.key(key);
+            }
             Event::Click { id, item } => self.both("click", *id, *item),
             Event::Toggle { id, item, on } => {
                 self.both("toggle", *id, *item);
@@ -388,6 +484,29 @@ impl Out {
                 self.text(title);
                 self.yes(*on);
             }
+            Show::Slider { value, least, most } => {
+                self.word("slider");
+                self.number(*value as u64);
+                self.number(*least as u64);
+                self.number(*most as u64);
+            }
+            Show::Popup { titles, chosen } => {
+                self.word("popup");
+                self.titles(titles, *chosen);
+            }
+            Show::Tabs { titles, chosen } => {
+                self.word("tabs");
+                self.titles(titles, *chosen);
+            }
+            Show::Drawing { words, width, height, shapes } => {
+                self.word("drawing");
+                self.text(words);
+                self.number(*width as u64);
+                self.number(*height as u64);
+                for shape in shapes.iter() {
+                    self.shape(shape);
+                }
+            }
             Show::Field { text, hint } => {
                 self.word("field");
                 self.text(text);
@@ -417,6 +536,63 @@ impl Out {
         }
     }
 
+    fn titles(&mut self, titles: &[String], chosen: usize) {
+        for title in titles.iter() {
+            self.text(title);
+        }
+        self.number(chosen as u64);
+    }
+
+    fn shape(&mut self, shape: &Shape) {
+        self.word("+");
+        match shape {
+            Shape::Rectangle { x, y, width, height, round, color } => {
+                self.word("rectangle");
+                self.point(*x, *y);
+                self.number(*width as u64);
+                self.number(*height as u64);
+                self.number(*round as u64);
+                self.color(*color);
+            }
+            Shape::Oval { x, y, width, height, color } => {
+                self.word("oval");
+                self.point(*x, *y);
+                self.number(*width as u64);
+                self.number(*height as u64);
+                self.color(*color);
+            }
+            Shape::Path { points, thick, color } => {
+                self.word("path");
+                self.points(points);
+                self.number(*thick as u64);
+                self.color(*color);
+            }
+            Shape::Area { points, color } => {
+                self.word("area");
+                self.points(points);
+                self.color(*color);
+            }
+            Shape::Words { text, x, y, align, font, color } => {
+                self.word("words");
+                self.text(text);
+                self.point(*x, *y);
+                self.word(match align {
+                    Align::Left => "left",
+                    Align::Middle => "middle",
+                    Align::Right => "right",
+                });
+                self.look(*font, *color);
+            }
+            Shape::Image { name, x, y, width, height } => {
+                self.word("image");
+                self.text(name);
+                self.point(*x, *y);
+                self.number(*width as u64);
+                self.number(*height as u64);
+            }
+        }
+    }
+
     fn look(&mut self, font: Font, color: Color) {
         self.word(match font {
             Font::Body => "body",
@@ -426,13 +602,32 @@ impl Out {
             Font::Small => "small",
             Font::Code => "code",
         });
+        self.color(color);
+    }
+
+    fn color(&mut self, color: Color) {
+        if let Color::Rgb { red, green, blue } = color {
+            self.number(red as u64);
+            self.number(green as u64);
+            self.number(blue as u64);
+        }
         self.word(match color {
             Color::Normal => "normal",
             Color::Quiet => "quiet",
             Color::Accent => "accent",
             Color::Red => "red",
             Color::Orange => "orange",
+            Color::Yellow => "yellow",
             Color::Green => "green",
+            Color::Teal => "teal",
+            Color::Blue => "blue",
+            Color::Purple => "purple",
+            Color::Pink => "pink",
+            Color::Brown => "brown",
+            Color::Gray => "gray",
+            Color::Faint => "faint",
+            Color::Paper => "paper",
+            Color::Rgb { .. } => "rgb",
         });
     }
 
@@ -450,12 +645,28 @@ impl Out {
         for menu in menus.iter() {
             self.word("|");
             self.text(&menu.title);
-            for item in menu.items.iter() {
-                self.number(item.id as u64);
-                self.text(&item.title);
-                self.text(&item.key);
-                self.yes(item.enabled);
-            }
+            self.items(&menu.items);
+        }
+        self.end();
+    }
+
+    fn items(&mut self, items: &[Item]) {
+        for item in items.iter() {
+            self.number(item.id as u64);
+            self.text(&item.title);
+            self.text(&item.key);
+            self.yes(item.enabled);
+        }
+    }
+
+    fn status(&mut self, status: &Option<Status>) {
+        self.word("status");
+        if let Some(status) = status {
+            self.text(&status.symbol);
+            self.text(&status.title);
+            self.text(&status.words);
+            self.items(&status.items);
+            self.yes(status.dock);
         }
         self.end();
     }
@@ -582,6 +793,39 @@ impl Out {
                 for text in texts.iter() {
                     self.text(text);
                 }
+            }
+            Step::Slide { id, item, value } => {
+                self.both("slide", *id, *item);
+                self.number(*value as u64);
+            }
+            Step::PickChoice { id, item, choice } => {
+                self.both("pick choice", *id, *item);
+                self.number(*choice as u64);
+            }
+            Step::Draw { id, item, points } => {
+                self.both("draw", *id, *item);
+                self.points(points);
+            }
+            Step::Press { id, item, key } => {
+                self.both("press", *id, *item);
+                self.key(key);
+            }
+            Step::Value { id, item, value } => {
+                self.both("value", *id, *item);
+                self.number(*value as u64);
+            }
+            Step::Chosen { id, item, title } => {
+                self.both("chosen", *id, *item);
+                self.text(title);
+            }
+            Step::Paints { id, item, x, y, color } => {
+                self.both("paints", *id, *item);
+                self.point(*x, *y);
+                self.color(*color);
+            }
+            Step::Status { title } => {
+                self.word("status");
+                self.text(title);
             }
             Step::Tick { ms } => {
                 self.word("tick");
@@ -751,6 +995,7 @@ fn main() {
         out.windows(&windows, &open, &mut random);
         windows = open;
         out.menus(&app.menus());
+        out.status(&app.status());
         out.dialog(&app.dialog());
         out.drops(app.drops(None));
         for extra in windows.iter() {

@@ -26,7 +26,7 @@ sed -i '' 's/self\.draft\.trim()\.to_string()/self.draft.trim_start().to_string(
 grep -q 'self.draft.trim_start()' "$made/rk/app/lib.rs" || { echo "FAIL  the mistake wasn't made"; exit 1; }
 cargo build -q --release --manifest-path "$made/compare/Cargo.toml"
 "$CARGO_TARGET_DIR/release/compare-app-to-do" > "$logs/mac.txt" & mac=$!
-docker run --rm --init -v rattle-build:/work rattle-build /work/prove/apps/app-to-do/compare > "$logs/rattle.txt"
+docker run --rm --init --network none -v rattle-build:/work rattle-prove /work/prove/apps/app-to-do/compare > "$logs/rattle.txt"
 wait $mac
 if cmp -s "$logs/rattle.txt" "$logs/mac.txt"; then echo "FAIL  a mistake in the Mac's build wasn't caught"; bad=1
 else

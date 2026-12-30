@@ -1,6 +1,7 @@
 //! An app, what happens to it, and what it asks for besides its views.
 
 use crate::check::Step;
+use crate::draw::Key;
 use crate::time::Time;
 use crate::view::View;
 
@@ -11,6 +12,17 @@ pub enum Event {
     /// A button, or a menu's item, whose `item` is 0.
     Click { id: u32, item: u32 },
     Toggle { id: u32, item: u32, on: bool },
+    /// The slider is at this value now. It comes at each step, while the user still drags.
+    Slide { id: u32, item: u32, value: u32 },
+    /// The place of what was chosen in `tabs` or a `popup`, from 0.
+    Choose { id: u32, item: u32, choice: usize },
+    /// The mouse went down in a drawing, here. Then come its `Drag`s, if any, and one `Release`.
+    Press { id: u32, item: u32, x: i32, y: i32 },
+    /// The mouse is here now, still down. This can be outside the drawing.
+    Drag { id: u32, item: u32, x: i32, y: i32 },
+    Release { id: u32, item: u32, x: i32, y: i32 },
+    /// A key, in the drawing that the user clicked last or went to with Tab. A key that is held comes again and again.
+    Key { id: u32, item: u32, key: Key },
     /// A field's or an editor's text, after each change.
     Edit { id: u32, item: u32, text: String },
     /// Return, in a field.
@@ -90,6 +102,22 @@ pub struct Item {
     pub enabled: bool,
 }
 
+/// What an app shows in the menu bar's right end. A click opens a menu of `items`, and those of the
+/// kit's own that open the first window and quit.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Status {
+    /// One of Apple's SF Symbols, or empty for none.
+    pub symbol: String,
+    /// Beside the symbol, or empty. Keep it short.
+    pub title: String,
+    /// What VoiceOver calls it.
+    pub words: String,
+    pub items: Vec<Item>,
+    /// Whether the app is in the Dock too, as others are. If not, it lives in the menu bar: it starts
+    /// with its first window shut, and closing that doesn't quit it.
+    pub dock: bool,
+}
+
 /// Which files the user can drop on a window, from the Finder for one. `id` is in their events.
 #[derive(Clone, Copy, PartialEq, Debug, Drop)]
 pub enum Drops {
@@ -144,6 +172,12 @@ pub trait App: Drop {
         Vec::new()
     }
 
+    /// What to show in the menu bar, for an app that lives there.
+    #[total]
+    fn status(&self) -> Option<Status> {
+        None
+    }
+
     /// The question to show now. It stays until it's answered or this is
     /// `None`; an app that still asks after the answer is asking again.
     #[total]
@@ -191,6 +225,12 @@ pub fn menu(title: &str, items: Vec<Item>) -> Menu {
 #[total]
 pub fn item(id: u32, title: &str, key: &str, enabled: bool) -> Item {
     Item { id, title: title.to_string(), key: key.to_string(), enabled }
+}
+
+/// For an app that lives in the menu bar, and isn't in the Dock.
+#[total]
+pub fn status(symbol: &str, title: &str, words: &str, items: Vec<Item>) -> Status {
+    Status { symbol: symbol.to_string(), title: title.to_string(), words: words.to_string(), items, dock: false }
 }
 
 #[total]

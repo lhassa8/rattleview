@@ -5,12 +5,13 @@
 use std::path::Path;
 use std::time::Instant;
 
+use objc2::MainThreadOnly;
 use objc2::rc::autoreleasepool;
 use objc2_app_kit::{NSControlStateValueOn, NSTextField, NSUserInterfaceItemIdentification};
-use rattleview::{Dialog, Show, Step, Time, View};
+use rattleview::{Dialog, Key, Point, Show, Step, Time, View};
 
 use crate::checks::Driver;
-use crate::views::Native;
+use crate::views::{Native, place_in, popup_titles, tab_titles};
 
 /// SplitMix64: the same steps for the same seed.
 struct Random(u64);
@@ -125,8 +126,8 @@ impl Driver {
                 return Step::Time { now };
             }
             2..5 => {
-                let menus = self.shell.core.borrow().menus();
-                let items: Vec<String> = menus.iter().flat_map(|m| &m.items).filter(|i| i.enabled && !i.title.is_empty()).map(|i| i.title.clone()).collect();
+                let (menus, status) = (self.shell.core.borrow().menus(), self.shell.core.borrow().status());
+                let items: Vec<String> = menus.iter().flat_map(|m| &m.items).chain(status.iter().flat_map(|s| &s.items)).filter(|i| i.enabled && !i.title.is_empty()).map(|i| i.title.clone()).collect();
                 if let Some(title) = random.pick(&items) {
                     return Step::Choose { title: title.clone() };
                 }
@@ -155,6 +156,20 @@ impl Driver {
                     Step::Drop { id, item, name: FILES[if is_text { random.below(2) } else { 2 }].into() }
                 }
                 Show::Field { .. } | Show::Editor { .. } => Step::Focus { id, item },
+                Show::Slider { least, most, .. } if most > least => Step::Slide { id, item, value: least + random.below((most - least) as usize + 1) as u32 },
+                Show::Popup { titles, .. } | Show::Tabs { titles, .. } if !titles.is_empty() => Step::PickChoice { id, item, choice: random.below(titles.len()) },
+                Show::Drawing { .. } if id != 0 && random.below(4) == 0 => {
+                    const KEYS: [Key; 7] = [Key::Up, Key::Down, Key::Left, Key::Right, Key::Return, Key::Escape, Key::Delete];
+                    let key = random.pick(&KEYS).cloned().filter(|_| random.below(3) > 0);
+                    Step::Press { id, item, key: key.unwrap_or(Key::Text { text: "a".into() }) }
+                }
+                Show::Drawing { width, height, .. } if id != 0 => {
+                    // Also a little outside, where a drag can go.
+                    let place = |random: &mut Random, size: u32| random.below(size as usize + 40) as i32 - 20;
+                    let first = Point { x: random.below(*width as usize) as i32, y: random.below(*height as usize) as i32 };
+                    let rest = (0..random.below(5)).map(|_| Point { x: place(random, *width), y: place(random, *height) }).collect::<Vec<_>>();
+                    Step::Draw { id, item, points: std::iter::once(first).chain(rest).collect() }
+                }
                 Show::Table { rows, movable: true, .. } if *rows > 1 && random.below(2) == 0 => {
                     let (row, to) = (random.below(*rows), random.below(*rows));
                     if row == to { Step::SelectRow { id, item, row } } else { Step::MoveRow { id, item, row, to } }
@@ -190,6 +205,10 @@ impl Driver {
         };
         if self.shell.dialogs.now() != dialog {
             return Some(format!("the question is {:?}, and should be {dialog:?}", self.shell.dialogs.now()));
+        }
+        let status = self.shell.core.borrow().status().map(|status| status.title);
+        if self.shell.bar.title(self.shell.main.window.mtm()) != status {
+            return Some(format!("the menu bar should show {status:?}"));
         }
         let panes = self.shell.panes();
         if self.shell.dialogs.window().is_some_and(|on| !panes.iter().any(|p| p.window == on)) {
@@ -231,6 +250,14 @@ impl Driver {
                 (Native::Toggle(b), Show::Toggle { title, on }) if b.title().to_string() != *title || (b.state() == NSControlStateValueOn) != *on => {
                     format!("{} {}", b.title(), b.state())
                 }
+                (Native::Slider(s), Show::Slider { value, least, most }) if s.doubleValue() != f64::from((*value).min(*most).max(*least)) => s.doubleValue().to_string(),
+                (Native::Popup(p), Show::Popup { titles, chosen }) if popup_titles(p) != *titles || p.indexOfSelectedItem() != place_in(titles, *chosen) => {
+                    format!("{:?} {}", popup_titles(p), p.indexOfSelectedItem())
+                }
+                (Native::Tabs(t), Show::Tabs { titles, chosen }) if tab_titles(t) != *titles || t.selectedSegment() != place_in(titles, *chosen) => {
+                    format!("{:?} {}", tab_titles(t), t.selectedSegment())
+                }
+                (Native::Drawing(canvas), Show::Drawing { shapes, .. }) if canvas.shapes() != *shapes => format!("{:?}", canvas.shapes()),
                 (Native::Field(field, _), Show::Field { text, .. }) if field.stringValue().to_string() != *text => field.stringValue().to_string(),
                 (Native::Editor(editor, _), Show::Editor { text }) if editor.string().to_string() != *text => editor.string().to_string(),
                 (Native::Table(table, ..), Show::Table { rows, .. }) => match self.table_differs(table, node.id, *rows) {

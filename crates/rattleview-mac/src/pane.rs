@@ -55,9 +55,11 @@ define_class!(
     unsafe impl NSWindowDelegate for Delegate {
         /// The app decides about its other windows. Without the first there is no app.
         #[unsafe(method(windowShouldClose:))]
-        fn should_close(&self, _window: &NSWindow) -> bool {
+        fn should_close(&self, window: &NSWindow) -> bool {
             match self.ivars().id {
                 Some(window) => send(Event::Close { window }),
+                // It lives on in the menu bar.
+                None if shell().is_some_and(|shell| shell.bar.is_home()) => window.orderOut(None),
                 None => NSApplication::sharedApplication(self.mtm()).terminate(None),
             }
             false
@@ -170,10 +172,10 @@ impl Pane {
         }
     }
 
-    /// Has a field or an editor show what the app says, and not what was typed.
+    /// Has a control show what the app says, and not what the user did.
     pub(crate) fn correct(&self, id: u32, item: u32) {
         let Some(native) = self.native(id, item) else { return };
-        let node = self.shown.borrow().nodes().iter().find(|n| n.id == id && n.item == item && matches!(n.show, Show::Field { .. } | Show::Editor { .. })).cloned();
+        let node = self.shown.borrow().nodes().iter().find(|n| n.id == id && n.item == item && matches!(n.show, Show::Field { .. } | Show::Editor { .. } | Show::Toggle { .. } | Show::Slider { .. } | Show::Popup { .. } | Show::Tabs { .. })).cloned();
         if let Some(node) = node {
             native.show(&node);
         }

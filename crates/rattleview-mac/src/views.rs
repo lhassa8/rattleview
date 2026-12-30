@@ -7,7 +7,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_clas
 use objc2_app_kit::{
     NSAccessibility, NSDragOperation, NSDraggingInfo, NSPasteboardWriting, NSTableViewDropOperation,
     NSBorderType, NSButton, NSButtonCell, NSCellImagePosition, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenuItem,
-    NSOutlineView, NSScrollView, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
+    NSOutlineView, NSPopUpButton, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSSlider, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSString};
@@ -15,6 +15,7 @@ use rattleview::{Color, Event, Font, Node, Show, Size};
 use std::cell::Cell;
 use std::rc::Rc;
 
+use crate::canvas::Canvas;
 use crate::outline::{OutlineTarget, outline};
 use crate::drags::{self, Editor, Grip, Info};
 use crate::pane::Pane;
@@ -34,6 +35,10 @@ pub(crate) enum Native {
     /// Also one that is a picture.
     Button(Retained<NSButton>),
     Toggle(Retained<NSButton>),
+    Slider(Retained<NSSlider>),
+    Popup(Retained<NSPopUpButton>),
+    Tabs(Retained<NSSegmentedControl>),
+    Drawing(Retained<Canvas>),
     Field(Retained<NSTextField>, Retained<Target>),
     Editor(Retained<NSTextView>, Retained<NSScrollView>),
     Table(Retained<NSTableView>, Retained<Target>, Retained<NSScrollView>),
@@ -136,6 +141,35 @@ define_class!(
     }
 
     impl Target {
+        #[unsafe(method(slide:))]
+        fn slide(&self, sender: &NSSlider) {
+            let value = sender.doubleValue().round() as u32;
+            // AppKit says each pixel, and the app gets each number.
+            if self.ivars().rows.replace(value as usize) != value as usize {
+                send(Event::Slide { id: self.ivars().id, item: self.ivars().item, value });
+            }
+        }
+
+        #[unsafe(method(pop:))]
+        fn pop(&self, sender: &NSPopUpButton) {
+            self.chose(sender.indexOfSelectedItem());
+        }
+
+        #[unsafe(method(tab:))]
+        fn tab(&self, sender: &NSSegmentedControl) {
+            self.chose(sender.selectedSegment());
+        }
+
+        /// The menu bar's own item, for an app that lives there.
+        #[unsafe(method(open:))]
+        fn open(&self, _sender: &NSMenuItem) {
+            if let Some(shell) = shell() {
+                shell.come_back();
+            }
+        }
+    }
+
+    impl Target {
         #[unsafe(method(choose:))]
         fn choose(&self, _sender: &NSMenuItem) {
             send(Event::Click { id: self.ivars().id, item: 0 });
@@ -224,6 +258,12 @@ impl Target {
         let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None) });
         // SAFETY: NSObject's init.
         unsafe { msg_send![super(this), init] }
+    }
+
+    fn chose(&self, place: NSInteger) {
+        if let Ok(choice) = usize::try_from(place) {
+            send(Event::Choose { id: self.ivars().id, item: self.ivars().item, choice });
+        }
     }
 
     /// Where the dragged row is and where it then would be, if it's let go above `row`, which is the
@@ -334,7 +374,7 @@ pub(crate) fn symbol_image(name: &str, words: &str) -> Option<Retained<NSImage>>
 }
 
 /// A picture of the app's, or a grey sign that it isn't there.
-fn picture_image(name: &str) -> Option<Retained<NSImage>> {
+pub(crate) fn picture_image(name: &str) -> Option<Retained<NSImage>> {
     shell().and_then(|s| s.pictures.image(name)).or_else(|| symbol_image("photo", ""))
 }
 
@@ -360,7 +400,20 @@ pub(crate) fn color_of(color: Color) -> Retained<NSColor> {
         Color::Accent => NSColor::controlAccentColor(),
         Color::Red => NSColor::systemRedColor(),
         Color::Orange => NSColor::systemOrangeColor(),
+        Color::Yellow => NSColor::systemYellowColor(),
         Color::Green => NSColor::systemGreenColor(),
+        Color::Teal => NSColor::systemTealColor(),
+        Color::Blue => NSColor::systemBlueColor(),
+        Color::Purple => NSColor::systemPurpleColor(),
+        Color::Pink => NSColor::systemPinkColor(),
+        Color::Brown => NSColor::systemBrownColor(),
+        Color::Gray => NSColor::systemGrayColor(),
+        Color::Faint => NSColor::separatorColor(),
+        Color::Paper => NSColor::textBackgroundColor(),
+        Color::Rgb { red, green, blue } => {
+            let part = |of: u8| f64::from(of) / 255.0;
+            NSColor::colorWithSRGBRed_green_blue_alpha(part(red), part(green), part(blue), 1.0)
+        }
     }
 }
 
@@ -413,6 +466,39 @@ impl Native {
                 button.setTitle(&NSString::from_str(title));
                 button.setState(state(*on));
             }
+            (Native::Slider(slider), Show::Slider { value, least, most }) => {
+                slider.setMinValue(f64::from(*least));
+                slider.setMaxValue(f64::from(*most.max(least)));
+                slider.setEnabled(most > least);
+                let value = (*value).min(*most).max(*least);
+                slider.setDoubleValue(f64::from(value));
+                if let Some(target) = target_of(slider) {
+                    target.ivars().rows.set(value as usize);
+                }
+            }
+            (Native::Popup(popup), Show::Popup { titles, chosen }) => {
+                if !titles.iter().map(String::as_str).eq(popup_titles(popup).iter().map(String::as_str)) {
+                    popup.removeAllItems();
+                    if let Some(menu) = popup.menu() {
+                        for title in titles {
+                            // By the menu, since the button itself takes out an item with the same title.
+                            // SAFETY: no action of its own.
+                            unsafe { menu.addItemWithTitle_action_keyEquivalent(&NSString::from_str(title), None, &NSString::new()) };
+                        }
+                    }
+                }
+                popup.selectItemAtIndex(place_in(titles, *chosen));
+            }
+            (Native::Tabs(tabs), Show::Tabs { titles, chosen }) => {
+                if !titles.iter().map(String::as_str).eq(tab_titles(tabs).iter().map(String::as_str)) {
+                    tabs.setSegmentCount(titles.len() as NSInteger);
+                    for (at, title) in titles.iter().enumerate() {
+                        tabs.setLabel_forSegment(&NSString::from_str(title), at as NSInteger);
+                    }
+                }
+                tabs.setSelectedSegment(place_in(titles, *chosen));
+            }
+            (Native::Drawing(canvas), Show::Drawing { words, shapes, .. }) => canvas.show(words, shapes),
             (Native::Field(field, _), Show::Field { text, hint }) => {
                 // Setting the text moves the caret, so leave what's being typed.
                 let editor = field.currentEditor().and_then(|e| e.downcast::<NSTextView>().ok());
@@ -440,6 +526,10 @@ impl Native {
             Native::Picture(v) => v,
             Native::Grip(v) => v,
             Native::Button(v) | Native::Toggle(v) => v,
+            Native::Slider(v) => v,
+            Native::Popup(v) => v,
+            Native::Tabs(v) => v,
+            Native::Drawing(v) => v,
             Native::Scroll(v, _) | Native::Editor(_, v) | Native::Table(_, _, v) | Native::Outline(_, _, v) => v,
         };
         Some(view.retain())
@@ -461,7 +551,7 @@ impl Native {
         let own = match show {
             _ if !called.is_empty() => Some(called),
             Show::Grip => Some("Move"),
-            Show::Picture { words, .. } | Show::PictureButton { words, .. } | Show::Symbol { words, .. } => Some(words.as_str()),
+            Show::Picture { words, .. } | Show::PictureButton { words, .. } | Show::Drawing { words, .. } | Show::Symbol { words, .. } => Some(words.as_str()),
             _ => None,
         };
         view.setAccessibilityLabel(own.map(NSString::from_str).as_deref());
@@ -473,6 +563,9 @@ impl Native {
             Native::Text(v) | Native::Field(v, _) => v.intrinsicContentSize(),
             Native::Button(v) | Native::Toggle(v) => v.intrinsicContentSize(),
             Native::Grip(v) => v.intrinsicContentSize(),
+            Native::Slider(v) => v.intrinsicContentSize(),
+            Native::Popup(v) => v.intrinsicContentSize(),
+            Native::Tabs(v) => v.intrinsicContentSize(),
             // A symbol's. A picture's is in its node.
             Native::Picture(v) => v.intrinsicContentSize(),
             _ => NSSize::new(0.0, 0.0),
@@ -565,6 +658,50 @@ impl Native {
                 button.setState(state(*on));
                 Native::Toggle(button)
             }
+            Show::Slider { .. } => {
+                let target = Target::new(id, item, 0, mtm);
+                // SAFETY: `Target` has the action, and lives as long as the slider (`keep`).
+                let slider = unsafe { NSSlider::sliderWithTarget_action(Some(&target), Some(sel!(slide:)), mtm) };
+                slider.setContinuous(true);
+                keep(&slider, &target);
+                let native = Native::Slider(slider);
+                native.show(node);
+                native
+            }
+            Show::Popup { .. } => {
+                let target = Target::new(id, item, 0, mtm);
+                let popup = NSPopUpButton::initWithFrame_pullsDown(NSPopUpButton::alloc(mtm), NSRect::ZERO, false);
+                // SAFETY: as above.
+                unsafe {
+                    popup.setTarget(Some(&target));
+                    popup.setAction(Some(sel!(pop:)));
+                }
+                // An item has no action of its own, and can be chosen all the same.
+                popup.setAutoenablesItems(false);
+                keep(&popup, &target);
+                let native = Native::Popup(popup);
+                native.show(node);
+                native
+            }
+            Show::Tabs { .. } => {
+                let target = Target::new(id, item, 0, mtm);
+                let tabs = NSSegmentedControl::new(mtm);
+                tabs.setTrackingMode(NSSegmentSwitchTracking::SelectOne);
+                // SAFETY: as above.
+                unsafe {
+                    tabs.setTarget(Some(&target));
+                    tabs.setAction(Some(sel!(tab:)));
+                }
+                keep(&tabs, &target);
+                let native = Native::Tabs(tabs);
+                native.show(node);
+                native
+            }
+            Show::Drawing { .. } => {
+                let native = Native::Drawing(Canvas::new(id, item, mtm));
+                native.show(node);
+                native
+            }
             Show::Field { text, hint } => {
                 let field = NSTextField::textFieldWithString(&NSString::from_str(text), mtm);
                 field.setPlaceholderString(Some(&NSString::from_str(hint)));
@@ -608,6 +745,23 @@ impl Native {
             }
         }
     }
+}
+
+/// AppKit's place for the chosen one, which is -1 for none.
+pub(crate) fn place_in(titles: &[String], chosen: usize) -> NSInteger {
+    if chosen < titles.len() { chosen as NSInteger } else { -1 }
+}
+
+pub(crate) fn popup_titles(popup: &NSPopUpButton) -> Vec<String> {
+    popup.itemArray().iter().map(|item| item.title().to_string()).collect()
+}
+
+pub(crate) fn tab_titles(tabs: &NSSegmentedControl) -> Vec<String> {
+    (0..tabs.segmentCount()).map(|at| tabs.labelForSegment(at).map(|label| label.to_string()).unwrap_or_default()).collect()
+}
+
+fn target_of(control: &NSControl) -> Option<Retained<Target>> {
+    control.target()?.downcast::<Target>().ok()
 }
 
 /// Keeps an object's target as long as the object: AppKit only has a weak

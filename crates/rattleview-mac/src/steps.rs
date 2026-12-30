@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::path::{Path, PathBuf};
 
 use objc2::MainThreadOnly;
-use objc2_app_kit::{NSAccessibility, NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
+use objc2_app_kit::{NSAccessibility, NSControl, NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
 use objc2_foundation::{NSIndexSet, NSNotFound, NSPoint, NSRange, NSRect, NSString};
 use rattleview::{Event, Show, Step};
 
@@ -48,7 +48,8 @@ impl Driver {
     pub(crate) fn step(&self, step: &Step, folder: &Path) -> (bool, String) {
         let native = |id: &u32, item: &u32| self.shell.native(*id, *item);
         let done = |done: bool, why: &str| (done, if done { String::new() } else { why.to_string() });
-        if let Step::Click { id, item } | Step::Focus { id, item } | Step::SelectRow { id, item, .. } | Step::PickLine { id, item, .. } = step
+        if let Step::Click { id, item } | Step::Focus { id, item } | Step::SelectRow { id, item, .. } | Step::PickLine { id, item, .. }
+            | Step::Slide { id, item, .. } | Step::PickChoice { id, item, .. } | Step::Draw { id, item, .. } | Step::Press { id, item, .. } = step
             && let Some(pane) = self.shell.pane_of(*id, *item)
         {
             // As a click has it. The app may not be in front during checks, and then AppKit doesn't say.
@@ -136,6 +137,50 @@ impl Driver {
                     outline.selectedRow() == row as isize
                 }));
                 done(there, "no such line that shows")
+            }
+            Step::Slide { id, item, value } => {
+                let Some(Native::Slider(slider)) = native(id, item) else { return done(false, "no such slider") };
+                let value = f64::from(*value);
+                let fits = slider.isEnabled() && slider.minValue() <= value && value <= slider.maxValue();
+                if fits {
+                    slider.setDoubleValue(value);
+                    // SAFETY: the slider's own action and target.
+                    unsafe { slider.sendAction_to(slider.action(), slider.target().as_deref()) };
+                }
+                done(fits, "the slider doesn't go there")
+            }
+            Step::PickChoice { id, item, choice } => {
+                let at = isize::try_from(*choice).unwrap_or(isize::MAX);
+                let (control, there): (objc2::rc::Retained<NSControl>, bool) = match native(id, item) {
+                    Some(Native::Popup(popup)) => {
+                        let there = at < popup.numberOfItems();
+                        if there {
+                            popup.selectItemAtIndex(at);
+                        }
+                        (objc2::rc::Retained::into_super(objc2::rc::Retained::into_super(popup)), there)
+                    }
+                    Some(Native::Tabs(tabs)) => {
+                        let there = at < tabs.segmentCount();
+                        if there {
+                            tabs.setSelectedSegment(at);
+                        }
+                        (objc2::rc::Retained::into_super(tabs), there)
+                    }
+                    _ => return done(false, "no such tabs or popup"),
+                };
+                if there {
+                    // SAFETY: the control's own action and target.
+                    unsafe { control.sendAction_to(control.action(), control.target().as_deref()) };
+                }
+                done(there, "it has no such choice")
+            }
+            Step::Draw { id, item, points } => {
+                let Some(Native::Drawing(canvas)) = native(id, item) else { return done(false, "no such drawing") };
+                done(canvas.draw_along(points), "there is no point to begin at")
+            }
+            Step::Press { id, item, key } => {
+                let Some(Native::Drawing(canvas)) = native(id, item) else { return done(false, "no such drawing") };
+                done(canvas.type_key(key), "it takes no keys")
             }
             Step::Close { window } => {
                 let pane = self.shell.panes().into_iter().find(|p| p.id == Some(*window));
@@ -270,6 +315,29 @@ impl Driver {
                     _ => None,
                 };
                 (now == Some(*on), format!("{now:?}"))
+            }
+            Step::Value { id, item, value } => {
+                let now = match native(id, item) {
+                    Some(Native::Slider(slider)) => Some(slider.doubleValue()),
+                    _ => None,
+                };
+                (now == Some(f64::from(*value)), format!("{now:?}"))
+            }
+            Step::Chosen { id, item, title } => {
+                let now = match native(id, item) {
+                    Some(Native::Popup(popup)) => popup.selectedItem().map(|chosen| chosen.title().to_string()),
+                    Some(Native::Tabs(tabs)) => tabs.labelForSegment(tabs.selectedSegment()).map(|label| label.to_string()),
+                    _ => None,
+                };
+                (now.as_ref() == Some(title), format!("{now:?}"))
+            }
+            Step::Paints { id, item, x, y, color } => match native(id, item) {
+                Some(Native::Drawing(canvas)) => canvas.paints(*x, *y, *color),
+                _ => done(false, "no such drawing"),
+            },
+            Step::Status { title } => {
+                let now = self.shell.bar.title(self.shell.main.window.mtm());
+                (now.as_ref() == Some(title), format!("{now:?}"))
             }
             Step::Enabled { id, item, enabled } => {
                 let now = match native(id, item) {

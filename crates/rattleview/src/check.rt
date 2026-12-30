@@ -1,6 +1,7 @@
 //! How an app checks itself: as a user would act, and with what it then has
 //! to show. The shell does each step on the real controls, in order.
 
+use crate::draw::{Key, Point};
 use crate::time::Time;
 use crate::view::{Color, Font};
 
@@ -8,7 +9,7 @@ use crate::view::{Color, Font};
 pub enum Step {
     /// Clicks a button or a checkbox, which has to be enabled.
     Click { id: u32, item: u32 },
-    /// Chooses a menu's item, which has to be enabled.
+    /// Chooses an item of a menu or of `App::status`, which has to be enabled.
     Choose { title: String },
     /// Puts the caret at the end of a field or an editor.
     Focus { id: u32, item: u32 },
@@ -21,6 +22,15 @@ pub enum Step {
     Return,
     SelectRow { id: u32, item: u32, row: usize },
     PickLine { id: u32, item: u32, line: u32 },
+    /// Puts a slider's knob at a value.
+    Slide { id: u32, item: u32, value: u32 },
+    /// Chooses in `tabs` or a `popup`, by its place from 0.
+    PickChoice { id: u32, item: u32, choice: usize },
+    /// Presses the mouse in a drawing at the first of these points, drags it through the others,
+    /// and lets go at the last.
+    Draw { id: u32, item: u32, points: Vec<Point> },
+    /// Presses a key in a drawing.
+    Press { id: u32, item: u32, key: Key },
     /// Clicks the red button of one of `App::windows`.
     Close { window: u32 },
     /// Clicks a choice of the question that shows.
@@ -65,6 +75,14 @@ pub enum Step {
     Gone { id: u32, item: u32 },
     /// A checkbox is on, or off.
     On { id: u32, item: u32, on: bool },
+    /// A slider is at this value.
+    Value { id: u32, item: u32, value: u32 },
+    /// What `tabs` or a `popup` shows as chosen.
+    Chosen { id: u32, item: u32, title: String },
+    /// A drawing really has this colour at this point, give or take a little.
+    Paints { id: u32, item: u32, x: i32, y: i32, color: Color },
+    /// The menu bar shows this beside the app's symbol.
+    Status { title: String },
     /// A button can be clicked, or not.
     Enabled { id: u32, item: u32, enabled: bool },
     /// The caret is in this field or editor, after this many characters.

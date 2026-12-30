@@ -1,5 +1,7 @@
 //! Views as plain data.
 
+use crate::draw::Shape;
+
 /// One view. The shell keeps a control for as long as there is a node of its
 /// kind with its `id` and `item`, wherever that moves to.
 #[derive(Clone, PartialEq, Debug, Drop)]
@@ -34,12 +36,21 @@ pub enum Show {
     /// A picture that is a button, with nothing around it.
     PictureButton { name: String, words: String, width: u32, height: u32, enabled: bool },
     Toggle { title: String, on: bool },
+    /// A whole number from `least` to `most`, by where its knob is.
+    Slider { value: u32, least: u32, most: u32 },
+    /// A button that shows the chosen one of these, and all of them when it's clicked.
+    Popup { titles: Vec<String>, chosen: usize },
+    /// These side by side, of which one is chosen.
+    Tabs { titles: Vec<String>, chosen: usize },
     Field { text: String, hint: String },
     /// Text of many lines.
     Editor { text: String },
     /// A table asks the app for each cell it shows. It asks again when
     /// `rows` or `version` changes. If it's `movable`, the user can drag its rows.
     Table { titles: Vec<String>, rows: usize, version: u64, movable: bool },
+    /// What the app draws, as large as said. The user can only use it if it has an `id`. What
+    /// `words` say is for those who can't see it.
+    Drawing { words: String, width: u32, height: u32, shapes: Vec<Shape> },
     /// Lines that open and close.
     Outline { lines: Vec<Line> },
 }
@@ -67,7 +78,20 @@ pub enum Color {
     Accent,
     Red,
     Orange,
+    Yellow,
     Green,
+    Teal,
+    Blue,
+    Purple,
+    Pink,
+    Brown,
+    Gray,
+    /// For what is hardly there, such as the lines of a chart.
+    Faint,
+    /// What text stands on, as in an editor: white, or nearly black in dark mode.
+    Paper,
+    /// Always just this one, also in dark mode.
+    Rgb { red: u8, green: u8, blue: u8 },
 }
 
 /// A line of an outline. It's in the closest line above it of a lower `level`.
@@ -213,6 +237,32 @@ pub fn picture_button(id: u32, name: &str, words: &str, width: u32, height: u32,
 #[total]
 pub fn toggle(id: u32, title: &str, on: bool) -> View {
     View::leaf(id, Show::Toggle { title: title.to_string(), on })
+}
+
+/// The user slides a knob from `least` to `most`. If `value` isn't between them, the knob is at an end.
+#[total]
+pub fn slider(id: u32, value: u32, least: u32, most: u32) -> View {
+    View::leaf(id, Show::Slider { value, least, most })
+}
+
+/// One of several, for which there is no room to show all. `chosen` is its place, from 0. If there
+/// is none at that place, none shows as chosen.
+#[total]
+pub fn popup(id: u32, titles: Vec<String>, chosen: usize) -> View {
+    View::leaf(id, Show::Popup { titles, chosen })
+}
+
+/// One of a few, all in sight. Put it above what it chooses between, and show only the chosen one's views.
+#[total]
+pub fn tabs(id: u32, titles: Vec<String>, chosen: usize) -> View {
+    View::leaf(id, Show::Tabs { titles, chosen })
+}
+
+/// Shapes that the app draws itself, the first at the back. With an `id` of 0 it's only to look at. With
+/// another, the user can press and drag in it, and give it keys.
+#[total]
+pub fn drawing(id: u32, words: &str, width: u32, height: u32, shapes: Vec<Shape>) -> View {
+    View::leaf(id, Show::Drawing { words: words.to_string(), width, height, shapes })
 }
 
 #[total]

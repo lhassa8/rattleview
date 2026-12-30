@@ -59,6 +59,13 @@ fi
 if [[ " ${apps[*]} " = *" todo "* ]]; then
   start refused todo wrong_place 'remove-task-allowed' 's/if from < self.tasks.len() {/if from <= self.tasks.len() {/; s/let to = to.min(self.tasks.len());/let to = to + 1;/'
 fi
+if [[ " ${apps[*]} " = *" water "* ]]; then
+  start refused water no_goal 'invariant_of' 's/self.goal = value.max(1).min(HIGHEST_GOAL)/self.goal = value.min(HIGHEST_GOAL)/'
+  start refused water big_glass 'result' 's/_ => 330,/_ => 3300,/'
+fi
+if [[ " ${apps[*]} " = *" sketch "* ]]; then
+  start refused sketch far_pen 'overflow_add' 's/from.x.saturating_add(x)/from.x + x/'
+fi
 for it in "${jobs[@]}"; do wait "$it" || bad=1; done
 rm -rf "$LOGS"
 echo "most memory at once: $(($(cat /sys/fs/cgroup/memory.peak 2> /dev/null || echo 0) / 1048576)) MB"

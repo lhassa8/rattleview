@@ -1,19 +1,41 @@
 # Setting up the proofs
 
-`rk prove` and `rk compare` need Rattle's own compiler. It runs only on x86-64 Linux, and Anthropic gives it as source only, so you build it in Docker, once. (Others have put builds of it online. The kit hasn't been tried with one.) Everything else in the kit works without.
-
-**What it takes:** a few hours, about 25 GB of disk while it builds, and Docker with 18 GB of memory and 16 GB of swap (Docker Desktop, Settings, Resources). It took 3 h 24 min on an 8-core M2. A first proof then takes about 12 minutes for Rattle's library. After that an app takes about half a minute in 8 GB, and a second or two if nothing changed.
+`rk prove` and `rk compare` need Rattle's own compiler. It runs only on x86-64 Linux, so on a Mac it runs in Docker. Everything else in the kit works without.
 
 ```bash
-git init -q ~/src/rattle && cd ~/src/rattle      # the one commit that this is tested with
-git fetch --depth 1 https://github.com/anthropics/rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
-git checkout -q FETCH_HEAD && cd -
-scripts/prove/compiler.sh ~/src/rattle           # hours; ends by itself
-rk doctor                                        # should now say that the compiler is built
+rk setup                  # once: gets the compiler, and tries it
+rk doctor                 # should now say that the compiler is there
 rk prove examples/counter
 ```
 
-The compiler is then in a Docker volume called `rattle-build`. `docker system prune --volumes` would delete it, and you'd have to build it again.
+**What it takes:** [Docker Desktop](https://www.docker.com/products/docker-desktop), with Rosetta on (Settings, General) and 8 GB of memory (Settings, Resources). `rk setup` downloads about 100 MB in about half a minute. The first proof takes about 18 minutes, since it proves Rattle's library too. After that an app takes about half a minute, and a second or two if nothing changed.
+
+## Whose compiler that is
+
+Anthropic gives the compiler as source only. `rk setup` gets [a build of it by somebody else](https://github.com/CS21B043/rattle-bench), who isn't connected to us. This is why we use it, and what we do about the risk:
+
+- **Another person built the same file.** [Their build](https://github.com/Decryptu/rattle-prebuilt) is equal, byte for byte. So one builder alone can't have put something in it.
+- **`rk setup` takes that file and no other.** It compares the SHA-256, and stops if it isn't `f33002fb…`.
+- **It only runs in Docker, with the network off.** It sees a Docker volume of its own, and your app's folder and the kit, which it can't write to.
+- **It gives the same answers as one that we built ourselves** from Anthropic's source. With each, the library, the kit and the examples are proved, and the broken copies refused. All 1,554 files of checked logic are the same, but for the stamps that say which build made them, and checksums over those. The two compilers themselves aren't the same file. Ours was built on an Arm Mac and theirs on x86, and a compiler has a stamp of that in it.
+
+The parts of Rattle's source that proofs read come from Anthropic's own repository, at the one commit that this is tested with: `3237c1496bb7566637d2bacf51c67d8c984d4e56`.
+
+## Building it yourself
+
+This takes a few hours, about 25 GB of disk, and Docker with 18 GB of memory and 16 GB of swap. It took 3 h 24 min on an 8-core M2.
+
+```bash
+git init -q ~/src/rattle && cd ~/src/rattle
+git fetch --depth 1 https://github.com/anthropics/rattle 3237c1496bb7566637d2bacf51c67d8c984d4e56
+git checkout -q FETCH_HEAD && cd -
+scripts/prove/compiler.sh ~/src/rattle           # hours; ends by itself
+rk setup                                         # finds yours, and keeps it
+```
+
+Do this before `rk setup` has got the other one. If it has, `docker volume rm rattle-build` takes that away, with all that was proved.
+
+Either way, the compiler is in a Docker volume called `rattle-build`. `docker system prune --volumes` would delete it.
 
 ## For work on the kit itself
 

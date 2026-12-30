@@ -1,0 +1,247 @@
+//! Counts the glasses of water that you drink. It lives in the menu bar.
+
+#![total(derives)]
+
+use rattleview::{Align, App, Color, Event, Font, Shape, Status, Step, Time, View, Window, button, column, date, drawing, item, popup, rectangle, rounded, row, slider, space, status, styled, tabs, text, weekday_name, words};
+
+const DRINK: u32 = 1;
+const LESS: u32 = 2;
+const PAGE: u32 = 3;
+const GOAL: u32 = 4;
+const SIZE: u32 = 5;
+const GLASS: u32 = 6;
+const WEEK: u32 = 7;
+
+/// More than anyone should.
+const MOST: u32 = 40;
+const HIGHEST_GOAL: u32 = 20;
+
+#[derive(Clone, Copy, PartialEq, Drop)]
+struct Day {
+    day: u32,
+    glasses: u32,
+}
+
+#[derive(Drop)]
+pub struct Water {
+    /// Every day with a glass, in the order they came.
+    days: Vec<Day>,
+    today: u32,
+    goal: u32,
+    size: usize,
+    page: usize,
+    ghost some_goal: { (1 ≤ goal) × (goal ≤ 20) },
+}
+
+/// What `rk` runs.
+pub type Main = Water;
+
+/// How much a glass holds.
+#[total]
+fn millilitres(size: usize) -> u32
+    ensures { result ≤ 330 }
+{
+    match size {
+        0 => 200,
+        1 => 250,
+        _ => 330,
+    }
+}
+
+#[total]
+fn titles(all: &[&str]) -> Vec<String> {
+    let mut titles = Vec::new();
+    for title in all.iter() {
+        titles.push(title.to_string());
+    }
+    titles
+}
+
+/// Such as 1.25 l.
+#[total]
+fn litres(glasses: u32, size: usize) -> String {
+    let all = glasses.min(MOST) * millilitres(size);
+    format!("{}.{:02} l", all / 1000, all % 1000 / 10)
+}
+
+impl Water {
+    #[total]
+    fn on(&self, day: u32) -> u32 {
+        for it in self.days.iter() {
+            if it.day == day {
+                return it.glasses.min(MOST);
+            }
+        }
+        0
+    }
+
+    #[total]
+    fn set_today(&mut self, glasses: u32) {
+        let (today, glasses) = (self.today, glasses.min(MOST));
+        self.days.retain(|it| it.day != today);
+        if glasses > 0 {
+            self.days.push(Day { day: today, glasses });
+        }
+    }
+
+    /// A glass that fills up as the goal comes near.
+    #[total]
+    fn glass(&self) -> Vec<Shape> {
+        let full = self.on(self.today).min(self.goal) * 150 / self.goal;
+        let full = full.min(150);
+        vec![
+            rounded(0, 0, 110, 170, 16, Color::Faint),
+            rounded(6, 6, 98, 158, 10, Color::Paper),
+            rounded(10, 160 - full as i32, 90, full, 8, if self.on(self.today) >= self.goal { Color::Green } else { Color::Blue }),
+        ]
+    }
+
+    /// The last seven days, today at the right, and a line for the goal.
+    #[total]
+    fn week(&self) -> Vec<Shape> {
+        let mut shapes = vec![rectangle(0, 150 - (self.goal * 7) as i32, 308, 1, Color::Orange)];
+        for i in 0..7u32 {
+            let day = self.today.saturating_sub(6 - i);
+            let (glasses, x) = (self.on(day), i as i32 * 44);
+            let high = glasses.min(HIGHEST_GOAL) * 7;
+            shapes.push(rounded(x + 6, 150 - high as i32, 32, high, 4, if glasses >= self.goal { Color::Green } else { Color::Blue }));
+            if glasses > 0 {
+                shapes.push(words(&format!("{glasses}"), x + 22, 134 - high as i32, Align::Middle, Font::Small, Color::Quiet));
+            }
+            let name: String = weekday_name(date(day).weekday).chars().take(3).collect();
+            shapes.push(words(&name, x + 22, 156, Align::Middle, Font::Small, if i == 6 { Color::Normal } else { Color::Quiet }));
+        }
+        shapes
+    }
+
+    #[total]
+    fn page(&self) -> View {
+        let today = self.on(self.today);
+        match self.page {
+            0 => row(vec![
+                drawing(GLASS, &format!("{today} of {} glasses", self.goal), 110, 170, self.glass()),
+                column(vec![
+                    styled(format!("{today}"), Font::Large, Color::Normal),
+                    styled(format!("of {} glasses, {}", self.goal, litres(today, self.size)), Font::Body, Color::Quiet),
+                    space(),
+                    button(DRINK, "Drink a Glass", today < MOST),
+                    button(LESS, "One Less", today > 0),
+                ]),
+            ]),
+            1 => drawing(WEEK, &format!("The last seven days, with {today} glasses today"), 308, 172, self.week()),
+            _ => column(vec![
+                row(vec![text("Goal".to_string()), slider(GOAL, self.goal, 1, HIGHEST_GOAL).called("Goal"), text(format!("{} glasses", self.goal))]),
+                row(vec![text("Glass".to_string()), popup(SIZE, titles(&["Small, 200 ml", "Medium, 250 ml", "Large, 330 ml"]), self.size).called("Glass"), space()]),
+                styled(format!("That's {} a day.", litres(self.goal, self.size)), Font::Small, Color::Quiet),
+            ]),
+        }
+    }
+}
+
+impl App for Water {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Water".to_string(), width: 360, height: 270 }
+    }
+
+    #[total]
+    fn new() -> Water {
+        Water { days: Vec::new(), today: 0, goal: 8, size: 1, page: 0 }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        let today = self.on(self.today);
+        match event {
+            Event::Time { now: Time { day, .. } } => self.today = day,
+            Event::Click { id: DRINK, .. } => self.set_today(today.saturating_add(1)),
+            Event::Click { id: LESS, .. } => self.set_today(today.saturating_sub(1)),
+            // A click on the glass drinks one too, and so does the space bar in it.
+            Event::Press { id: GLASS, .. } | Event::Key { id: GLASS, .. } => self.set_today(today.saturating_add(1)),
+            Event::Choose { id: PAGE, choice, .. } => self.page = choice,
+            Event::Choose { id: SIZE, choice, .. } => self.size = choice.min(2),
+            Event::Slide { id: GOAL, value, .. } => self.goal = value.max(1).min(HIGHEST_GOAL),
+            Event::Restored { text } => {
+                let mut days = Vec::new();
+                let (mut goal, mut size) = (self.goal, self.size);
+                for line in text.lines() {
+                    let Some((name, number)) = line.split_once(' ') else { continue };
+                    let Ok(number) = number.parse::<u32>() else { continue };
+                    match name {
+                        "goal" => goal = number,
+                        "size" => size = number as usize,
+                        name => {
+                            if let Ok(day) = name.parse::<u32>() {
+                                days.push(Day { day, glasses: number });
+                            }
+                        }
+                    }
+                }
+                self.days = days;
+                self.goal = goal.max(1).min(HIGHEST_GOAL);
+                self.size = size.min(2);
+            }
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        column(vec![row(vec![space(), tabs(PAGE, titles(&["Today", "Week", "Goal"]), self.page), space()]), self.page()])
+    }
+
+    #[total]
+    fn status(&self) -> Option<Status> {
+        let today = self.on(self.today);
+        let symbol = if today >= self.goal { "drop.fill" } else { "drop" };
+        Some(status(symbol, &format!("{today}"), "Glasses of water", vec![item(DRINK, "Drink a Glass", "", today < MOST), item(LESS, "One Less", "", today > 0)]))
+    }
+
+    #[total]
+    fn save(&self) -> Option<String> {
+        let mut text = format!("goal {}\nsize {}\n", self.goal, self.size);
+        for it in self.days.iter() {
+            text.push_str(&format!("{} {}\n", it.day, it.glasses));
+        }
+        Some(text)
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        vec![
+            Step::Status { title: "0".to_string() },
+            Step::Chosen { id: PAGE, item: 0, title: "Today".to_string() },
+            Step::Paints { id: GLASS, item: 0, x: 55, y: 150, color: Color::Paper },
+            // From the window, the menu bar and the glass itself.
+            Step::Click { id: DRINK, item: 0 },
+            Step::Choose { title: "Drink a Glass".to_string() },
+            Step::Draw { id: GLASS, item: 0, points: vec![rattleview::point(50, 50)] },
+            Step::Status { title: "3".to_string() },
+            Step::Shows { text: "of 8 glasses, 0.75 l".to_string() },
+            Step::Called { id: GLASS, item: 0, words: "3 of 8 glasses".to_string() },
+            Step::Paints { id: GLASS, item: 0, x: 55, y: 150, color: Color::Blue },
+            Step::Paints { id: GLASS, item: 0, x: 55, y: 50, color: Color::Paper },
+            // The goal.
+            Step::PickChoice { id: PAGE, item: 0, choice: 2 },
+            Step::Gone { id: GLASS, item: 0 },
+            Step::Value { id: GOAL, item: 0, value: 8 },
+            Step::Slide { id: GOAL, item: 0, value: 3 },
+            Step::Shows { text: "3 glasses".to_string() },
+            Step::PickChoice { id: SIZE, item: 0, choice: 2 },
+            Step::Shows { text: "That's 0.99 l a day.".to_string() },
+            // The chart, with yesterday's.
+            Step::Time { now: Time { day: 20_455, hour: 8, minute: 0, second: 0 } },
+            Step::Status { title: "0".to_string() },
+            Step::Choose { title: "Drink a Glass".to_string() },
+            Step::PickChoice { id: PAGE, item: 0, choice: 1 },
+            Step::Paints { id: WEEK, item: 0, x: 242, y: 145, color: Color::Green },
+            Step::Paints { id: WEEK, item: 0, x: 286, y: 147, color: Color::Blue },
+            // It's all there the next time.
+            Step::Reopen,
+            Step::Status { title: "1".to_string() },
+            Step::PickChoice { id: PAGE, item: 0, choice: 2 },
+            Step::Chosen { id: SIZE, item: 0, title: "Large, 330 ml".to_string() },
+            Step::Value { id: GOAL, item: 0, value: 3 },
+        ]
+    }
+}

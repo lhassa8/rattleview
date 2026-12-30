@@ -9,7 +9,7 @@ Written 2026-12-28 against Rattle commit `3237c14`, a research preview that says
 | Fact | Where it comes from |
 |---|---|
 | Rattle only makes x86-64 Linux code. | Its README, "Limitations" |
-| Building its compiler takes 4 to 6 hours on 12 cores with 32 GiB, says its README. **It took 3 h 24 min here**, on an M2 with 8 cores and 24 GiB, in Docker: AnTT ran natively, and only the x86-64 programs went through Rosetta. The last two stages were equal, byte for byte. There are no prebuilt releases. | Tried here: `scripts/prove/compiler.sh` |
+| Building its compiler takes 4 to 6 hours on 12 cores with 32 GiB, says its README. **It took 3 h 24 min here**, on an M2 with 8 cores and 24 GiB, in Docker: AnTT ran natively, and only the x86-64 programs went through Rosetta. The last two stages were equal, byte for byte. Anthropic has no prebuilt releases, but others do: see [PROOFS.md](PROOFS.md). | Tried here: `scripts/prove/compiler.sh` |
 | A Rattle program that foreign code calls can't have a verdict: it needs `proved = False`. AppKit is all callbacks. | `compiler/backend/abi/ffi/README.md` |
 | Rattle's syntax is Rust's, plus contracts and ghost code that never run. | Its guide |
 | AnTT, the proof checker, is Rust, and **builds and runs on Apple silicon**. | Tried here: 3.6 minutes to build, and it checks its 3,601 library declarations in 0.7 s. Its authors vouch only for x86-64 Linux. |
@@ -35,6 +35,7 @@ pub trait App: Drop {
     #[total] fn windows(&self) -> Vec<Extra>;
     #[total] fn cell(&self, table: u32, row: usize, column: usize) -> String;
     #[total] fn menus(&self) -> Vec<Menu>;
+    #[total] fn status(&self) -> Option<Status>;
     #[total] fn dialog(&self) -> Option<Dialog>;
     #[total] fn drops(&self, window: Option<u32>) -> Drops;
     #[total] fn save(&self) -> Option<String>;
@@ -55,7 +56,7 @@ pub trait App: Drop {
 | `crates/rattleview/model` | **AnTT** | The proofs about that difference |
 | `crates/rattleview-mac` | Rust | The shell: windows, controls, menus, dialogs, and doing an app's checks |
 | `crates/rk` | Rust | The command that makes, runs, checks and bundles apps |
-| `examples/` | **Rattle** | `counter`, `todo`, `notes`, `spending`, `countdown`, `diary` and `vale`; and `gate`, which measures, with a `main.rs` |
+| `examples/` | **Rattle** | `counter`, `todo`, `notes`, `spending`, `countdown`, `diary`, `vale`, `sketch` and `water`; and `gate`, which measures, with a `main.rs` |
 
 ### How the window follows the view
 
@@ -75,7 +76,7 @@ pub trait App: Drop {
 |---|---|
 | Making the computed changes to the old view gives the new one, for any two lists of the same length (`changes_give_new`) | **Proved** in AnTT, with no holes. It is about the algorithm. |
 | When views come, go or move, no old control is used twice, and each one used is of the right kind and key (`plan_is_sound`) | **Proved** in AnTT, likewise about the algorithm |
-| No function of `rattleview` or of the seven examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
+| No function of `rattleview` or of the nine examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
 | `Counter` stays within 0 to 1000, whatever its saved file holds | **Proved** likewise. Five broken copies are refused: with no limit, with none for saved data, with an overflow, with an endless loop, and with a method that isn't `#[total]`. |
 | The chosen row of `Spending` is always one of its list's | **Proved** likewise. A copy that forgets to clear it is refused. |
 | `date` and `day_of` give the right dates | Not proved, other than that they always give an answer. Every day of the 2,000 years from 1970 agrees with one counted a day at a time, which `scripts/gate.sh` runs. |
