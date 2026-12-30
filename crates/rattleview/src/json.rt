@@ -1,0 +1,392 @@
+//! Reads JSON, which most servers answer with. Any text is safe to read: it gives a `Json` or none.
+
+/// What is in a JSON text. A path says which part: `daily.max.0` is the first of the list `max` in `daily`.
+/// The empty path is all of it.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Json {
+    /// Each value, after the one that it is in, as in the text.
+    values: Vec<Value>,
+}
+
+#[derive(Clone, PartialEq, Debug, Drop)]
+struct Value {
+    /// How many lists and objects it is in.
+    depth: usize,
+    /// Its name in an object, or its place in a list.
+    name: String,
+    kind: Kind,
+    /// A text, or a number, `true` or `false` as it was written.
+    text: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+enum Kind {
+    Object,
+    List,
+    Text,
+    /// A number, `true` or `false`.
+    Plain,
+    Null,
+}
+
+/// As deep as lists and objects can be in each other.
+const DEEPEST: usize = 100;
+
+/// What may come next.
+#[derive(Clone, Copy, PartialEq, Drop)]
+enum Next {
+    Value,
+    /// Just after `[`.
+    ValueOrEnd,
+    Name,
+    /// Just after `{`.
+    NameOrEnd,
+    Colon,
+    /// After a value: a comma, or the end of what it is in.
+    More,
+}
+
+/// What the characters now are a part of.
+#[derive(Clone, Copy, PartialEq, Drop)]
+enum In {
+    Nothing,
+    Text,
+    /// After a `\` in a text.
+    Escape,
+    /// In the four digits after `\u`: how many are left, and what those so far make.
+    Unicode { left: u32, code: u32 },
+    Plain,
+}
+
+#[derive(Clone, Drop)]
+struct Open {
+    is_list: bool,
+    /// How many values it has so far.
+    count: usize,
+}
+
+#[derive(Drop)]
+struct Reader {
+    values: Vec<Value>,
+    open: Vec<Open>,
+    next: Next,
+    now: In,
+    /// The text, name, number or word so far.
+    text: String,
+    /// The name of the value that comes.
+    name: String,
+    /// The first half of a character that `\u` writes in two.
+    half: Option<u32>,
+}
+
+impl Reader {
+    /// Puts in a value that begins here. None if there can't be one.
+    #[total]
+    fn put(&mut self, kind: Kind, text: String) -> Option<()> {
+        if self.next != Next::Value && self.next != Next::ValueOrEnd {
+            return None;
+        }
+        let mut name = String::new();
+        if let Some(open) = self.open.last_mut() {
+            name = if open.is_list { format!("{}", open.count) } else { self.name.clone() };
+            open.count = open.count.saturating_add(1);
+        }
+        self.values.push(Value { depth: self.open.len(), name, kind, text });
+        self.next = Next::More;
+        Some(())
+    }
+
+    #[total]
+    fn enter(&mut self, is_list: bool) -> Option<()> {
+        if self.open.len() >= DEEPEST {
+            return None;
+        }
+        self.put(if is_list { Kind::List } else { Kind::Object }, String::new())?;
+        self.open.push(Open { is_list, count: 0 });
+        self.next = if is_list { Next::ValueOrEnd } else { Next::NameOrEnd };
+        Some(())
+    }
+
+    #[total]
+    fn leave(&mut self, is_list: bool) -> Option<()> {
+        let empty = if is_list { Next::ValueOrEnd } else { Next::NameOrEnd };
+        if self.next != Next::More && self.next != empty {
+            return None;
+        }
+        let open = self.open.pop()?;
+        self.next = Next::More;
+        if open.is_list == is_list { Some(()) } else { None }
+    }
+
+    /// The end of a text, which can be a name.
+    #[total]
+    fn end_text(&mut self) -> Option<()> {
+        self.lone_half();
+        let text = self.text.clone();
+        self.text = String::new();
+        self.now = In::Nothing;
+        if self.next == Next::Name || self.next == Next::NameOrEnd {
+            self.name = text;
+            self.next = Next::Colon;
+            return Some(());
+        }
+        self.put(Kind::Text, text)
+    }
+
+    /// The end of a number or a word.
+    #[total]
+    fn end_plain(&mut self) -> Option<()> {
+        let text = self.text.clone();
+        self.text = String::new();
+        self.now = In::Nothing;
+        if text == "null" {
+            return self.put(Kind::Null, String::new());
+        }
+        if text == "true" || text == "false" || is_number(&text) { self.put(Kind::Plain, text) } else { None }
+    }
+
+    /// Half a character whose other half never came.
+    #[total]
+    fn lone_half(&mut self) {
+        if self.half.is_some() {
+            self.text.push('\u{fffd}');
+            self.half = None;
+        }
+    }
+
+    /// A character that `\u` wrote.
+    #[total]
+    fn unicode(&mut self, code: u32) {
+        let is_second = code >= 0xdc00 && code <= 0xdfff;
+        match self.half {
+            Some(first) if is_second => {
+                let whole = 0x10000 + first.saturating_sub(0xd800).min(0x3ff) * 0x400 + (code.saturating_sub(0xdc00).min(0x3ff));
+                self.text.push(char::from_u32(whole).unwrap_or('\u{fffd}'));
+                self.half = None;
+                return;
+            }
+            _ => {}
+        }
+        self.lone_half();
+        if code >= 0xd800 && code <= 0xdbff {
+            self.half = Some(code);
+        } else {
+            self.text.push(char::from_u32(code).unwrap_or('\u{fffd}'));
+        }
+    }
+
+    #[total]
+    fn read(&mut self, c: char) -> Option<()> {
+        match self.now {
+            In::Text => {
+                if c == '"' {
+                    return self.end_text();
+                }
+                if c == '\\' {
+                    self.now = In::Escape;
+                    return Some(());
+                }
+                if c < ' ' {
+                    return None;
+                }
+                self.lone_half();
+                self.text.push(c);
+            }
+            In::Escape => {
+                self.now = In::Text;
+                if c == 'u' {
+                    self.now = In::Unicode { left: 4, code: 0 };
+                    return Some(());
+                }
+                let c = match c {
+                    '"' | '\\' | '/' => c,
+                    'b' => '\u{8}',
+                    'f' => '\u{c}',
+                    'n' => '\n',
+                    'r' => '\r',
+                    't' => '\t',
+                    _ => return None,
+                };
+                self.lone_half();
+                self.text.push(c);
+            }
+            In::Unicode { left, code } => {
+                let code = code.saturating_mul(16).saturating_add(c.to_digit(16)?);
+                if left > 1 {
+                    self.now = In::Unicode { left: left.saturating_sub(1), code };
+                } else {
+                    self.now = In::Text;
+                    self.unicode(code);
+                }
+            }
+            In::Plain if c.is_ascii_alphanumeric() || c == '-' || c == '+' || c == '.' => self.text.push(c),
+            In::Plain => {
+                self.end_plain()?;
+                return self.mark(c);
+            }
+            In::Nothing => return self.mark(c),
+        }
+        Some(())
+    }
+
+    /// A character that isn't in a text, number or word.
+    #[total]
+    fn mark(&mut self, c: char) -> Option<()> {
+        match c {
+            ' ' | '\n' | '\r' | '\t' => {}
+            '{' => return self.enter(false),
+            '[' => return self.enter(true),
+            '}' => return self.leave(false),
+            ']' => return self.leave(true),
+            '"' if self.next != Next::Colon && self.next != Next::More => self.now = In::Text,
+            ':' if self.next == Next::Colon => self.next = Next::Value,
+            ',' if self.next == Next::More => {
+                // Only in something: a text has one value.
+                self.next = if self.open.last()?.is_list { Next::Value } else { Next::Name };
+            }
+            _ if c == '-' || c.is_ascii_alphanumeric() => {
+                self.text = String::new();
+                self.text.push(c);
+                self.now = In::Plain;
+            }
+            _ => return None,
+        }
+        Some(())
+    }
+}
+
+/// Whether a text is a number as JSON writes them, such as `-0.5e3`.
+#[total]
+fn is_number(text: &str) -> bool {
+    // 0: at the start, 1: after the minus, 2: after a zero in front, 3: in the whole part, 4: after the point,
+    // 5: in the fraction, 6: after the e, 7: after its sign, 8: in the exponent.
+    let mut at = 0u32;
+    for c in text.chars() {
+        let digit = c.is_ascii_digit();
+        at = match at {
+            0 if c == '-' => 1,
+            0 | 1 if c == '0' => 2,
+            0 | 1 | 3 if digit => 3,
+            2 | 3 if c == '.' => 4,
+            4 | 5 if digit => 5,
+            2 | 3 | 5 if c == 'e' || c == 'E' => 6,
+            6 if c == '+' || c == '-' => 7,
+            6..=8 if digit => 8,
+            _ => return false,
+        };
+    }
+    at == 2 || at == 3 || at == 5 || at == 8
+}
+
+impl Json {
+    /// None if the text isn't JSON.
+    #[total]
+    pub fn read(text: &str) -> Option<Json> {
+        let mut reader = Reader { values: Vec::new(), open: Vec::new(), next: Next::Value, now: In::Nothing, text: String::new(), name: String::new(), half: None };
+        for c in text.chars() {
+            reader.read(c)?;
+        }
+        if reader.now == In::Plain {
+            reader.end_plain()?;
+        }
+        let Reader { values, open, next, now, .. } = reader;
+        if now == In::Nothing && next == Next::More && open.is_empty() { Some(Json { values }) } else { None }
+    }
+
+    /// The place of a value.
+    #[total]
+    fn find(&self, path: &str) -> Option<usize> {
+        let mut found = if self.values.is_empty() { None } else { Some(0usize) };
+        if path.is_empty() {
+            return found;
+        }
+        for name in path.split('.') {
+            found = self.inside(found?, name);
+        }
+        found
+    }
+
+    /// The value with this name in that one.
+    #[total]
+    fn inside(&self, of: usize, name: &str) -> Option<usize> {
+        let depth = self.values.get(of)?.depth;
+        let mut place = 0usize;
+        for value in self.values.iter() {
+            if place > of {
+                if value.depth <= depth {
+                    return None;
+                }
+                if value.depth == depth.saturating_add(1) && value.name == name {
+                    return Some(place);
+                }
+            }
+            place = place.saturating_add(1);
+        }
+        None
+    }
+
+    /// A text, or a number, `true` or `false` as it was written. None if there is something else, or nothing.
+    #[total]
+    pub fn text(&self, path: &str) -> Option<String> {
+        let value = self.values.get(self.find(path)?)?;
+        if value.kind == Kind::Text || value.kind == Kind::Plain { Some(value.text.clone()) } else { None }
+    }
+
+    /// A number, to the nearest whole one. None if it's written with an `e`, or too large.
+    #[total]
+    pub fn whole(&self, path: &str) -> Option<i64> {
+        let value = self.values.get(self.find(path)?)?;
+        if value.kind != Kind::Plain {
+            return None;
+        }
+        let (whole, rest) = value.text.split_once('.').unwrap_or((&value.text, "0"));
+        let number = whole.parse::<i64>().ok()?;
+        if rest.contains('e') || rest.contains('E') {
+            return None;
+        }
+        let half = rest.starts_with(|c: char| c >= '5' && c <= '9');
+        Some(if !half { number } else if whole.starts_with('-') { number.saturating_sub(1) } else { number.saturating_add(1) })
+    }
+
+    /// How many values a list or an object has. 0 for anything else.
+    #[total]
+    pub fn count(&self, path: &str) -> usize {
+        let Some(of) = self.find(path) else { return 0 };
+        let Some(value) = self.values.get(of) else { return 0 };
+        let depth = value.depth;
+        let (mut place, mut count) = (0usize, 0usize);
+        for value in self.values.iter() {
+            if place > of {
+                if value.depth <= depth {
+                    return count;
+                }
+                if value.depth == depth.saturating_add(1) {
+                    count = count.saturating_add(1);
+                }
+            }
+            place = place.saturating_add(1);
+        }
+        count
+    }
+}
+
+/// A text as JSON writes it, with its quotes, to send in a body.
+#[total]
+pub fn quoted(text: &str) -> String {
+    let mut out = String::new();
+    out.push('"');
+    for c in text.chars() {
+        if c == '"' || c == '\\' {
+            out.push('\\');
+            out.push(c);
+        } else if c == '\n' {
+            out.push_str("\\n");
+        } else if c < ' ' {
+            out.push_str(&format!("\\u{:04x}", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    out.push('"');
+    out
+}

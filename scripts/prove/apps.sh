@@ -4,15 +4,28 @@ folder[rattleview]=$REPO/crates/rattleview deps[rattleview]="core std"
 # prove_library CRATE: every function's contract and every type's invariant, for all inputs.
 prove_library() { compile "$1" && contracts "$1" && theorem "$1" && typing "$1"; }
 
-# The logic, Rattle's library and the kit. One run at a time makes them, and none does while an app uses them.
-prove_kit() {
+# What an app's own proof reads: the logic, what Rattle's library promises, and the kit, which is proved here.
+# One run at a time makes them, and none does while an app uses them.
+prepare_kit() {
   exec 8> "$OUT/kit.lock"
   flock 8
   logic
-  library
+  library_contracts
   prove_library rattleview
   flock -s 8
 }
+
+# That, and Rattle's library. It needs nearly all of the memory, so nothing else starts meanwhile.
+prove_kit() {
+  prepare_kit
+  if ! is_library_proved; then
+    exec 7> "$OUT/library.lock"
+    flock 7
+    library_theorems
+    exec 7>&-
+  fi
+}
+is_library_busy() { [ -e "$OUT/library.lock" ] && ! flock -ns "$OUT/library.lock" true; }
 
 # into NAME: from here on, OUT is this app's own folder, with links to all that the kit's steps made. So each
 # app is the crate `myapp`, whatever it's called, and its proofs can say that.
@@ -32,6 +45,7 @@ program_for() { folder[$1]=$OUT/$1.crate deps[$1]="core std rattleview myapp"; c
 
 # prove_app FOLDER: proves an app's crate, and then a program with a total `main` that calls the app's
 # methods. A trait can't say that its methods end, so that `main` is what needs each app's to.
+# With EARLY set, it stops before the verdict, which needs all of Rattle's library proved.
 prove_app() {
   local it
   rm -rf "$OUT/myapp.crate" "$OUT/uses.crate"
@@ -43,5 +57,6 @@ prove_app() {
   for it in src proofs specs lemmas; do [ ! -d "$1/$it" ] || cp -R "$1/$it" "$OUT/myapp.crate/"; done
   folder[myapp]=$OUT/myapp.crate deps[myapp]="core std rattleview"
   prove_library myapp && program_for uses || return 1
+  [ -z "${EARLY:-}" ] || return 0
   "$OUT/uses" || { echo "the proved program exits with $?"; return 1; }
 }

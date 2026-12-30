@@ -6,9 +6,12 @@
 rk setup                  # once: gets the compiler, and tries it
 rk doctor                 # should now say that the compiler is there
 rk prove examples/counter
+rk library                # once, when you have a quarter of an hour
 ```
 
-**What it takes:** [Docker Desktop](https://www.docker.com/products/docker-desktop), with Rosetta on (Settings, General) and 8 GB of memory (Settings, Resources). `rk setup` downloads about 100 MB in about half a minute. The first proof takes about 18 minutes, since it proves Rattle's library too. After that an app takes about half a minute, and a second or two if nothing changed.
+**What it takes:** [Docker Desktop](https://www.docker.com/products/docker-desktop), with Rosetta on (Settings, General) and 8 GB of memory (Settings, Resources). `rk setup` downloads about 100 MB in about half a minute. The first proof takes about 3 minutes. After that an app takes about half a minute, and a second or two if nothing changed.
+
+**What `rk library` is for.** Your app calls Rattle's own library, such as its lists and texts. A proof about your app reads only what each of those functions promises. That they keep it is a proof of its own, which takes about 16 minutes and nearly all of the 8 GB. Until you've run it, `rk prove` ends by saying that it counts on that. The library is the same on every Mac, and it was proved here. `rk compare` needs it done, since it runs a program that Rattle builds only when everything is proved. You can stop `rk library` and go on later: each step that is done stays done.
 
 ## Whose compiler that is
 

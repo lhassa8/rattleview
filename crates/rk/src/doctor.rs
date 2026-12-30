@@ -53,6 +53,11 @@ pub fn docker() -> Result<(), String> {
         return Err("Docker isn't installed, and Rattle's compiler runs in it: https://www.docker.com/products/docker-desktop".into());
     }
     if quick("docker", &["info"], 20).is_none() {
+        // What macOS says to a program that a coding agent keeps in.
+        let said = quick("sh", &["-c", "docker info 2>&1 || true"], 20).unwrap_or_default();
+        if said.contains("not permitted") || said.contains("permission denied") {
+            return Err("this command isn't allowed to reach Docker, which may well be running. A coding agent's sandbox does that: run the same command outside of it, and ask the user first if you have to".into());
+        }
         return Err("Docker doesn't answer. Open Docker, wait until it says that it's running, and try again. If it is open, quit it and open it again".into());
     }
     Ok(())
@@ -86,13 +91,12 @@ pub fn doctor() -> Result<(), String> {
     let is_up = up.is_ok();
     say(false, "Docker", up.map(|()| "running".into()));
     if is_up {
-        let inside = |script: &str| quick("docker", &["run", "--rm", "--network", "none", "-v", "rattle-build:/work:ro", IMAGE, "bash", "-c", script], 60);
         // Without the volume, `docker run` would make an empty one.
         let built = has_compiler() && inside("test -x /work/rattle/rattle/build/rattle").is_some();
         say(false, "Rattle's compiler", if built { compiler(inside("git -c safe.directory='*' -C /work/rattle rev-parse HEAD")) } else { Err(NOT_BUILT.into()) });
-        if built && inside("test -e /work/prove/std.typing").is_none() {
+        if built && !has_made("std.typing") {
             let memory = quick("docker", &["info", "--format", "{{.MemTotal}}"], 20).and_then(|n| n.parse::<u64>().ok()).unwrap_or(0) / 1_000_000_000;
-            say(false, "Rattle's library", Err(format!("the first proof does it too, in about 18 minutes. That takes {FIRST_PROOF_GB} GB of memory, and Docker has {memory}{}",
+            say(false, "Rattle's library", Err(format!("not proved yet, so proofs of apps count on it. `rk library` proves it, once, in about 16 minutes. That takes {FIRST_PROOF_GB} GB of memory, and Docker has {memory}{}",
                 if memory < FIRST_PROOF_GB { ": give it more in Docker's settings under Resources" } else { "" })));
         }
     }
@@ -104,11 +108,26 @@ pub fn doctor() -> Result<(), String> {
     if missing > 0 { Err(format!("{missing} of what every app needs {} missing", if missing == 1 { "is" } else { "are" })) } else { Ok(()) }
 }
 
+/// Where Docker keeps the compiler and what was proved. Tests of the setup use another.
+pub fn volume() -> String {
+    std::env::var("RATTLE_VOLUME").unwrap_or_else(|_| "rattle-build".into())
+}
+
+/// What a small script prints in the container.
+fn inside(script: &str) -> Option<String> {
+    quick("docker", &["run", "--rm", "--network", "none", "-v", &format!("{}:/work:ro", volume()), IMAGE, "bash", "-c", script], 60)
+}
+
+/// Whether the proofs have made this file yet.
+pub fn has_made(file: &str) -> bool {
+    has_compiler() && inside(&format!("test -e /work/prove/{file}")).is_some()
+}
+
 /// Whether Docker has the image and the volume that the compiler is in. This looks in its lists, as
 /// `docker image inspect` has said "No such image" of one that `docker run` then ran.
 pub fn has_compiler() -> bool {
     let lists = |args: &[&str]| quick("docker", args, 20).is_some_and(|found| !found.is_empty());
-    lists(&["image", "ls", "-q", IMAGE]) && lists(&["volume", "ls", "-q", "--filter", "name=^rattle-build$"])
+    lists(&["image", "ls", "-q", IMAGE]) && lists(&["volume", "ls", "-q", "--filter", &format!("name=^{}$", volume())])
 }
 
 pub const NOT_BUILT: &str = "Rattle's compiler isn't here yet. Run `rk setup`, once, which takes about a minute";

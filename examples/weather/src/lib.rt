@@ -1,0 +1,276 @@
+//! The weather of a city, from open-meteo.com.
+
+#![total(derives)]
+
+use rattleview::{Align, App, Color, Event, Fetch, Font, Json, Shape, Step, View, Window, button, column, date, day_of, drawing, encoded, fetch, field, row, rounded, space, styled, symbol, weekday_name, words};
+
+const CITY: u32 = 1;
+const GO: u32 = 2;
+const WEEK: u32 = 3;
+/// What is asked of the server.
+const FIND: u32 = 10;
+const FORECAST: u32 = 11;
+
+#[derive(Clone, Drop)]
+struct Place {
+    name: String,
+    /// As the server writes them.
+    latitude: String,
+    longitude: String,
+}
+
+#[derive(Clone, Drop)]
+struct Day {
+    day: u32,
+    coldest: i64,
+    warmest: i64,
+}
+
+#[derive(Clone, Drop)]
+struct Report {
+    now: i64,
+    code: i64,
+    days: Vec<Day>,
+}
+
+/// What the app waits for.
+#[derive(Clone, PartialEq, Drop)]
+enum Wait {
+    Nothing,
+    Find { city: String },
+    Forecast,
+}
+
+#[derive(Drop)]
+pub struct Weather {
+    typed: String,
+    place: Option<Place>,
+    report: Option<Report>,
+    wait: Wait,
+    trouble: String,
+}
+
+/// What `rk` runs.
+pub type Main = Weather;
+
+/// The kinds that the server numbers so.
+#[total]
+fn sky(code: i64) -> (&'static str, &'static str) {
+    match code {
+        0 | 1 => ("sun.max.fill", "Clear"),
+        2 => ("cloud.sun.fill", "Partly cloudy"),
+        3 => ("cloud.fill", "Cloudy"),
+        45 | 48 => ("cloud.fog.fill", "Fog"),
+        51..=67 | 80..=82 => ("cloud.rain.fill", "Rain"),
+        71..=77 | 85 | 86 => ("cloud.snow.fill", "Snow"),
+        95..=99 => ("cloud.bolt.rain.fill", "Thunderstorm"),
+        _ => ("questionmark", "Unknown"),
+    }
+}
+
+/// The day of a date such as 2026-01-31.
+#[total]
+fn day(text: &str) -> Option<u32> {
+    let (year, rest) = text.split_once('-')?;
+    let (month, day) = rest.split_once('-')?;
+    day_of(year.parse::<u32>().ok()?, month.parse::<u32>().ok()?, day.parse::<u32>().ok()?)
+}
+
+/// The first place in the answer.
+#[total]
+fn found(json: &Json) -> Option<Place> {
+    let (name, country) = (json.text("results.0.name")?, json.text("results.0.country").unwrap_or(String::new()));
+    Some(Place {
+        name: if country.is_empty() { name } else { format!("{name}, {country}") },
+        latitude: json.text("results.0.latitude")?,
+        longitude: json.text("results.0.longitude")?,
+    })
+}
+
+/// A temperature that there can be, as a server could say anything.
+#[total]
+fn degrees(json: &Json, path: &str) -> Option<i64> {
+    Some(json.whole(path)?.max(-99).min(99))
+}
+
+#[total]
+fn report(json: &Json) -> Option<Report> {
+    let mut days = Vec::new();
+    for i in 0..7u32 {
+        let Some(day) = day(&json.text(&format!("daily.time.{i}"))?) else { return None };
+        days.push(Day { day, coldest: degrees(json, &format!("daily.temperature_2m_min.{i}"))?, warmest: degrees(json, &format!("daily.temperature_2m_max.{i}"))? });
+    }
+    Some(Report { now: degrees(json, "current.temperature_2m")?, code: json.whole("current.weather_code")?, days })
+}
+
+/// The next days: a bar from the coldest to the warmest, all on one scale.
+#[total]
+fn week(report: &Report) -> Vec<Shape> {
+    let (mut least, mut most) = (99i64, -99i64);
+    for it in report.days.iter() {
+        least = least.min(it.coldest);
+        most = most.max(it.warmest);
+    }
+    let range = most.saturating_sub(least).max(1);
+    // How far down a temperature is, of 110 points.
+    let mut shapes = Vec::new();
+    let mut x = 0i32;
+    for it in report.days.iter() {
+        let down = |degrees: i64| -> i32 { (most.saturating_sub(degrees).max(0).min(200).saturating_mul(110) / range).max(0).min(110) as i32 };
+        let (top, bottom) = (down(it.warmest), down(it.coldest));
+        let high = bottom.saturating_sub(top).max(8) as u32;
+        shapes.push(words(&format!("{}°", it.warmest), x.saturating_add(25), top, Align::Middle, Font::Small, Color::Normal));
+        shapes.push(rounded(x.saturating_add(17), top.saturating_add(18), 16, high, 8, if it.warmest >= 25 { Color::Orange } else if it.warmest >= 10 { Color::Yellow } else { Color::Teal }));
+        shapes.push(words(&format!("{}°", it.coldest), x.saturating_add(25), top.saturating_add(high as i32).saturating_add(20), Align::Middle, Font::Small, Color::Quiet));
+        let name: String = weekday_name(date(it.day).weekday).chars().take(3).collect();
+        shapes.push(words(&name, x.saturating_add(25), 164, Align::Middle, Font::Small, Color::Normal));
+        x = x.saturating_add(50);
+    }
+    shapes
+}
+
+impl Weather {
+    #[total]
+    fn go(&mut self) {
+        let city = self.typed.trim().to_string();
+        if !city.is_empty() {
+            self.wait = Wait::Find { city };
+            self.trouble = String::new();
+        }
+    }
+
+    #[total]
+    fn stop(&mut self, why: String) {
+        self.wait = Wait::Nothing;
+        self.trouble = why;
+    }
+}
+
+impl App for Weather {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Weather".to_string(), width: 390, height: 370 }
+    }
+
+    #[total]
+    fn new() -> Weather {
+        Weather { typed: String::new(), place: None, report: None, wait: Wait::Nothing, trouble: String::new() }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Edit { id: CITY, text, .. } => self.typed = text,
+            Event::Submit { id: CITY, .. } | Event::Click { id: GO, .. } => self.go(),
+            Event::Fetched { id: FIND, status: 200, text } => match Json::read(&text) {
+                None => self.stop("The server's answer makes no sense.".to_string()),
+                Some(json) => match found(&json) {
+                    None => self.stop(format!("There is no city called {}.", self.typed.trim())),
+                    Some(place) => {
+                        self.place = Some(place);
+                        self.report = None;
+                        self.wait = Wait::Forecast;
+                    }
+                },
+            },
+            Event::Fetched { id: FORECAST, status: 200, text } => {
+                let json = Json::read(&text);
+                self.report = match &json {
+                    Some(json) => report(json),
+                    None => None,
+                };
+                let why = if self.report.is_some() { "" } else { "The server's answer makes no sense." };
+                self.stop(why.to_string());
+            }
+            Event::Fetched { status, .. } => self.stop(format!("The server says {status}. Try again later.")),
+            Event::Failed { message, .. } => self.stop(message),
+            Event::Restored { text } => {
+                let mut lines = text.lines();
+                if let (Some(name), Some(latitude), Some(longitude)) = (lines.next(), lines.next(), lines.next()) {
+                    self.typed = name.split_once(", ").unwrap_or((name, "")).0.to_string();
+                    self.place = Some(Place { name: name.to_string(), latitude: latitude.to_string(), longitude: longitude.to_string() });
+                    self.wait = Wait::Forecast;
+                }
+            }
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn fetches(&self) -> Vec<Fetch> {
+        match (&self.wait, &self.place) {
+            (Wait::Find { city }, _) => vec![fetch(FIND, &format!("https://geocoding-api.open-meteo.com/v1/search?count=1&name={}", encoded(city)))],
+            (Wait::Forecast, Some(place)) => {
+                let at = format!("latitude={}&longitude={}", encoded(&place.latitude), encoded(&place.longitude));
+                let what = "current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max&timezone=auto";
+                vec![fetch(FORECAST, &format!("https://api.open-meteo.com/v1/forecast?{at}&{what}"))]
+            }
+            _ => Vec::new(),
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let mut rows = vec![row(vec![field(CITY, &self.typed, "City").called("City"), button(GO, "Show", !self.typed.trim().is_empty())])];
+        if !self.trouble.is_empty() {
+            rows.push(styled(self.trouble.clone(), Font::Body, Color::Red));
+        } else if self.wait != Wait::Nothing {
+            rows.push(styled("Asking open-meteo.com…".to_string(), Font::Body, Color::Quiet));
+        }
+        if let (Some(place), Some(report)) = (&self.place, &self.report) {
+            let (picture, kind) = sky(report.code);
+            rows.push(styled(place.name.clone(), Font::Title, Color::Normal));
+            rows.push(row(vec![symbol(picture, kind, Font::Large, Color::Accent), styled(format!("{}°", report.now), Font::Large, Color::Normal), styled(kind.to_string(), Font::Body, Color::Quiet), space()]));
+            rows.push(drawing(WEEK, "Coldest and warmest of the next seven days", 350, 182, week(report)));
+        }
+        rows.push(space());
+        rows.push(styled("Weather data by Open-Meteo.com".to_string(), Font::Small, Color::Quiet));
+        column(rows)
+    }
+
+    #[total]
+    fn save(&self) -> Option<String> {
+        let place = self.place.as_ref()?;
+        Some(format!("{}\n{}\n{}\n", place.name, place.latitude, place.longitude))
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        let answer = r#"{"results":[{"name":"Zürich","latitude":47.36667,"longitude":8.55,"country":"Switzerland"}]}"#.to_string();
+        let weather = r#"{"current":{"temperature_2m":21.5,"weather_code":2},"daily":{"time":["2026-01-01","2026-01-02","2026-01-03","2026-01-04","2026-01-05","2026-01-06","2026-01-07"],
+            "temperature_2m_min":[12.1,11.8,9.4,8,7.7,10.2,13],"temperature_2m_max":[21.5,26.3,19,14.4,9.2,17.8,24]}}"#.to_string();
+        let forecast = "https://api.open-meteo.com/v1/forecast?latitude=47.36667&longitude=8.55&current=temperature_2m,weather_code&daily=temperature_2m_min,temperature_2m_max&timezone=auto".to_string();
+        vec![
+            Step::Enabled { id: GO, item: 0, enabled: false },
+            Step::Focus { id: CITY, item: 0 },
+            Step::Type { text: "Zürich".to_string() },
+            Step::Return,
+            Step::Fetches { urls: vec!["https://geocoding-api.open-meteo.com/v1/search?count=1&name=Z%C3%BCrich".to_string()] },
+            Step::Shows { text: "Asking open-meteo.com…".to_string() },
+            Step::Fetched { id: FIND, status: 200, text: answer.clone() },
+            Step::Fetches { urls: vec![forecast.clone()] },
+            Step::Fetched { id: FORECAST, status: 200, text: weather.clone() },
+            Step::Fetches { urls: Vec::new() },
+            Step::Shows { text: "Zürich, Switzerland".to_string() },
+            Step::Shows { text: "22°".to_string() },
+            Step::Picture { words: "Partly cloudy".to_string() },
+            Step::Paints { id: WEEK, item: 0, x: 75, y: 40, color: Color::Orange },
+            // The next run asks for the same place.
+            Step::Reopen,
+            Step::Fetches { urls: vec![forecast] },
+            // Whatever can go wrong.
+            Step::Unreachable { id: FORECAST },
+            Step::Looks { text: "The server can’t be reached.".to_string(), font: Font::Body, color: Color::Red },
+            Step::Click { id: GO, item: 0 },
+            Step::Fetched { id: FIND, status: 500, text: "<html>".to_string() },
+            Step::Shows { text: "The server says 500. Try again later.".to_string() },
+            Step::Click { id: GO, item: 0 },
+            Step::Fetched { id: FIND, status: 200, text: "{}".to_string() },
+            Step::Shows { text: "There is no city called Zürich.".to_string() },
+            Step::Click { id: GO, item: 0 },
+            Step::Fetched { id: FIND, status: 200, text: answer },
+            Step::Fetched { id: FORECAST, status: 200, text: r#"{"current":{"temperature_2m":21.5}}"#.to_string() },
+            Step::Shows { text: "The server's answer makes no sense.".to_string() },
+        ]
+    }
+}

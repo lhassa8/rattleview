@@ -138,6 +138,14 @@ impl Driver {
                 }));
                 done(there, "no such line that shows")
             }
+            Step::Fetched { id, status, text } => match self.shell.web.answer(Event::Fetched { id: *id, status: *status, text: text.clone() }) {
+                Ok(()) => done(true, ""),
+                Err(why) => done(false, &why),
+            },
+            Step::Unreachable { id } => match self.shell.web.answer(Event::Failed { id: *id, message: "The server can\u{2019}t be reached.".into() }) {
+                Ok(()) => done(true, ""),
+                Err(why) => done(false, &why),
+            },
             Step::Slide { id, item, value } => {
                 let Some(Native::Slider(slider)) = native(id, item) else { return done(false, "no such slider") };
                 let value = f64::from(*value);
@@ -315,6 +323,10 @@ impl Driver {
                     _ => None,
                 };
                 (now == Some(*on), format!("{now:?}"))
+            }
+            Step::Fetches { urls } => {
+                let now: Vec<String> = self.shell.web.open().into_iter().map(|fetch| fetch.url).collect();
+                (now == *urls, format!("{now:?}"))
             }
             Step::Value { id, item, value } => {
                 let now = match native(id, item) {

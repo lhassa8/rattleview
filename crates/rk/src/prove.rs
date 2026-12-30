@@ -15,7 +15,7 @@ use crate::project::{CRATES, Project};
 const INSIDE: &str = "myapp.crate/";
 
 /// The command that runs a program in the container that has the compiler.
-fn container(project: &Project, made: Option<&Path>) -> Result<Command, String> {
+fn container(folder: Option<&Path>, made: Option<&Path>) -> Result<Command, String> {
     doctor::docker()?;
     if !doctor::has_compiler() {
         return Err(doctor::NOT_BUILT.into());
@@ -23,8 +23,11 @@ fn container(project: &Project, made: Option<&Path>) -> Result<Command, String> 
     let full = |path: &Path| fs::canonicalize(path).map(|p| p.display().to_string()).map_err(|e| format!("{}: {e}", path.display()));
     let mut command = Command::new("docker");
     // Neither the compiler nor what it reads needs a network, so there is none.
-    command.args(["run", "--rm", "--init", "--network", "none", "-v", "rattle-build:/work"]);
-    command.args(["-v", &format!("{}:/repo:ro", full(&Path::new(CRATES).join(".."))?), "-v", &format!("{}:/app:ro", full(&project.folder)?)]);
+    command.args(["run", "--rm", "--init", "--network", "none", "-v", &format!("{}:/work", doctor::volume())]);
+    command.args(["-v", &format!("{}:/repo:ro", full(&Path::new(CRATES).join(".."))?)]);
+    if let Some(folder) = folder {
+        command.args(["-v", &format!("{}:/app:ro", full(folder)?)]);
+    }
     if let Some(made) = made {
         command.args(["-v", &format!("{}:/made:ro", full(made)?)]);
     }
@@ -36,15 +39,28 @@ fn container(project: &Project, made: Option<&Path>) -> Result<Command, String> 
     Ok(command)
 }
 
-/// Runs the proofs, and with `made` also builds the program for [`compare`].
-fn proofs(project: &Project, made: Option<&Path>) -> Result<(), String> {
+/// Runs one of the kit's scripts there. Without the trap, ⌃C would leave it running where nobody sees it.
+fn script(command: &mut Command, name: &str) {
+    command.args(["bash", "-c", r#"trap 'kill -9 -1' INT TERM; "$@" & wait $!"#, "-", "bash"]).arg(format!("/repo/scripts/prove/{name}"));
+}
+
+/// Runs the proofs, and with `made` also builds the program for [`compare`]. Whether Rattle's own library is
+/// proved too: if not, the app's proof counts on it.
+fn proofs(project: &Project, made: Option<&Path>) -> Result<bool, String> {
     let log = project.folder.join("target/prove.log");
-    let Output { status, stdout, stderr } =
-        container(project, made)?.args(["bash", "/repo/scripts/prove/one.sh", &project.program()]).output().map_err(|e| format!("docker: {e}"))?;
+    let mut command = container(Some(&project.folder), made)?;
+    script(&mut command, "one.sh");
+    let Output { status, stdout, stderr } = command.arg(project.program()).output().map_err(|e| format!("docker: {e}"))?;
     let said = String::from_utf8_lossy(&stdout).into_owned() + &String::from_utf8_lossy(&stderr);
     write_if_changed(&log, &said)?;
     if status.success() {
-        return Ok(());
+        return Ok(!said.lines().any(|line| line == "PROVED EARLY"));
+    }
+    if said.lines().any(|line| line == "LIBRARY BUSY") {
+        return Err("Rattle's library is being proved just now, which takes nearly all of Docker's memory. Try again when `rk library` is done".into());
+    }
+    if said.lines().any(|line| line == "LIBRARY NEEDED") {
+        return Err("this needs Rattle's own library proved. Run `rk library` first, once, which takes about 16 minutes".into());
     }
     let problems = problems(&said, &|file| fs::read_to_string(project.folder.join(file)).unwrap_or_default());
     if problems.is_empty() {
@@ -59,11 +75,26 @@ fn proofs(project: &Project, made: Option<&Path>) -> Result<(), String> {
 }
 
 pub fn prove(project: &Project) -> Result<(), String> {
-    println!("Proving {}, which takes about half a minute", project.name);
-    proofs(project, None)?;
+    println!("Proving {}, which takes {}", project.name, if doctor::has_made("rattleview.typing") { "about half a minute" } else { "about 3 minutes this first time" });
+    let is_library_proved = proofs(project, None)?;
     println!("PROVED: nothing in {} can panic, overflow or run forever, and its types' invariants always hold.", project.name);
     println!("That is about its source, for any input, as long as there is memory. `rk compare` tests the Mac's build against it.");
+    if !is_library_proved {
+        println!("It counts on Rattle's own library doing what it promises, which isn't proved on this Mac yet. `rk library` does that, once, in about 16 minutes.");
+    }
     Ok(())
+}
+
+/// Proves Rattle's own library, and shows each step as it's done.
+pub fn library() -> Result<(), String> {
+    println!("Proving Rattle's library, which takes about 16 minutes, once. You can stop it, and go on another time");
+    let mut command = container(None, None)?;
+    script(&mut command, "library.sh");
+    match command.status() {
+        Ok(status) if status.success() => Ok(()),
+        Ok(_) => Err("Rattle's library isn't proved yet. Run `rk library` again to go on from here".into()),
+        Err(e) => Err(format!("docker: {e}")),
+    }
 }
 
 /// What Rattle can't prove, a paragraph for each. `source` gives a file's text.
@@ -279,7 +310,7 @@ pub fn compare(project: &Project, events: u64, seed: u64) -> Result<(), String> 
     let (rattle, mac) = thread::scope(|scope| {
         let rattle = scope.spawn(|| {
             proofs(project, Some(&made))?;
-            print(container(project, None)?.arg(format!("/work/prove/apps/{name}/compare")), &texts[0])
+            print(container(Some(&project.folder), None)?.arg(format!("/work/prove/apps/{name}/compare")), &texts[0])
         });
         let mac = crate::cargo(project, &made, true).and_then(|target| print(&mut Command::new(target.join(format!("compare-{name}"))), &texts[1]));
         (rattle.join().unwrap_or_else(|_| Err("the proof's thread stopped".into())), mac)

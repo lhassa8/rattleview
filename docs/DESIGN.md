@@ -37,6 +37,7 @@ pub trait App: Drop {
     #[total] fn menus(&self) -> Vec<Menu>;
     #[total] fn status(&self) -> Option<Status>;
     #[total] fn dialog(&self) -> Option<Dialog>;
+    #[total] fn fetches(&self) -> Vec<Fetch>;
     #[total] fn drops(&self, window: Option<u32>) -> Drops;
     #[total] fn save(&self) -> Option<String>;
     #[total] fn timer(&self) -> Option<u32>;
@@ -47,7 +48,7 @@ pub trait App: Drop {
 - **An app's data for its next run is a text** that `save` gives, and that comes back as an event. The file may hold anything, so what an app does with it is proved for any text.
 - **None has a `requires`,** so the shell can't call one wrongly. What an app relies on is an invariant of its own type (`ghost within: { count ≤ 1000 }`).
 - **All are `#[total]`.** So proved app logic can't panic or hang the window, other than by running out of stack or memory. A trait can't ask that of its methods, so each app's own say it, and the program that an app's verdict is about needs it.
-- **Menus, questions and self-checks are data too,** so an app has no Rust in it at all. An app touches files only when the user chooses one in a dialog or drops one on a window: the shell reads or writes that one.
+- **Menus, questions and self-checks are data too,** so an app has no Rust in it at all. An app touches files only when the user chooses one in a dialog or drops one on a window: the shell reads or writes that one. The network is the same: the app says what it wants to know, and the shell asks.
 
 | Part | In | What it does |
 |---|---|---|
@@ -56,7 +57,7 @@ pub trait App: Drop {
 | `crates/rattleview/model` | **AnTT** | The proofs about that difference |
 | `crates/rattleview-mac` | Rust | The shell: windows, controls, menus, dialogs, and doing an app's checks |
 | `crates/rk` | Rust | The command that makes, runs, checks and bundles apps |
-| `examples/` | **Rattle** | `counter`, `todo`, `notes`, `spending`, `countdown`, `diary`, `vale`, `sketch` and `water`; and `gate`, which measures, with a `main.rs` |
+| `examples/` | **Rattle** | `counter`, `todo`, `notes`, `spending`, `countdown`, `diary`, `vale`, `sketch`, `water` and `weather`; and `gate`, which measures, with a `main.rs` |
 
 ### How the window follows the view
 
@@ -76,10 +77,12 @@ pub trait App: Drop {
 |---|---|
 | Making the computed changes to the old view gives the new one, for any two lists of the same length (`changes_give_new`) | **Proved** in AnTT, with no holes. It is about the algorithm. |
 | When views come, go or move, no old control is used twice, and each one used is of the right kind and key (`plan_is_sound`) | **Proved** in AnTT, likewise about the algorithm |
-| No function of `rattleview` or of the nine examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
+| No function of `rattleview` or of the ten examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
 | `Counter` stays within 0 to 1000, whatever its saved file holds | **Proved** likewise. Five broken copies are refused: with no limit, with none for saved data, with an overflow, with an endless loop, and with a method that isn't `#[total]`. |
 | The chosen row of `Spending` is always one of its list's | **Proved** likewise. A copy that forgets to clear it is refused. |
 | `date` and `day_of` give the right dates | Not proved, other than that they always give an answer. Every day of the 2,000 years from 1970 agrees with one counted a day at a time, which `scripts/gate.sh` runs. |
+| `Json::read` takes any text without a panic, and always ends | **Proved** likewise |
+| It reads JSON right | Not proved. 300,000 random texts, good and broken, give the same as `serde_json`. |
 | The Rattle code of `difference` is those algorithms | Not proved. 200,000 random pairs of views agree. |
 | Views in a row or column are inside it, and don't cover each other | Not proved. 50,000 random views agree, each in a window with room for it. |
 | That the apps do the right thing beyond that, such as that the to-do list deletes only what it should | Not proved, and not stated. `rk check` tests some of it. |
@@ -112,7 +115,7 @@ The eraser leaves what it doesn't know for rustc to refuse. These are the ways l
 An app is a folder with `rk.toml` and `src/lib.rt`, which says `pub type Main = MyApp;`.
 
 1. `rk new FOLDER` makes one to start from.
-2. `rk run` builds it and opens it. Errors name the `.rt` file and line.
+2. `rk run` builds it and opens it. Errors name the `.rt` file and line. `rk live` does so again each time that a file is saved, and the app goes on with what it saved.
 3. `rk check` does the app's `checks` on its real window: clicks, typing, menus, and what has to show then.
 4. `rk shake` uses the app at random, and compares its controls with its view.
 5. `rk bundle` makes an optimized `.app`, not signed. `rk ship` signs and notarises it (phase 4).

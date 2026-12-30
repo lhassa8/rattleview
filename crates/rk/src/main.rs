@@ -5,6 +5,7 @@
 
 mod doctor;
 mod project;
+mod live;
 mod prove;
 mod ship;
 
@@ -21,6 +22,7 @@ Mac apps written in Rattle.
 
   rk new FOLDER      makes a small app to start from
   rk run [FOLDER]    builds the app and opens it
+  rk live [FOLDER]   the same, and again each time that you save a file
   rk check [FOLDER]  builds the app and has it check itself (App::checks)
   rk shake [FOLDER [STEPS [SEED]]]
                      uses the app's window at random, and checks that it shows
@@ -39,11 +41,12 @@ Mac apps written in Rattle.
   rk guide           prints the guide: one app, step by step
   rk reference       prints all that an app can use, on one page
   rk setup           gets what `rk prove` and `rk compare` need, once
+  rk library         proves Rattle's own library, once, which proofs count on
   rk doctor          says what is missing on this Mac, and how to get it
   rk --version
 
 FOLDER is the current one if you leave it out.
-Only `rk prove` and `rk compare` look at contracts. The others just build.";
+Only `rk prove`, `rk library` and `rk compare` look at contracts. The others just build.";
 
 fn main() -> ExitCode {
     let args: Vec<String> = env::args().skip(1).collect();
@@ -61,9 +64,12 @@ fn main() -> ExitCode {
         ["reference"] => print(include_str!("../../../docs/REFERENCE.md")),
         ["doctor"] => doctor::doctor(),
         ["setup"] => doctor::setup(),
+        ["library"] => prove::library(),
         ["new", folder] => project::new(Path::new(folder)),
         ["run"] => run(".", false),
         ["run", folder] => run(folder, false),
+        ["live"] => live::live("."),
+        ["live", folder] => live::live(folder),
         ["check"] => run(".", true),
         ["check", folder] => run(folder, true),
         ["shake"] => shake(".", "1000", "1"),

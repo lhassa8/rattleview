@@ -21,7 +21,7 @@ def need(name, where, what=None):
     names += 1
     if not re.search(rf"(?<![\w]){re.escape(name)}(?![\w])", reference):
         bad.append(f"docs/REFERENCE.md doesn't name {what or name}, of {where}")
-exported = re.findall(r"^pub use crate::(app|check|draw|time|view)::(?:\{([^}]*)\}|(\w+));", (kit / "lib.rt").read_text(), re.M)
+exported = re.findall(r"^pub use crate::(app|check|draw|json|time|view|web)::(?:\{([^}]*)\}|(\w+));", (kit / "lib.rt").read_text(), re.M)
 for module, several, one in exported:
     text = (kit / f"{module}.rt").read_text()
     for name in (several or one).split(", "):
@@ -36,6 +36,8 @@ for module, several, one in exported:
                 names += 1
                 if whole not in reference:
                     bad.append(f"docs/REFERENCE.md has {name}::{variant} without its fields: {whole}")
+for method in re.findall(r"^    pub fn (\w+)\(", (kit / "json.rt").read_text(), re.M):
+    need(method, "Json")
 for method in re.findall(r"^    fn (\w+)\(", re.search(r"^pub trait App.*?^\}", (kit / "app.rt").read_text(), re.M | re.S).group(0), re.M):
     need(f"fn {method}", "App")
 

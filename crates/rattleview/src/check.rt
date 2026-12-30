@@ -52,6 +52,10 @@ pub enum Step {
     /// Lets this much time pass at once, as one tick. The app's timer has to be on. It doesn't
     /// run by itself during checks, so that they go the same way each time.
     Tick { ms: u64 },
+    /// A server answers one of `App::fetches`. During checks no server is really asked.
+    Fetched { id: u32, status: u32, text: String },
+    /// That server can't be reached, which is an `Event::Failed`.
+    Unreachable { id: u32 },
     /// Quits the app and opens it again, with what it saved.
     Reopen,
 
@@ -59,6 +63,8 @@ pub enum Step {
     Windows { titles: Vec<String> },
     /// A question shows, on the window with this title.
     Asks { window: String },
+    /// The app waits for answers from just these addresses.
+    Fetches { urls: Vec<String> },
     /// A label or a button shows exactly this.
     Shows { text: String },
     /// A label shows exactly this, and looks so.

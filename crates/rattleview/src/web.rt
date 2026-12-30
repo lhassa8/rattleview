@@ -1,0 +1,67 @@
+//! What an app asks of the network, and how it reads an answer.
+
+/// A question to a server, for as long as `App::fetches` has it. It's asked once, when it first is
+/// there, and not again while it stays. The answer is an `Event::Fetched`, or `Failed`.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Fetch {
+    /// Its own among the open ones, and among the app's dialogs.
+    pub id: u32,
+    /// It starts with `https://`. With `http://` only this Mac can be asked: `localhost` or `127.0.0.1`.
+    pub url: String,
+    /// What to send, or `None` to only ask.
+    pub body: Option<String>,
+    pub headers: Vec<Header>,
+}
+
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Header {
+    pub name: String,
+    pub value: String,
+}
+
+/// Asks for what is at an address.
+#[total]
+pub fn fetch(id: u32, url: &str) -> Fetch {
+    Fetch { id, url: url.to_string(), body: None, headers: Vec::new() }
+}
+
+/// Sends a text there (a POST).
+#[total]
+pub fn post(id: u32, url: &str, body: &str) -> Fetch {
+    Fetch { id, url: url.to_string(), body: Some(body.to_string()), headers: Vec::new() }
+}
+
+impl Fetch {
+    /// Also sends a header, such as `Content-Type`.
+    #[total]
+    pub fn with(self, name: &str, value: &str) -> Fetch {
+        let mut fetch = self;
+        fetch.headers.push(Header { name: name.to_string(), value: value.to_string() });
+        fetch
+    }
+}
+
+#[total]
+fn hex(digit: u8) -> char {
+    match digit {
+        0..=9 => (b'0' + digit) as char,
+        10..=15 => (b'A' + (digit - 10)) as char,
+        _ => '0',
+    }
+}
+
+/// Any text as a part of an address: `São Paulo` is `S%C3%A3o%20Paulo`.
+#[total]
+pub fn encoded(text: &str) -> String {
+    let mut out = String::new();
+    for byte in text.bytes() {
+        if byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_' || byte == b'.' || byte == b'~' {
+            out.push(byte as char);
+        } else {
+            out.push('%');
+            out.push(hex(byte / 16));
+            out.push(hex(byte % 16));
+        }
+    }
+    out
+}

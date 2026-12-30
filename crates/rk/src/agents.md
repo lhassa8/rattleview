@@ -18,9 +18,17 @@ There is no Cargo.toml, and there are no other crates: an app has the kit, and t
 1. Change `src/lib.rt`, and the steps in `checks` along with it.
 2. `rk check` builds it, does the steps in its real window, and prints PASS or FAIL for each. Compile errors name the `.rt` line.
 3. `rk shake . 300 1` uses it at random, and finds what the steps don't.
-4. `rk prove` proves that nothing in it can panic, overflow or run forever. It needs Docker and Rattle's compiler: `rk doctor` says whether they are there. If they aren't, say that the app is checked but **not proved**. `rk setup` gets the compiler. It downloads about 100 MB, so ask before you run it.
+4. `rk prove` proves that nothing in it can panic, overflow or run forever. The first time takes about 3 minutes, and later ones half a minute, so give it that long. It needs Docker and Rattle's compiler: `rk doctor` says whether they are there. If they aren't, say that the app is checked but **not proved**. `rk setup` gets the compiler. It downloads about 100 MB, so ask before you run it.
 
-Each ends by itself, with a nonzero status if something is wrong. `rk run` doesn't: it is the app, for a person to use. During `rk check` and `rk shake` nobody should type.
+Each ends by itself, with a nonzero status if something is wrong. `rk run` and `rk live` don't: they are the app, for a person to use. So don't start those two and wait for them. If the user has `rk live` open, they see each file that you save within a second. During `rk check` and `rk shake` nobody should type.
+
+## If your commands run in a sandbox
+
+Codex's does this unless told otherwise, and Claude Code's can.
+
+- `rk check` and `rk shake` work in it, windows and all. macOS may print lines with `Connection invalid` between theirs: those mean nothing. Go by PASS, FAIL and the exit status.
+- `rk prove`, `rk compare`, `rk library` and `rk setup` have to reach Docker, which a sandbox forbids. Ask to run them outside of it. An answer such as "isn't allowed to reach Docker" doesn't mean that Docker is closed.
+- The first build on a Mac downloads some Rust crates. If it says `Could not resolve host`, run `rk check` outside the sandbox once.
 
 ## The shape
 
@@ -29,7 +37,8 @@ Each ends by itself, with a nonzero status if something is wrong. `rk run` doesn
 - For a chart, a board or a game, use `drawing`: `rk reference` has its shapes. Give it words that say what it shows, and let the keys do what the mouse can.
 - Everything a user does comes as an `Event` with the `id` that you gave the control. Use a `const` for each `id`, from 1 up, all different.
 - For a list, give each item a number of its own that never changes, and put `.of(number)` on its row. Don't use its place in the list. 0 means none.
-- An app can't read files, the clock or the network by itself. Files come through `dialog` and `drops`, time through `timer` and `Event::Time`, and saved data through `save` and `Event::Restored`.
+- Servers are asked through `fetches`, and answer as `Event::Fetched`. Read JSON with `Json::read`. Checks never use the network: give the answers with `Step::Fetched`, also a broken one and `Step::Unreachable`.
+- An app can't read files or the clock by itself. Files come through `dialog` and `drops`, time through `timer` and `Event::Time`, and saved data through `save` and `Event::Restored`.
 
 ## What proves, and what doesn't
 
@@ -48,6 +57,6 @@ Each ends by itself, with a nonzero status if something is wrong. `rk run` doesn
 
 - `rk check` passes, and `checks` has steps for what you added.
 - `rk shake . 300 1` passes.
-- `rk prove` says PROVED, or you said that you couldn't run it.
+- `rk prove` says PROVED, or you said that you couldn't run it. If it adds that it counts on Rattle's own library, pass that on. `rk library` proves that too, once. It takes about 16 minutes and most of Docker's memory, so ask before you run it.
 - Text from `Event::Restored` and `Event::Opened` can hold anything. Leave out what you can't read.
 - Every control can be told apart by its text, or has `.called("...")` for VoiceOver.

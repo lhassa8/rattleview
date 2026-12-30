@@ -5,7 +5,7 @@ For everyone who saw <a href="https://github.com/anthropics/rattle">Rattle</a>, 
 <sub>An independent project, not made or endorsed by Anthropic.</sub></p>
 
 <p align="center">
-  <a href="docs/media/rattleview.mp4"><img src="docs/media/rattleview.webp" width="880" alt="An app is written in RattleView and its window grows with the code; rk prove finds a bug in it, and proves it once that is fixed; then seven apps are used at random"></a><br>
+  <a href="docs/media/rattleview.mp4"><img src="docs/media/rattleview.webp" width="880" alt="An app is written in RattleView and its window grows with each save; rk prove finds a bug in it, and proves it once that is fixed; then ten apps are used at random, and one draws a landscape"></a><br>
   <sub><b><a href="docs/media/rattleview.mp4">▶ Watch it with sound</a></b> (1 min). The windows, the code and the answers are real. The waiting is left out.</sub>
 </p>
 
@@ -27,11 +27,12 @@ RattleView adds that part, for people who want to try the language now:
 - **You write the app in Rattle.** Its data, what happens on a click, and what the window shows are all `.rt` files.
 - **You get a native Mac app.** The buttons, tables, text editors, menus, dialogs, drag and drop, dark mode and VoiceOver are the Mac's own. It runs on Apple silicon, with no Linux and no browser in it.
 - **You can have all of it proved.** `rk prove` gives your app to Rattle's real compiler, and tells you in plain words which line it doesn't believe.
+- **You see it grow.** `rk live` opens the app again half a second after you save a file, with its data still in it.
 - **You can start today.** Making, running and testing an app needs only Rust, and takes minutes. The proofs need Docker and one more command.
 
 **It's for you if** you're curious about Rattle and would rather learn it on an app than on a command-line program, if you know Rust and wonder what proofs add, or if you want a coding agent to write an app and something stricter than tests to check it.
 
-**It isn't for you yet if** you need Windows or Linux, need the network or sound, or are about to ship something that people depend on. Rattle is a research preview, and this is a beta.
+**It isn't for you yet if** you need Windows or Linux, need sound, or are about to ship something that people depend on. Rattle is a research preview, and this is a beta.
 
 ## Your first app
 
@@ -42,11 +43,11 @@ git clone https://github.com/lhassa8/rattleview && cd rattleview
 cargo install --path crates/rk
 
 rk new ~/hello                    # an app of your own, which works already
-rk run ~/hello                    # open it
+rk live ~/hello                   # open it, and again each time you save a change
 rk check ~/hello                  # have it check itself, with real clicks and typing
 ```
 
-The first build takes about 20 seconds on an M2, once Rust has downloaded what it needs, and later ones less. Now open `~/hello/src/lib.rt`, change something, and `rk run` it again. If something is missing, `rk doctor` says what, and how to get it.
+The first build takes about 20 seconds on an M2, once Rust has downloaded what it needs, and later ones less. Now open `~/hello/src/lib.rt`, change a word, and save: the window has it. If something is missing, `rk doctor` says what, and how to get it.
 
 From here, [the guide](docs/GUIDE.md) builds a small spending app step by step. It expects no Rattle from you.
 
@@ -166,7 +167,7 @@ rk setup                          # once: about 100 MB, and half a minute
 rk prove ~/hello
 ```
 
-The first proof takes about 18 minutes, for Rattle's own library, and after that an app takes 10 to 30 seconds.
+The first proof takes about 3 minutes, and after that an app takes 10 to 40 seconds. These count on Rattle's own library doing what it promises. `rk library` proves that too, once, in about 16 minutes: run it when you go for lunch.
 
 Anthropic gives the compiler as source only. `rk setup` downloads one that somebody else built. Two people built it on their own and got the same file, byte for byte. The kit takes no other, and runs it only in Docker, with the network off. If you'd rather trust nobody's build, [PROOFS.md](docs/PROOFS.md) says how to make your own, which takes some hours.
 
@@ -178,30 +179,49 @@ Without that, everything else here works, and your app is *checked*, but not pro
 |---|---|
 | `rk new FOLDER` | makes a small app that works, with instructions for coding agents |
 | `rk run` | builds and opens it. Errors name the line in your `.rt` file |
+| `rk live` | the same, and again each time that you save a file. The app goes on where it was |
 | `rk check` | has the app check itself: real clicks and typing in its real window |
 | `rk shake` | uses it at random, and compares every control with what the app says |
-| `rk setup` | gets Rattle's compiler, once, for the next two |
+| `rk setup` | gets Rattle's compiler, once, for the next three |
 | `rk prove` | proves that nothing in it can panic, overflow or run forever, and its invariants |
+| `rk library` | proves Rattle's own library, once, which proofs count on |
 | `rk compare` | sends 100,000 random events to Rattle's build and the Mac's. Both have to show the same |
 | `rk bundle`, `rk ship` | makes a `.app`; signs and notarises it |
 | `rk guide`, `rk reference` | prints the docs that belong to this version |
 
-All but `rk prove` and `rk compare` work right away. Those two need Docker and `rk setup`.
+All but `rk prove`, `rk library` and `rk compare` work right away. Those need Docker and `rk setup`, and `rk compare` needs `rk library` too.
 
 ## With a coding agent
 
 Rattle is new, so no model has seen much of it. The kit makes up for that:
 
-- **`rk new` writes an `AGENTS.md` and a `CLAUDE.md`,** so Claude Code, Codex and others know the rules and the commands from the first message.
+- **`rk new` writes an `AGENTS.md`,** which Codex and others read when they start. It also writes a `CLAUDE.md` that brings the same text into Claude Code. It has the rules, the commands, and what Rattle can and can't prove.
 - **[The reference](docs/REFERENCE.md) is the whole API on one page.** A test fails if it leaves anything out.
-- **Every command but `rk run` ends by itself,** prints plain text, and has a nonzero status if something is wrong. So an agent can write, check, shake and prove without anyone looking on.
+- **Every command but `rk run` and `rk live` ends by itself,** prints plain text, and has a nonzero status if something is wrong. So an agent can write, check, shake and prove without anyone looking on.
 - **`rk prove` answers in plain words,** with a file, a line and mostly what to do.
+- **You can watch.** Leave `rk live` open, and your window follows each file that the agent saves.
 
-Try it: run `rk new ~/tea`, start your agent in that folder, and ask for *a tea timer with three kinds of tea, checked and proved*.
+Try it. In one terminal:
+
+```bash
+rk new ~/tea && rk live ~/tea
+```
+
+In another, start your agent in that folder:
+
+```bash
+cd ~/tea && git init && claude    # or: codex
+```
+
+Then ask for *a tea timer with three kinds of tea, checked and proved*.
+
+**About permissions:** `rk check` and `rk shake` work in Codex's sandbox. `rk prove` doesn't, since it has to reach Docker, so the agent will ask you to let it run outside. The compiler itself still runs in Docker with the network off. While `rk check` or `rk shake` has its window open, don't type.
+
+**To change the kit itself,** start the agent in this repository. Its own [AGENTS.md](AGENTS.md) says how, and Claude Code gets the same through [CLAUDE.md](CLAUDE.md).
 
 ## Examples
 
-Nine apps to run, take apart and copy from, of about 90 to 510 lines each. All are proved. `rk run examples/todo` opens one.
+Ten apps to run, take apart and copy from, of about 90 to 510 lines each. All are proved. `rk run examples/todo` opens one.
 
 <img src="docs/media/examples.jpg" width="880" alt="Six example apps: to-do, diary, spending, counter, notes and countdown">
 
@@ -218,6 +238,7 @@ Nine apps to run, take apart and copy from, of about 90 to 510 lines each. All a
 | [`vale`](examples/vale) | pictures that can be clicked, a timer, a game's rules as invariants |
 | [`sketch`](examples/sketch) | drawing by mouse and by keys, a slider, a pop-up menu |
 | [`water`](examples/water) | an app that lives in the menu bar, tabs, a chart |
+| [`weather`](examples/weather) | asking a server, reading its JSON, and all that can go wrong |
 
 ## What you can build with it
 
@@ -225,10 +246,11 @@ Nine apps to run, take apart and copy from, of about 90 to 510 lines each. All a
 |---|---|
 | text, buttons, checkboxes, sliders, pop-up menus, tabs, fields, text editors | sound, video |
 | tables of a million rows, outlines, lists whose rows can be dragged | dragging things out of an app |
-| your own drawing with the mouse and the keys: charts, boards, games | the network |
-| pictures, SF Symbols, pictures that can be clicked | updates |
-| several windows, menus with shortcuts, questions, opening and saving files | the App Store, Intel Macs |
+| your own drawing with the mouse and the keys: charts, boards, games | updates |
+| pictures, SF Symbols, pictures that can be clicked | the App Store, Intel Macs |
+| several windows, menus with shortcuts, questions, opening and saving files | |
 | apps that live in the menu bar | |
+| asking servers over HTTPS, and a proved reader for JSON | |
 | files and pictures dropped on a window | |
 | timers, the date and the time of day | |
 | saved data, with the last ten days kept | |
@@ -249,7 +271,7 @@ Rattle's compiler doesn't make Mac programs. So the kit takes the contracts out 
 
 **Do I have to know Rattle?** No. If you know some Rust, you can read every example. Most proofs are found for you, and when one isn't, the answer names the line and mostly what to do.
 
-**Do I have to write proofs?** Not for the basics. None of the nine examples has a proof written by hand. You write `#[total]` and, if you like, promises.
+**Do I have to write proofs?** Not for the basics. None of the ten examples has a proof written by hand. You write `#[total]` and, if you like, promises.
 
 **Is it still Rattle if rustc builds it?** The source is, and Rattle's own compiler has to accept it for a proof. The Mac program is rustc's. `rk compare` is there because those are two builds: it sends both the same 100,000 random events, and they have to show the same.
 

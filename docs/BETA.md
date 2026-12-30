@@ -2,7 +2,7 @@
 
 **Beta ready means:** someone who has never seen this project can take the repository, write a Mac app with it, prove it, and trust it with their own data every day. When something is wrong, they're told what to do about it.
 
-This is 0.1.0-beta.2. Every line below is ticked by a check that passed on 2026-12-29, on an M2 with macOS 27.0.1. The checks of the kit, the nine examples and their proofs passed again on 2026-12-30, with drawing, the menu bar, sliders, tabs and pop-up menus in it. What only a person can check is listed after that, and isn't ticked.
+This is 0.1.0-beta.2. Every line below is ticked by a check that passed on 2026-12-29, on an M2 with macOS 27.0.1. The checks of the kit, the ten examples and their proofs passed again on 2026-12-30, with drawing, the menu bar, sliders, tabs, pop-up menus, the network and `rk live` in it. What only a person can check is listed after that, and isn't ticked.
 
 ## Checklist
 
@@ -28,9 +28,13 @@ This is 0.1.0-beta.2. Every line below is ticked by a check that passed on 2026-
 - [x] Questions show on the window that the user is in. *In the checks of `notes`.*
 - [x] The menus that every Mac app has are there
 
+**The network**
+- [x] Each way that a server can misbehave gives the app an answer that it can show. *Nineteen cases, against a server on this Mac: not text, too large, no such address, too late, and being sent on to another server, which never got the app's key.*
+
 **Proofs**
+- [x] On a Mac with nothing set up, the first proof is there after 3 minutes. *21 seconds for `rk setup`, and 2 min 31 s for the proof.*
 - [x] The compiler that `rk setup` gets proves all of it from nothing, without a network, in 8 GB. *20 minutes, of which 18 are for Rattle's library. [What it says is the same](PROOFS.md) as what our own build says.*
-- [x] The kit and all nine examples are proved, fourteen broken copies are refused, and the two builds agree on 100,000 events each
+- [x] The kit and all ten examples are proved, fifteen broken copies are refused, and the two builds agree on 100,000 events each
 
 **Trying it as a newcomer**
 - [x] An app that isn't one of the examples, written from the guide, passes `check`, `shake`, `prove`, `compare` and `bundle`. *A book shelf of about 320 lines. Claude wrote it, so it isn't yet what a person makes of the guide. It showed that a loop in an app with an invariant needs advice, which `rk prove` and the guide now give.*
@@ -68,7 +72,7 @@ Fifteen minutes on this Mac, and one other Mac if there is one. `rk` stands for 
 - **The compiler that `rk setup` gets is a stranger's build** of Anthropic's source. [PROOFS.md](PROOFS.md) says what we do about that, and how to build your own.
 - **A proof is about the source, not the Mac binary.** `rk compare` tests the two against each other.
 - **Rattle is a research preview,** whose authors say that it's unmaintained and has known holes.
-- **Not there:** the network, sound, updates, and dragging things out of an app.
+- **Not there:** sound, updates, and dragging things out of an app.
 - **A drawing is one picture for VoiceOver,** with one name. What is in it can't be read out one by one.
 - **Copies of chosen pictures are never deleted.** The kit can't tell for certain that an app no longer uses one, and a lost picture is worse than a used megabyte.
 - **About 1,000 rows of controls get slow.** A table has no such limit. In an editor, each key takes about 1 ms for each 100 KB of its text.

@@ -8,14 +8,18 @@ pub mod app;
 pub mod change;
 pub mod check;
 pub mod draw;
+pub mod json;
 pub mod place;
 pub mod time;
 pub mod view;
+pub mod web;
 
 pub use crate::app::{App, Dialog, Drops, Event, Extra, Item, Menu, Status, Window, extra, item, menu, separator, status};
 pub use crate::change::{Difference, apply, difference};
 pub use crate::check::Step;
 pub use crate::draw::{Align, Key, Point, Shape, area, image, oval, path, point, rectangle, rounded, words};
+pub use crate::json::{Json, quoted};
 pub use crate::place::{Layout, Place, Size, place};
 pub use crate::time::{Date, Time, date, day_of, iso, month_name, weekday_name};
 pub use crate::view::{Color, Font, Line, Node, Show, View, button, column, drawing, editor, field, grip, line, movable_table, outline, picture, picture_button, popup, row, scroll, slider, space, styled, symbol, table, tabs, text, toggle};
+pub use crate::web::{Fetch, Header, encoded, fetch, post};

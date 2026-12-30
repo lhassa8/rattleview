@@ -3,6 +3,10 @@
 ## Not yet in a version
 
 - **The kit is now called RattleView.** It was Rattlekit, and other projects are called that. In an app, write `use rattleview::` for `use rattlekit::`. The command is still `rk`. An app's saved data stays, as long as its `identifier` in `rk.toml` does. Those of the examples changed, so they start with nothing saved.
+- **`rk live` opens the app again each time that you save a file,** half a second later, with what it saved.
+- **Coding agents in a sandbox,** such as Codex's, are told what works in it. `rk prove` no longer says there that Docker is closed.
+- **The network:** an app says in `fetches` what it wants from which server, and `Json` reads the answer. `examples/weather` shows it.
+- **The first proof takes 3 minutes in place of 18.** It says that it counts on Rattle's own library, which the new `rk library` proves, once. `rk compare` needs that done.
 - **`rk setup` gets Rattle's compiler in about half a minute.** Before, you had to build it for hours. You still can.
 - Proofs now run without a network. If you built the compiler yourself, run `rk setup` once: it finds yours, and keeps it.
 - `drawing` shows what you draw, and takes the mouse and the keys. `examples/sketch` is made with it.

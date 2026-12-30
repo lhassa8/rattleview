@@ -13,7 +13,7 @@ use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint};
-use rattleview::{App, Dialog, Drops, Event, Extra, Menu, Status, Time, View};
+use rattleview::{App, Dialog, Drops, Event, Extra, Fetch, Menu, Status, Time, View};
 
 mod canvas;
 pub mod checks;
@@ -21,6 +21,7 @@ mod clock;
 mod dialogs;
 mod drags;
 mod frames;
+mod live;
 mod menus;
 mod outline;
 mod pane;
@@ -30,6 +31,7 @@ mod status;
 mod steps;
 mod store;
 mod views;
+mod web;
 
 use pane::Pane;
 use views::Native;
@@ -42,6 +44,7 @@ trait Core {
     fn menus(&self) -> Vec<Menu>;
     fn dialog(&self) -> Option<Dialog>;
     fn status(&self) -> Option<Status>;
+    fn fetches(&self) -> Vec<Fetch>;
     fn save(&self) -> Option<String>;
     fn windows(&self) -> Vec<Extra>;
     fn drops(&self, window: Option<u32>) -> Drops;
@@ -71,6 +74,10 @@ impl<A: App> Core for A {
 
     fn status(&self) -> Option<Status> {
         App::status(self)
+    }
+
+    fn fetches(&self) -> Vec<Fetch> {
+        App::fetches(self)
     }
 
     fn save(&self) -> Option<String> {
@@ -108,8 +115,11 @@ pub(crate) struct Shell {
     menus: RefCell<Vec<Menu>>,
     dialogs: dialogs::Dialogs,
     pub(crate) bar: status::Bar,
+    pub(crate) web: web::Web,
     waiting: RefCell<VecDeque<Event>>,
     draining: Cell<bool>,
+    /// The app opens while the user is in another one, their editor.
+    quiet: Cell<bool>,
     /// How many controls were made so far.
     made: Rc<Cell<usize>>,
 }
@@ -163,6 +173,8 @@ impl Shell {
         self.show_menus();
         self.show_status();
         self.show_dialog();
+        let fetches = self.core.borrow().fetches();
+        self.web.show(fetches, self.clock.is_stopped());
         let timer = self.core.borrow().timer();
         self.clock.set(timer);
     }
@@ -206,7 +218,11 @@ impl Shell {
             // Nothing else does that for an app that isn't in the Dock.
             NSApplication::sharedApplication(pane.window.mtm()).activate();
         }
-        pane.window.makeKeyAndOrderFront(None);
+        if self.quiet.get() {
+            pane.window.orderFrontRegardless();
+        } else {
+            pane.window.makeKeyAndOrderFront(None);
+        }
     }
 
     /// Opens the first window, which is shut at times if the app lives in the menu bar.
@@ -289,6 +305,7 @@ impl Shell {
             pane.window.close();
         }
         self.main.clear();
+        self.web.clear();
         // The window is still there, so this is noted as if the user did it, until what was saved is read.
         self.main.center();
         self.frames.load();
@@ -399,8 +416,10 @@ fn open<A: App + 'static>(store: store::Store, clock: clock::Clock, pictures: &s
         menus: RefCell::new(menus),
         dialogs: dialogs::Dialogs::default(),
         bar: status::Bar::default(),
+        web: web::Web::default(),
         waiting: RefCell::default(),
         draining: Cell::new(false),
+        quiet: Cell::new(live::is_again()),
         made,
     });
     SHELL.set(Some(shell.clone()));
@@ -414,8 +433,9 @@ fn open<A: App + 'static>(store: store::Store, clock: clock::Clock, pictures: &s
     shell.put_main();
     // Checks need its controls on the screen.
     if !shell.bar.is_home() || shell.clock.is_stopped() {
-        shell.main.window.makeKeyAndOrderFront(None);
+        shell.come(&shell.main);
     }
+    shell.quiet.set(false);
     shell.store.say_trouble();
     (app, shell)
 }
@@ -424,7 +444,10 @@ fn open<A: App + 'static>(store: store::Store, clock: clock::Clock, pictures: &s
 fn run<A: App + 'static>(store: store::Store, pictures: &str) {
     let (app, _shell) = open::<A>(store, clock::Clock::default(), pictures);
     clock::tell_minutes();
-    app.activate();
+    live::watch();
+    if !live::is_again() {
+        app.activate();
+    }
     app.run();
 }
 

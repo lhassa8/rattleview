@@ -183,7 +183,7 @@ let dim = Tint(0x8b93ad), pink = Tint(0xff8fb1), blue = Tint(0x7fd1ff), green = 
 let lights: [(Double, Tint, Tint)] = [
     (122.4, Tint(0x6a4dff), Tint(0xff7a59)), (131.5, Tint(0x6a4dff), Tint(0xff7a59)), (133.0, Tint(0x2f6bff), Tint(0x7a4dff)), (140.8, Tint(0x2f6bff), Tint(0x7a4dff)),
     (141.3, Tint(0xd92b4b), Tint(0x7a2dff)), (145.9, Tint(0xb02b6b), Tint(0x5a2dff)), (146.3, Tint(0x16b879), Tint(0x1f7bff)), (149.5, Tint(0x16a0b8), Tint(0x5a4dff)),
-    (154.1, Tint(0xff8a3c), Tint(0xc13cff)), (161.8, Tint(0xff8a3c), Tint(0xc13cff)), (163.2, Tint(0x7a4dff), Tint(0x1fa8ff)), (168.5, Tint(0x7a4dff), Tint(0x1fa8ff)),
+    (153.8, Tint(0xff8a3c), Tint(0xc13cff)), (161.8, Tint(0xff8a3c), Tint(0xc13cff)), (163.2, Tint(0x7a4dff), Tint(0x1fa8ff)), (168.5, Tint(0x7a4dff), Tint(0x1fa8ff)),
     (169.6, Tint(0x12a88a), Tint(0x2f6bff)), (175.0, Tint(0x12a88a), Tint(0x2f6bff)), (176.4, Tint(0x6a4dff), Tint(0xff7a59)), (183, Tint(0x6a4dff), Tint(0xff7a59)),
 ]
 func backdrop(_ c: CGContext, _ t: Double) {
@@ -331,7 +331,8 @@ func terminal(_ c: CGContext, _ t: Double) {
         var lines: [Line] = []
         let run = { (at: Double, command: String) in if t >= at { lines.append(typed([("$ ", green), (command, white)], 2 + Int((t - at) * 50))) } }
         if t < 139.7 {
-            for at in stages + [137.88] { run(at - 0.32, "rk run tea") }
+            run(133.1, "rk live tea")
+            for (n, at) in (stages + [137.88]).enumerated() where t >= at { lines.append([("Built in \(n == 0 ? "3.1" : "0.4") s, and open", dim)]) }
         } else if t < again {
             run(139.85, "rk prove tea")
             if t >= 140.35 { lines.append([("Proving tea, which takes about half a minute", dim)]) }
@@ -431,9 +432,10 @@ func tea(_ c: CGContext, _ t: Double) {
 
 /// Each example, its middle on a wide wall, and its size.
 let wall: [(String, Double, Double, Double)] = [
-    ("diary", 850, 670, 0.9), ("todo", 300, 678, 0.88), ("spending", 262, 250, 0.84), ("notes", 760, 246, 0.86), ("countdown", 1262, 262, 1.12), ("counter", 1660, 250, 1.12), ("vale", 1520, 662, 0.62),
+    ("diary", 930, 690, 0.78), ("todo", 330, 700, 0.74), ("sketch", 1520, 700, 0.72), ("spending", 210, 250, 0.7), ("weather", 1330, 262, 0.8), ("vale", 620, 262, 0.52),
+    ("notes", 1010, 340, 0.44), ("countdown", 1010, 130, 0.76), ("water", 1690, 330, 0.8), ("counter", 1690, 110, 0.8),
 ]
-let shakeStart = 149.142, shakeEnd = 156.224
+let shakeStart = 149.142, shakeEnd = 153.716
 func shaking(_ c: CGContext, _ t: Double) {
     guard t > shakeStart - 0.4, t < shakeEnd + 0.4 else { return }
     let go = ease(t, shakeEnd - 0.1, shakeEnd + 0.35)
@@ -464,19 +466,34 @@ func shaking(_ c: CGContext, _ t: Double) {
 
 struct Part { let from: Double, app: String, kind: String, first: Int, last: Int, scale: Double, big: String, small: [String] }
 let parts: [Part] = [
-    Part(from: 156.224, app: "spending", kind: "c", first: 0, last: 37, scale: 1.75, big: "Tables", small: ["A million rows, if you like.", "Fields that refuse a wrong number."]),
-    Part(from: 157.478, app: "todo", kind: "c", first: 50, last: 72, scale: 1.5, big: "Drag and drop", small: ["Rows, files and pictures.", "Menus and questions, too."]),
-    Part(from: 158.732, app: "notes", kind: "c", first: 0, last: 22, scale: 1.4, big: "Text", small: ["Outlines and editors,", "in as many windows as you need."]),
+    Part(from: 153.716, app: "spending", kind: "c", first: 0, last: 37, scale: 1.75, big: "Tables", small: ["A million rows, if you like.", "Fields that refuse a wrong number."]),
+    Part(from: 154.97, app: "sketch", kind: "c", first: 0, last: 999, scale: 1.35, big: "Drawing", small: ["Lines, shapes and text.", "Mouse, trackpad and keys."]),
+    Part(from: 156.224, app: "todo", kind: "c", first: 50, last: 72, scale: 1.5, big: "Drag and drop", small: ["Rows, files and pictures.", "Menus and questions, too."]),
+    Part(from: 157.478, app: "water", kind: "c", first: 40, last: 49, scale: 1.6, big: "The menu bar", small: ["An app can live there.", "Tabs, sliders and charts."]),
+    Part(from: 158.732, app: "weather", kind: "c", first: 0, last: 999, scale: 1.75, big: "The network", small: ["Ask any server. A broken answer", "can’t crash it: that’s proved."]),
     Part(from: 159.962, app: "diary", kind: "c", first: 0, last: 30, scale: 1.35, big: "Dates, pictures", small: ["Saved for you,", "and there again tomorrow."]),
     Part(from: 161.239, app: "vale", kind: "g", first: 0, last: 46, scale: 1.2, big: "Even a game", small: ["Pictures that can be clicked,", "and a clock that runs."]),
 ]
+/// A piece of the menu bar, with what the app has there.
+func menuBar(_ c: CGContext, _ count: String, _ x: Double, alpha: Double) {
+    c.group(alpha) {
+        c.card(CGRect(x: x - 400, y: 858, width: 840, height: 56), 16, night.fade(0.92), edge: white.fade(0.2))
+        let symbol = NSImage(systemSymbolName: Int(count)! >= 8 ? "drop.fill" : "drop", accessibilityDescription: nil)!
+            .withSymbolConfiguration(.init(pointSize: 26, weight: .semibold).applying(.init(paletteColors: [.white])))!
+        c.draw(symbol.cgImage(forProposedRect: nil, context: nil, hints: [.interpolation: NSImageInterpolation.high.rawValue])!, in: CGRect(x: x + 96, y: 871, width: 30 * symbol.size.width / symbol.size.height, height: 30))
+        c.text(words([(count, white)], .monospacedDigitSystemFont(ofSize: 28, weight: .semibold)), x + 128, 876)
+        c.text(words([("Fri Jan 2   9:41 AM", cream)], font(26, .medium)), x + 184, 876)
+    }
+}
 func built(_ c: CGContext, _ t: Double) {
     for (n, p) in parts.enumerated() {
         let to = n + 1 < parts.count ? parts[n + 1].from : 162.447
         guard t > p.from - 0.05, t < to + 0.2 else { continue }
         let a = min(ease(t, p.from - 0.05, p.from + 0.22), 1 - ease(t, to - 0.12, to + 0.12)), side = (1 - ease(t, p.from - 0.05, p.from + 0.5))
-        let at = p.first + Int(Double(p.last - p.first + 1) * min(0.999, max(0, (t - p.from - 0.1) / (to - p.from - 0.35))))
-        c.window(photo(p.app, p.kind, at), at: CGPoint(x: 1290 + side * 220, y: 470), scale: p.scale * (1 + 0.03 * (t - p.from)), alpha: a)
+        let last = min(p.last, photos(p.app, p.kind).count - 1)
+        let at = p.first + Int(Double(last - p.first + 1) * min(0.999, max(0, (t - p.from - 0.1) / (to - p.from - 0.35))))
+        c.window(photo(p.app, p.kind, at), at: CGPoint(x: 1290 + side * 220, y: p.app == "water" ? 540 : 470), scale: p.scale * (1 + 0.03 * (t - p.from)), alpha: a)
+        if p.app == "water" { menuBar(c, "\(at < 48 ? at - 39 : at - 40)", 1290 + side * 220, alpha: a) }
         c.text(words([(p.big, white)], font(84, .heavy), spacing: -2.5), 76 - side * 90, 540, alpha: a, shadow: 0.6)
         for (k, line) in p.small.enumerated() { c.text(words([(line, cream)], font(35, .medium)), 80 - side * 150, 470 - Double(k) * 48, alpha: a, shadow: 0.6) }
     }
@@ -522,7 +539,7 @@ func agents(_ c: CGContext, _ t: Double) {
 }
 
 let commands = [
-    ("rk new", "starts an app that already works"), ("rk check", "clicks and types in its real window"), ("rk shake", "uses it at random, and watches every control"),
+    ("rk new", "starts an app that already works"), ("rk live", "opens it again each time you save"), ("rk check", "clicks and types in its real window"), ("rk shake", "uses it at random, and watches every control"),
     ("rk prove", "proves that it can’t panic, overflow or run forever"), ("rk compare", "sends 100,000 random events to both builds"), ("rk ship", "signs and notarises it for other Macs"),
 ]
 func tools(_ c: CGContext, _ t: Double) {
@@ -530,8 +547,8 @@ func tools(_ c: CGContext, _ t: Double) {
     c.group(a) {
         c.middle(words([("One tool, from first line to finished app", white)], font(62, .heavy), spacing: -1.5), 905, shadow: 0.6)
         for (n, (name, what)) in commands.enumerated() {
-            let from = 169.552 + Double(n) * 0.836, b = ease(t, from - 0.1, from + 0.25), y = 742 - Double(n) * 118
-            let r = CGRect(x: 280 - (1 - b) * 120, y: y - 34, width: 1360, height: 98), new = t >= from ? exp(-(t - from) * 3) : 0
+            let from = 169.552 + Double(n) * 0.836, b = ease(t, from - 0.1, from + 0.25), y = 762 - Double(n) * 104
+            let r = CGRect(x: 280 - (1 - b) * 120, y: y - 34, width: 1360, height: 88), new = t >= from ? exp(-(t - from) * 3) : 0
             c.group(b) {
                 c.card(r, 20, night.fade(0.9).mix(Tint(0x1f5f58, 0.95), new), edge: green.fade(0.16 + 0.8 * new))
                 c.text(words([(name, green)], font(40, .bold, code: true)), r.minX + 44, y + 1)
@@ -562,11 +579,11 @@ for frame in stride(from: Int(CommandLine.arguments[3])!, to: Int(CommandLine.ar
         c.saveGState()
         backdrop(c, t)
         opening(c, t)
-        heading(c, t, 132.4, 139.5, "Write it.", "Plain data and functions. Real AppKit controls.")
+        heading(c, t, 132.4, 139.5, "Write it.", "Save, and it opens again, where it was.")
         heading(c, t, 139.7, 145.9, "Prove it.", "What happens one second after 0:00?")
         heading(c, t, 146.1, 149.0, "Proved.", "For every event, in any order.")
-        heading(c, t, 149.2, 156.1, "Shake it.", "Seven apps, used at random.")
-        heading(c, t, 156.3, 162.3, "Build with it.", "Native, and nothing to draw yourself.")
+        heading(c, t, 149.2, 153.6, "Shake it.", "Ten apps, used at random.")
+        heading(c, t, 153.8, 162.3, "Build with it.", "What Mac apps are made of.")
         editor(c, t)
         terminal(c, t)
         tea(c, t)

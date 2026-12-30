@@ -6,7 +6,7 @@
 //! library's way to show a string matters.
 
 use myapp::Main;
-use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Font, Item, Key, Menu, Node, Point, Shape, Show, Size, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
+use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Menu, Node, Point, Shape, Show, Size, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;
@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(24) {
+        match self.below(25) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -108,6 +108,7 @@ impl Random {
             19 => Event::Press { id, item, x: self.point(400), y: self.point(400) },
             20 => Event::Drag { id, item, x: self.point(400), y: self.point(400) },
             21 => Event::Release { id, item, x: self.point(400), y: self.point(400) },
+            23 => Event::Fetched { id, status: self.status(), text: self.text() },
             22 => Event::Key { id, item, key: self.key() },
             _ => Event::Failed { id, message: self.text() },
         }
@@ -120,6 +121,51 @@ impl Random {
             1 => i32::MIN,
             _ => self.below(size.min(10_000) as u64 + 40) as i32 - 20,
         }
+    }
+
+    fn status(&mut self) -> u32 {
+        match self.below(8) {
+            0 => 404,
+            1 => 500,
+            2 => self.number(),
+            _ => 200,
+        }
+    }
+
+    /// What a server says: mostly as in the app's own checks, though it may be cut off or have something else in it.
+    fn served(&mut self, id: u32) -> Event {
+        if self.one_in(8) {
+            return Event::Failed { id, message: self.text() };
+        }
+        let mut answers = Vec::new();
+        for step in Main::checks().iter() {
+            if let Step::Fetched { text, .. } = step {
+                answers.push(text.clone());
+            }
+        }
+        if answers.is_empty() || self.one_in(8) {
+            return Event::Fetched { id, status: self.status(), text: self.text() };
+        }
+        let answer = &answers[self.below(answers.len() as u64) as usize];
+        if self.one_in(2) {
+            return Event::Fetched { id, status: 200, text: answer.clone() };
+        }
+        let at = self.below(answer.len() as u64 + 1);
+        let goes_on = self.one_in(2);
+        let mut text = String::new();
+        let mut place = 0u64;
+        for c in answer.chars() {
+            if place == at {
+                text.push_str(&self.text());
+                if !goes_on {
+                    break;
+                }
+            } else {
+                text.push(c);
+            }
+            place += 1;
+        }
+        Event::Fetched { id, status: self.status(), text }
     }
 
     fn key(&mut self) -> Key {
@@ -201,6 +247,11 @@ impl Random {
     fn event(&mut self, app: &Main, view: &View, windows: &[Extra]) -> Event {
         if self.one_in(8) {
             return self.any();
+        }
+        let fetches = app.fetches();
+        if !fetches.is_empty() && self.one_in(3) {
+            let at = self.below(fetches.len() as u64) as usize;
+            return self.served(fetches[at].id);
         }
         if app.timer().is_some() && self.one_in(2) {
             return Event::Tick { ms: self.time() };
@@ -327,6 +378,12 @@ impl Out {
 
     fn event(&mut self, event: &Event) {
         match event {
+            Event::Fetched { id, status, text } => {
+                self.word("fetched");
+                self.number(*id as u64);
+                self.number(*status as u64);
+                self.text(text);
+            }
             Event::Slide { id, item, value } => {
                 self.both("slide", *id, *item);
                 self.number(*value as u64);
@@ -659,6 +716,22 @@ impl Out {
         }
     }
 
+    fn fetches(&mut self, fetches: &[Fetch]) {
+        for fetch in fetches.iter() {
+            self.word("fetch");
+            self.number(fetch.id as u64);
+            self.text(&fetch.url);
+            if let Some(body) = &fetch.body {
+                self.text(body);
+            }
+            for header in fetch.headers.iter() {
+                self.text(&header.name);
+                self.text(&header.value);
+            }
+            self.end();
+        }
+    }
+
     fn status(&mut self, status: &Option<Status>) {
         self.word("status");
         if let Some(status) = status {
@@ -792,6 +865,22 @@ impl Out {
                 self.word("compose");
                 for text in texts.iter() {
                     self.text(text);
+                }
+            }
+            Step::Fetched { id, status, text } => {
+                self.word("fetched");
+                self.number(*id as u64);
+                self.number(*status as u64);
+                self.text(text);
+            }
+            Step::Unreachable { id } => {
+                self.word("unreachable");
+                self.number(*id as u64);
+            }
+            Step::Fetches { urls } => {
+                self.word("fetches");
+                for url in urls.iter() {
+                    self.text(url);
                 }
             }
             Step::Slide { id, item, value } => {
@@ -996,6 +1085,7 @@ fn main() {
         windows = open;
         out.menus(&app.menus());
         out.status(&app.status());
+        out.fetches(&app.fetches());
         out.dialog(&app.dialog());
         out.drops(app.drops(None));
         for extra in windows.iter() {

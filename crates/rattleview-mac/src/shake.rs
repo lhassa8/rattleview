@@ -59,7 +59,7 @@ impl Driver {
         while done < count && bad.is_none() {
             // AppKit's own loop gives back after each event what was only for that one.
             bad = autoreleasepool(|_| {
-                let step = self.random_step(&mut random);
+                let step = self.random_step(&mut random, checks);
                 let (pass, seen) = self.step(&step, folder);
                 last.push(format!("{step:?}"));
                 self.settle(0);
@@ -88,17 +88,24 @@ impl Driver {
         for _ in 0..times {
             round(self);
         }
-        let half = memory();
-        for _ in 0..times {
-            round(self);
+        // AppKit also takes some MB at once now and then. What is lost each time grows again.
+        let (mut all, mut grown) = (memory(), 0);
+        for _ in 0..3 {
+            let before = all;
+            for _ in 0..times {
+                round(self);
+            }
+            all = memory();
+            grown = all.saturating_sub(before) / 1024 / times;
+            if grown < 300 {
+                break;
+            }
         }
-        let all = memory();
-        let grown = all.saturating_sub(half) / 1024 / times;
         self.check("memory stays the same", grown < 300, format!("{} MB, and {grown} KB more for each time that the app's checks are done", all / 1_048_576));
     }
 
     /// Something that a user could do now.
-    fn random_step(&self, random: &mut Random) -> Step {
+    fn random_step(&self, random: &mut Random, checks: &[Step]) -> Step {
         const FILES: [&str; 4] = ["a.txt", "b.txt", "empty.png", "not there"];
         let name = random.pick(&FILES).copied().unwrap_or_default().to_string();
         // A question waits on one window, which can't close meanwhile, and the others go on.
@@ -117,6 +124,22 @@ impl Driver {
             Some(Dialog::Save { .. }) => return Step::File { name: FILES[random.below(2)].into() },
             Some(_) => return Step::File { name },
             None => {}
+        }
+        let lucky = random.below(3) == 0;
+        if let Some(fetch) = random.pick(&self.shell.web.open()).filter(|_| lucky) {
+            let id = fetch.id;
+            if random.below(4) == 0 {
+                return Step::Unreachable { id };
+            }
+            // What a server says in the app's own checks, all or a part of it, or just anything.
+            let answers: Vec<(u32, &String)> = checks.iter().filter_map(|step| if let Step::Fetched { status, text, .. } = step { Some((*status, text)) } else { None }).collect();
+            return match random.pick(&answers) {
+                Some((status, text)) if random.below(4) > 0 => {
+                    let most = if random.below(4) == 0 { random.below(text.chars().count()) } else { usize::MAX };
+                    Step::Fetched { id, status: *status, text: text.chars().take(most).collect() }
+                }
+                _ => Step::Fetched { id, status: [200, 200, 404, 500][random.below(4)], text: random.text() },
+            };
         }
         match random.below(40) {
             0 => return Step::Reopen,

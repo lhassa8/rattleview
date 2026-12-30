@@ -10,6 +10,9 @@ license.workspace = true
 [build-dependencies]
 rattle-erase = { path = "../rattle-erase" }
 
+[dev-dependencies]
+serde_json = { version = "1", features = ["preserve_order"] }
+
 [lib]
 path = "src/mac.rs"
 

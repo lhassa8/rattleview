@@ -1,6 +1,6 @@
 # Reference
 
-All that an app can use, on one page. `rk reference` prints it. [The guide](GUIDE.md) goes through one app step by step, and [`examples/`](../examples) has nine to copy from.
+All that an app can use, on one page. `rk reference` prints it. [The guide](GUIDE.md) goes through one app step by step, and [`examples/`](../examples) has ten to copy from.
 
 ## An app
 
@@ -21,6 +21,7 @@ Everything on this page is in `rattleview`, by its own name. `src/lib.rt` starts
 | `fn menus(&self) -> Vec<Menu>` | the app's own menus. The usual ones are there anyway | none |
 | `fn status(&self) -> Option<Status>` | what it shows at the right of the menu bar: see [Menus](#menus-the-menu-bar-and-windows) | nothing |
 | `fn dialog(&self) -> Option<Dialog>` | the question to show now, until this is `None` | none |
+| `fn fetches(&self) -> Vec<Fetch>` | what to ask servers now: see [The network](#the-network) | asks nothing |
 | `fn drops(&self, window: Option<u32>) -> Drops` | what can be dropped on a window. `None` is the first one | `Drops::Nothing` |
 | `fn timer(&self) -> Option<u32>` | milliseconds between ticks | no timer |
 | `fn save(&self) -> Option<String>` | the text to keep for the next run | keeps nothing |
@@ -114,8 +115,9 @@ On any view: `.of(item)` says which of many it is, with a `u32` above 0, and als
 | `Opened { id, name, text }` | the user chose or dropped a text file |
 | `Saved { id, name }` | the file is written |
 | `Pictured { id, name }` | the user chose or dropped a picture. Give `name` to `picture`, and save it: it works in later runs too |
+| `Fetched { id, status, text }` | a server's answer. `status` is a `u32`, and 200 if all is well |
 | `Canceled { id }` | the user chose no file |
-| `Failed { id, message }` | the file can't be read or written |
+| `Failed { id, message }` | the file can't be read or written, or the server can't be reached. `message` can be shown as it is |
 
 ## Questions and files
 
@@ -127,6 +129,29 @@ On any view: `.of(item)` says which of many it is, with a `u32` above 0, and als
 - `Dialog::Save { id, name, text }`: writes `text` where the user says, and `Saved` comes. `name` is what the panel suggests.
 
 What a window takes by dropping: `Drops::Nothing`, `Drops::Text { id }`, `Drops::Picture { id }`.
+
+## The network
+
+`fetches` returns what the app waits for now, a `Vec<Fetch>`. Each is asked once, when it first is there. Its answer comes as `Fetched`, or `Failed`. Leave it out after that, or earlier to give up. To ask the same again, leave it out for one event in between.
+
+- `fetch(id, url)` asks for what is at an address. `post(id, url, body)` sends a text there. `.with(name, value)`, on either, adds a `Header { name, value }`.
+- The same as a value: `Fetch { id, url, body, headers }`, where `body` is an `Option<String>`. Its `id` is its own among the app's questions too.
+- `encoded(text)` makes any text fit to be a part of an address, such as `name=` and what the user typed.
+- **Only `https://`.** `http://` works with `localhost` and `127.0.0.1`, for a server on this Mac. Anything else is `Failed`.
+- **An answer is text,** of at most 10 MB. No cookies are kept.
+- **A key in a header stays with its server.** If that sends the app on to another one, the app gets that answer, such as a 302, and nothing goes there.
+- **`save` keeps a plain file.** If the app saves a key or a password, others who can read the user's files can read that too. Say so to the user, or don't save it.
+
+**JSON:** `Json::read(&text)` gives an `Option<Json>`, and none if the text isn't JSON. A path says which value: `daily.max.0` is the first of the list `max` in `daily`, and `""` is all of it. A name with a point in it can't be reached.
+
+| | |
+|---|---|
+| `json.text(path) -> Option<String>` | a text, or a number, `true` or `false` as it was written |
+| `json.whole(path) -> Option<i64>` | a number, to the nearest whole one |
+| `json.count(path) -> usize` | how many a list or an object has. 0 if there is no such |
+| `quoted(text) -> String` | a text as JSON writes it, with its quotes, to build a body |
+
+`examples/weather` does all of this, and has checks for what can go wrong.
 
 ## Menus, the menu bar and windows
 
@@ -161,6 +186,7 @@ Each `Step` does something, or looks at what shows. `rk check` stops at none, an
 | `Answer { title }` | a choice of the question that shows |
 | `File { name }` | chooses this file in the panel that shows. What the app saved in these checks is there, and its `pictures` |
 | `Drop { id, item, name }`, `DropWeb { id, item, name }` | drops a file on a view, or a picture from a web page |
+| `Fetched { id, status, text }`, `Unreachable { id }` | a server's answer, or none. Checks never use the network, so this is what the app gets |
 | `Tick { ms }` | lets time pass. The timer doesn't run by itself in checks |
 | `Time { now }` | it's this time now. Checks start at 9:00 on 1 January 2026 |
 | `Close { window }` | the red button of one of `windows` |
@@ -172,6 +198,7 @@ Each `Step` does something, or looks at what shows. `rk check` stops at none, an
 | `Looks { text, font, color }` | a label has this text, and looks so |
 | `Holds { id, item, text }` | a field's or editor's text |
 | `Enabled { id, item, enabled }`, `On { id, item, on }` | a button, a checkbox |
+| `Fetches { urls }` | the app waits for answers from just these addresses |
 | `Value { id, item, value }`, `Chosen { id, item, title }` | a slider's number, and the title that a popup or tabs show |
 | `Paints { id, item, x, y, color }` | a drawing has this colour at this place |
 | `Status { title }` | the text in the menu bar |
@@ -211,5 +238,5 @@ These are used in the examples, and prove: on lists `push`, `insert`, `remove` (
 
 - **`rk.toml`** has `name`, `identifier` and `version`, each `= "..."`, and nothing else.
 - **Data** is in `~/Library/Application Support/IDENTIFIER/`. `rk run` uses `IDENTIFIER.dev`, and checks use neither.
-- **An app can't** use the network, make sounds, run other programs, or read files that the user didn't choose.
+- **An app can't** make sounds, run other programs, or read files that the user didn't choose.
 - **About 1,000 rows of controls get slow.** A table has no such limit.

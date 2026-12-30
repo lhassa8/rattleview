@@ -4,6 +4,7 @@ use crate::check::Step;
 use crate::draw::Key;
 use crate::time::Time;
 use crate::view::View;
+use crate::web::Fetch;
 
 /// Something the user did. `id` and `item` are the ones the view was given
 /// (`item` is 0 for a view that isn't `of` one).
@@ -39,7 +40,10 @@ pub enum Event {
     Saved { id: u32, name: String },
     /// The user chose no file.
     Canceled { id: u32 },
-    /// The file can't be read or written.
+    /// A server's answer to one of `App::fetches`. `status` is 200 if all is well, and 404, for one, if there
+    /// is no such page. The text can be anything, whatever the server is.
+    Fetched { id: u32, status: u32, text: String },
+    /// The file can't be read or written, or the server can't be reached.
     Failed { id: u32, message: String },
     /// Comes at the start, if an earlier run left something: what `App::save` gave then. The file may
     /// have been changed since, so this can hold any text.
@@ -183,6 +187,13 @@ pub trait App: Drop {
     #[total]
     fn dialog(&self) -> Option<Dialog> {
         None
+    }
+
+    /// What to ask servers now. Each is asked once, when it first is here. Leave it out after its answer, or
+    /// earlier to give up. To ask the same again, leave it out for one event in between.
+    #[total]
+    fn fetches(&self) -> Vec<Fetch> {
+        Vec::new()
     }
 
     /// What can be dropped now on one of `App::windows`, or on the first one, which is `None`.

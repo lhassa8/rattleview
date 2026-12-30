@@ -66,6 +66,9 @@ fi
 if [[ " ${apps[*]} " = *" sketch "* ]]; then
   start refused sketch far_pen 'overflow_add' 's/from.x.saturating_add(x)/from.x + x/'
 fi
+if [[ " ${apps[*]} " = *" weather "* ]]; then
+  start refused weather any_heat 'overflow_sub' 's/let range = most.saturating_sub(least)/let range = most - least/'
+fi
 for it in "${jobs[@]}"; do wait "$it" || bad=1; done
 rm -rf "$LOGS"
 echo "most memory at once: $(($(cat /sys/fs/cgroup/memory.peak 2> /dev/null || echo 0) / 1048576)) MB"

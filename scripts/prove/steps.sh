@@ -46,6 +46,8 @@ run() {
   while [ "$1" != -- ]; do inputs+=("$1"); shift; done; shift
   key=$({ stat -c '%s %Y' "$RATTLE"; printf '%s\0' "$@"; for it in "${inputs[@]}"; do digest "$it"; done; } | sha256sum)
   if [ -e "$output" ] && [ "$(cat "$output.key" 2> /dev/null)" = "$key" ]; then return; fi
+  # In a shell of its own: only asks whether all is done.
+  if [ "${ONLY_ASK:-}" ]; then exit 1; fi
   rm -rf "$output" "$output.key" "$output.cache"
   if ! "$RATTLE" "$1" --output "$output" "${@:2}" > "$output.log" 2>&1; then
     cat "$output.log"; echo "FAILED ${output##*/} after $((SECONDS - start)) s"; return 1
@@ -172,6 +174,7 @@ program() {
   mapfile -t proofs < <(files --antt "$(folder "$crate")" proofs)
   mapfile -t specs < <(files --spec "$(folder "$crate")" specs)
   run "$OUT/$crate.theorem" "$(folder "$crate")" "${read[@]}" -- theorem --crate-name "$crate" "${common[@]}" "${proofs[@]}" "${specs[@]}" "$(root "$crate")"
+  if [ "${EARLY:-}" ]; then return; fi
   for it in $(below "$crate"); do
     if is_library "$it"; then theorems+=("$OUT/$it.theorem"); else theorems+=("$OUT/$it.typing"); fi
     bodies+=(--bodies "$OUT/$it.rtb")
@@ -180,10 +183,17 @@ program() {
   chmod +x "$OUT/$crate"
 }
 
-# The standard library: contracts in order, and each theorem beside them as soon as its own are there.
-library() {
-  local crate jobs=() job
+# What the standard library promises, which is all that proofs of other crates read. This takes minutes.
+library_contracts() {
+  local crate
   for crate in "${LIBRARY[@]}"; do compile "$crate"; done
   for crate in "${LIBRARY[@]}"; do contracts "$crate"; done
+}
+
+# That it keeps those promises, which a verdict needs. This takes longer, and most of the memory.
+library_theorems() {
+  local crate
   for crate in "${LIBRARY[@]}"; do theorem "$crate"; typing "$crate"; done
 }
+
+is_library_proved() { (ONLY_ASK=yes; library_theorems) > /dev/null 2>&1; }
