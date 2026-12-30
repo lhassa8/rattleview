@@ -174,7 +174,7 @@ impl Driver {
             let (id, item) = (node.id, node.item);
             return match &node.show {
                 Show::Button { enabled: true, .. } | Show::PictureButton { enabled: true, .. } | Show::Toggle { .. } => Step::Click { id, item },
-                Show::Field { .. } | Show::Editor { .. } if self.shell.drops(pane.id) != rattleview::Drops::Nothing && random.below(8) == 0 => {
+                Show::Field { .. } | Show::Editor { .. } if self.shell.drops(pane.id) != rattleview::Drops::Nothing && random.below(8) == 0 && crate::drags::can_drag() => {
                     let is_text = matches!(self.shell.drops(pane.id), rattleview::Drops::Text { .. });
                     Step::Drop { id, item, name: FILES[if is_text { random.below(2) } else { 2 }].into() }
                 }

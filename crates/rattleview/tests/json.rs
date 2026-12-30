@@ -101,6 +101,20 @@ fn takes_any_text() {
     assert_eq!(Json::read("\"\\ud800x\"").unwrap().text("").unwrap(), "\u{fffd}x");
 }
 
+/// Each value is found without a look at those before it: otherwise this takes minutes.
+#[test]
+fn reads_large_texts() {
+    const ITEMS: usize = 50_000;
+    let items: Vec<String> = (0..ITEMS).map(|i| format!("{{\"key\":{i},\"lines\":[{{\"what\":\"w{i}\"}}]}}")).collect();
+    let json = Json::read(&format!("{{\"items\":[{}]}}", items.join(","))).unwrap();
+    assert_eq!(json.count("items"), ITEMS);
+    for i in 0..ITEMS {
+        assert_eq!(json.whole(&format!("items.{i}.key")), Some(i as i64));
+        assert_eq!(json.text(&format!("items.{i}.lines.0.what")), Some(format!("w{i}")));
+    }
+    assert_eq!((json.text("items.01.key"), json.text("items.+1.key")), (None, None));
+}
+
 #[test]
 fn rounds() {
     let json = Json::read("[0.4, 0.5, -0.4, -0.5, 21.49, 21.5, -7, 1e3, \"5\", 99999999999999999999, 12.05]").unwrap();

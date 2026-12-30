@@ -4,6 +4,7 @@
 //! made from them in the app's `target/rk`, and is never edited by hand.
 
 mod doctor;
+mod examples;
 mod project;
 mod live;
 mod prove;
@@ -40,6 +41,7 @@ Mac apps written in Rattle.
 
   rk guide           prints the guide: one app, step by step
   rk reference       prints all that an app can use, on one page
+  rk example [NAME]  prints the source of an example, or lists them
   rk setup           gets what `rk prove` and `rk compare` need, once
   rk library         proves Rattle's own library, once, which proofs count on
   rk doctor          says what is missing on this Mac, and how to get it
@@ -62,6 +64,8 @@ fn main() -> ExitCode {
         }
         ["guide"] => print(include_str!("../../../docs/GUIDE.md")),
         ["reference"] => print(include_str!("../../../docs/REFERENCE.md")),
+        ["example" | "examples"] => print(&examples::list()),
+        ["example", name] => examples::source(name).and_then(|source| print(&source)),
         ["doctor"] => doctor::doctor(),
         ["setup"] => doctor::setup(),
         ["library"] => prove::library(),
@@ -102,6 +106,16 @@ fn main() -> ExitCode {
     }
 }
 
+/// Whether macOS keeps this process in a sandbox, as Codex and others do with what an agent runs. An app that opens a
+/// file panel there is ended at once, with status 69.
+fn is_in_sandbox() -> bool {
+    unsafe extern "C" {
+        fn sandbox_check(process: i32, operation: *const std::ffi::c_char, kind: i32, ...) -> i32;
+    }
+    // SAFETY: asks about this process, and with no operation it reads nothing else.
+    unsafe { sandbox_check(std::process::id() as i32, std::ptr::null(), 0) != 0 }
+}
+
 /// Prints a page, of which a reader such as `head` may take only a part.
 fn print(page: &str) -> Result<(), String> {
     match std::io::stdout().write_all(page.as_bytes()) {
@@ -132,7 +146,7 @@ fn run(folder: &str, check: bool) -> Result<(), String> {
     let program = build(&Project::read(Path::new(folder))?, false)?;
     let mut command = Command::new(&program);
     if check {
-        command.env("CHECK", "1").env_remove("SHAKE");
+        command.env("CHECK", if is_in_sandbox() { "sandbox" } else { "1" }).env_remove("SHAKE");
     } else {
         command.env_remove("CHECK");
     }

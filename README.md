@@ -189,6 +189,7 @@ Without that, everything else here works, and your app is *checked*, but not pro
 | `rk compare` | sends 100,000 random events to Rattle's build and the Mac's. Both have to show the same |
 | `rk bundle`, `rk ship` | makes a `.app`; signs and notarises it |
 | `rk guide`, `rk reference` | prints the docs that belong to this version |
+| `rk example` | lists the examples, and prints the source of one |
 
 All but `rk prove`, `rk library` and `rk compare` work right away. Those need Docker and `rk setup`, and `rk compare` needs `rk library` too.
 

@@ -447,6 +447,17 @@ define_class!(
     }
 );
 
+/// For checks: whether there is something to drag with. In a sandbox, macOS gives out no pasteboard.
+pub(crate) fn can_drag() -> bool {
+    // SAFETY: AppKit's own method, which can give null.
+    let board: Option<Retained<NSPasteboard>> = unsafe { msg_send![NSPasteboard::class(), pasteboardWithUniqueName] };
+    if let Some(board) = &board {
+        // SAFETY: gives up a pasteboard that only this made, and nothing uses again.
+        let () = unsafe { msg_send![board, releaseGlobally] };
+    }
+    board.is_some()
+}
+
 /// For checks: drags this from a table, or from another app, and does `act` with it.
 fn dragging<T>(what: Retained<ProtocolObject<dyn NSPasteboardWriting>>, from: Option<&NSTableView>, mtm: MainThreadMarker, act: impl FnOnce(&Info) -> T) -> T {
     let board = NSPasteboard::pasteboardWithUniqueName();

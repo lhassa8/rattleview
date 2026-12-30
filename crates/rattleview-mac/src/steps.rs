@@ -19,7 +19,13 @@ impl Driver {
             self.check("has checks", false, "the app has none: give it `fn checks`");
         }
         for step in steps {
-            let (pass, seen) = self.step(&step, folder);
+            let start = std::time::Instant::now();
+            let (pass, mut seen) = self.step(&step, folder);
+            // So that an app that got slow says where, and not only takes long.
+            let took = start.elapsed().as_secs_f32();
+            if took >= 1.0 {
+                seen = format!("{seen} SLOW: took {took:.1} s");
+            }
             self.check(&format!("{step:?}"), pass, seen);
             self.settle(20);
         }
@@ -215,6 +221,9 @@ impl Driver {
                 crate::send(Event::Time { now: *now });
                 (true, String::new())
             }
+            Step::Drop { .. } | Step::DropWeb { .. } | Step::MoveRow { .. } if !crate::drags::can_drag() => {
+                done(false, "macOS lets nothing be dragged in a sandbox: run this outside of it")
+            }
             Step::Drop { id, item, name } => {
                 let Some((pane, at)) = self.middle(*id, *item) else { return done(false, "no such view") };
                 done(crate::drags::drop_file(&pane, at, &self.file(name, folder)), "the window doesn't take it")
@@ -263,6 +272,10 @@ impl Driver {
             }
             Step::Reopen => {
                 self.shell.reopen();
+                (true, String::new())
+            }
+            Step::OpenWith { saved } => {
+                self.shell.open_with(saved);
                 (true, String::new())
             }
 

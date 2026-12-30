@@ -58,6 +58,9 @@ pub enum Step {
     Unreachable { id: u32 },
     /// Quits the app and opens it again, with what it saved.
     Reopen,
+    /// Quits the app without saving, and opens it as if this was what it had saved: from an older version of it,
+    /// broken, or with thousands of items.
+    OpenWith { saved: String },
 
     /// The windows with these titles are open, the app's first one first, and no others.
     Windows { titles: Vec<String> },

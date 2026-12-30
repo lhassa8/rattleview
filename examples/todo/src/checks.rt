@@ -145,5 +145,12 @@ pub fn steps() -> Vec<Step> {
         Step::Holds { id: DRAFT, item: 0, text: String::new() },
         typed("Tea"),
         Step::Holds { id: DRAFT, item: 0, text: "Tea".to_string() },
+        // Whatever the saved file holds, the app opens: here a line without a mark, an empty one, and one that is done.
+        Step::OpenWith { saved: "Milk\n\n- [x] Bread".to_string() },
+        title(1, "Milk"),
+        title(2, "Bread"),
+        Step::On { id: DONE, item: 2, on: true },
+        shows("1 left"),
+        Step::Gone { id: TITLE, item: 3 },
     ]
 }

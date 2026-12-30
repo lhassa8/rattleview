@@ -1,6 +1,6 @@
 # Reference
 
-All that an app can use, on one page. `rk reference` prints it. [The guide](GUIDE.md) goes through one app step by step, and [`examples/`](../examples) has ten to copy from.
+All that an app can use, on one page. `rk reference` prints it. [The guide](GUIDE.md) goes through one app step by step, and [`examples/`](../examples) has ten to copy from: `rk example todo` prints one, and `rk example` lists them.
 
 ## An app
 
@@ -191,6 +191,7 @@ Each `Step` does something, or looks at what shows. `rk check` stops at none, an
 | `Time { now }` | it's this time now. Checks start at 9:00 on 1 January 2026 |
 | `Close { window }` | the red button of one of `windows` |
 | `Reopen` | quits the app and opens it again, with what it saved |
+| `OpenWith { saved }` | opens it as if it had saved this text: from an older version, broken, or with thousands of items |
 
 | Looks | |
 |---|---|

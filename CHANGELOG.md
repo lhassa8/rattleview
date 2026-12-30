@@ -1,5 +1,16 @@
 # Changes
 
+## Not released yet
+
+Found by having two coding agents build an invoicing app and a project planner, of 2,700 and 2,100 lines, from the kit's instructions alone.
+
+- **`Json` is quick with large texts.** It looked for each value from the start, so 5,000 invoices took over a minute. Now 50,000 items take less than half a second.
+- **`rk example` prints the source of the examples,** for those who don't have the repository.
+- **`Step::OpenWith` opens the app with any saved text,** to check it with an older version's data, with broken data, or with thousands of items.
+- **In a sandbox such as Codex's, `rk check` no longer ends when the app asks for a file.** Dragging can't be done there, and its steps say so.
+- `rk check` says SLOW for a step that takes a second or more.
+- `AGENTS.md` says how to go about a larger app, and that your own types need `Drop`.
+
 ## 0.1.0, 2026-12-30
 
 The first public version. It is a beta.

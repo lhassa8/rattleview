@@ -10,13 +10,13 @@ pub struct Json {
 
 #[derive(Clone, PartialEq, Debug, Drop)]
 struct Value {
-    /// How many lists and objects it is in.
-    depth: usize,
     /// Its name in an object, or its place in a list.
     name: String,
     kind: Kind,
     /// A text, or a number, `true` or `false` as it was written.
     text: String,
+    /// The places of the values in it, in order. So a path is found without a look at the rest of the text.
+    inside: Vec<usize>,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug, Drop)]
@@ -61,8 +61,8 @@ enum In {
 #[derive(Clone, Drop)]
 struct Open {
     is_list: bool,
-    /// How many values it has so far.
-    count: usize,
+    /// Its place in the values.
+    place: usize,
 }
 
 #[derive(Drop)]
@@ -86,12 +86,16 @@ impl Reader {
         if self.next != Next::Value && self.next != Next::ValueOrEnd {
             return None;
         }
+        let place = self.values.len();
         let mut name = String::new();
-        if let Some(open) = self.open.last_mut() {
-            name = if open.is_list { format!("{}", open.count) } else { self.name.clone() };
-            open.count = open.count.saturating_add(1);
+        if let Some(open) = self.open.last() {
+            let is_list = open.is_list;
+            if let Some(of) = self.values.get_mut(open.place) {
+                name = if is_list { format!("{}", of.inside.len()) } else { self.name.clone() };
+                of.inside.push(place);
+            }
         }
-        self.values.push(Value { depth: self.open.len(), name, kind, text });
+        self.values.push(Value { name, kind, text, inside: Vec::new() });
         self.next = Next::More;
         Some(())
     }
@@ -101,8 +105,9 @@ impl Reader {
         if self.open.len() >= DEEPEST {
             return None;
         }
+        let place = self.values.len();
         self.put(if is_list { Kind::List } else { Kind::Object }, String::new())?;
-        self.open.push(Open { is_list, count: 0 });
+        self.open.push(Open { is_list, place });
         self.next = if is_list { Next::ValueOrEnd } else { Next::NameOrEnd };
         Some(())
     }
@@ -309,18 +314,16 @@ impl Json {
     /// The value with this name in that one.
     #[total]
     fn inside(&self, of: usize, name: &str) -> Option<usize> {
-        let depth = self.values.get(of)?.depth;
-        let mut place = 0usize;
-        for value in self.values.iter() {
-            if place > of {
-                if value.depth <= depth {
-                    return None;
-                }
-                if value.depth == depth.saturating_add(1) && value.name == name {
-                    return Some(place);
-                }
+        let of = self.values.get(of)?;
+        if of.kind == Kind::List {
+            let place = *of.inside.get(name.parse::<usize>().ok()?)?;
+            // Not `01` or `+1`.
+            return if self.values.get(place)?.name == name { Some(place) } else { None };
+        }
+        for place in of.inside.iter() {
+            if self.values.get(*place)?.name == name {
+                return Some(*place);
             }
-            place = place.saturating_add(1);
         }
         None
     }
@@ -352,21 +355,10 @@ impl Json {
     #[total]
     pub fn count(&self, path: &str) -> usize {
         let Some(of) = self.find(path) else { return 0 };
-        let Some(value) = self.values.get(of) else { return 0 };
-        let depth = value.depth;
-        let (mut place, mut count) = (0usize, 0usize);
-        for value in self.values.iter() {
-            if place > of {
-                if value.depth <= depth {
-                    return count;
-                }
-                if value.depth == depth.saturating_add(1) {
-                    count = count.saturating_add(1);
-                }
-            }
-            place = place.saturating_add(1);
+        match self.values.get(of) {
+            Some(value) => value.inside.len(),
+            None => 0,
         }
-        count
     }
 }
 

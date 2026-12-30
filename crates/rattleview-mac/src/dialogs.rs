@@ -18,13 +18,22 @@ const UTF8: NSStringEncoding = 4;
 enum Sheet {
     Alert(Retained<NSAlert>),
     Panel(Retained<NSSavePanel>),
+    /// A file panel that isn't made: see `opens_panels`.
+    Unseen,
+}
+
+/// Another process shows file panels, and takes a second for it. `rk check` opens them, and `rk shake` doesn't.
+/// In a sandbox, macOS ends an app that only makes one.
+fn opens_panels() -> bool {
+    crate::shake::wanted().is_none() && std::env::var_os("CHECK").is_none_or(|how| how != "sandbox")
 }
 
 impl Sheet {
-    fn window(&self) -> Retained<NSWindow> {
+    fn window(&self) -> Option<Retained<NSWindow>> {
         match self {
-            Sheet::Alert(alert) => alert.window(),
-            Sheet::Panel(panel) => Retained::into_super(Retained::into_super(panel.clone())),
+            Sheet::Alert(alert) => Some(alert.window()),
+            Sheet::Panel(panel) => Some(Retained::into_super(Retained::into_super(panel.clone()))),
+            Sheet::Unseen => None,
         }
     }
 }
@@ -69,6 +78,7 @@ impl Dialogs {
                 }
                 Sheet::Alert(alert)
             }
+            Dialog::Picture { .. } | Dialog::Open { .. } | Dialog::Save { .. } if !opens_panels() => Sheet::Unseen,
             Dialog::Picture { .. } => {
                 let panel = NSOpenPanel::openPanel(mtm);
                 // Its successor needs another framework, and does the same.
@@ -85,8 +95,7 @@ impl Dialogs {
         };
         match &sheet {
             Sheet::Alert(alert) => alert.beginSheetModalForWindow_completionHandler(window, Some(&answered)),
-            // Another process shows these, and takes a second for it. `rk check` opens them.
-            Sheet::Panel(_) if crate::shake::wanted().is_some() => {}
+            Sheet::Unseen => {}
             Sheet::Panel(panel) => panel.beginSheetModalForWindow_completionHandler(window, &answered),
         }
         self.shown.replace(Some((dialog, sheet, window.retain())));
@@ -96,9 +105,9 @@ impl Dialogs {
     fn end(&self) -> Option<Dialog> {
         // Taken out first: ending it calls back.
         let (dialog, sheet, window) = self.shown.take()?;
-        if window.attachedSheet().is_some() {
-            window.endSheet(&sheet.window());
-            sheet.window().orderOut(None);
+        if let Some(sheet) = sheet.window().filter(|_| window.attachedSheet().is_some()) {
+            window.endSheet(&sheet);
+            sheet.orderOut(None);
         }
         Some(dialog)
     }

@@ -321,6 +321,13 @@ impl Shell {
         self.reopen();
     }
 
+    /// For checks: opens the app again as if this was what it had saved.
+    pub(crate) fn open_with(&self, saved: &str) {
+        self.store.forget();
+        self.store.save(Some(saved.to_string()));
+        self.reopen();
+    }
+
     fn show_menus(&self) {
         let menus = self.core.borrow().menus();
         if *self.menus.borrow() != menus {

@@ -958,6 +958,10 @@ impl Out {
                 self.both("", *other, *other_item);
             }
             Step::Reopen => self.word("reopen"),
+            Step::OpenWith { saved } => {
+                self.word("open with");
+                self.text(saved);
+            }
             Step::Looks { text, font, color } => {
                 self.word("looks");
                 self.text(text);
