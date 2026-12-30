@@ -1,11 +1,11 @@
 # How the film was made
 
-[`vale.mp4`](../media/vale.mp4) shows the real window of [`examples/vale`](../../examples/vale), photographed after each step of a game that was planned to the song. The backdrop, the pointer, the sparks and the text were drawn around it. The game runs faster than it does for a player.
+[`rattlekit.mp4`](../media/rattlekit.mp4) follows one small app from `rk new` to its proof, and then shows what else the kit does.
+
+**What is real:** the windows, the code, and what `rk` says. The bug is one that `rk prove` refused, and the second answer is for the corrected app. **What isn't:** the time. Building and proving take seconds to half a minute, and the film leaves the waiting out. The backdrop, the pointer, the panels around the code and the text were drawn.
 
 The music is *The Reaping Song* (the folk version), from 2:02 to its end. The song itself isn't in this repository.
 
-1. **`plan.py BEATS CHECKS PLAN`** says what to click when. `BEATS` is a file with the time of each beat, a line each. `CHECKS` becomes the `checks.rt` of a copy of `vale`, and `PLAN` has the times.
-2. **Photograph the window.** This needs a copy of the kit whose `Driver::steps` calls `screencapture -x -o -lWINDOW` after each step, as `0000.png` and on, and writes where each click was to `places.txt`: the step's number, x and y, in points from the window's top left.
-3. **`make.sh SHOTS PLAN SONG OUT`** draws the frames, with `film.swift` and the vale's own `scene.swift`, and has `ffmpeg` put them together. It takes about three minutes.
-
-The pictures in the game are drawn by [`examples/vale/art`](../../examples/vale/art), which says how at its top.
+1. **[`tea/`](tea) is the app,** with the bug still in it: `rk prove docs/film/tea` refuses it. The film also uses it corrected, with `saturating_sub(1)`, and with the first none, one, two and three parts of its `view`.
+2. **The pictures** need a copy of the kit that has each window draw itself into a file after each step, at two pixels a point. `cNNNN.png` are from `rk check`, and `sNNNN.png` from `rk shake FOLDER 70 3`. There is a folder for each: `stage0` to `stage3`, `tea`, and the seven examples. `tea/log` has the place of the button that is clicked. `vale/gNNNN.png` are from a game that was played.
+3. **`make.sh SHOTS BEATS SONG OUT`** draws the frames with `film.swift`, and has `ffmpeg` put them together with the song. `BEATS` is a file with the time of each beat, a line each. It takes some minutes.

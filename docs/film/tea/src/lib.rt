@@ -1,0 +1,75 @@
+//! Times a cup of tea.
+
+#![total(derives)]
+
+use rattlekit::{App, Color, Event, Font, Step, View, Window, button, column, row, styled, symbol};
+
+const GREEN: u32 = 1;
+const BLACK: u32 = 2;
+const MINT: u32 = 3;
+
+#[derive(Drop)]
+pub struct Tea {
+    /// Seconds still to go.
+    left: u32,
+}
+
+/// What `rk` runs.
+pub type Main = Tea;
+
+/// Such as 1:59.
+#[total]
+fn clock(seconds: u32) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
+impl App for Tea {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Tea".to_string(), width: 300, height: 170 }
+    }
+
+    #[total]
+    fn new() -> Tea {
+        Tea { left: 0 }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        column(vec![
+            symbol("cup.and.saucer.fill", "Tea", Font::Large, Color::Orange),
+            styled(clock(self.left), Font::Large, Color::Normal),
+            row(vec![
+                button(GREEN, "Green", true),
+                button(BLACK, "Black", true),
+                button(MINT, "Mint", true),
+            ]),
+        ])
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Click { id: GREEN, .. } => self.left = 120,
+            Event::Click { id: BLACK, .. } => self.left = 240,
+            Event::Click { id: MINT, .. } => self.left = 300,
+            Event::Tick { .. } => self.left -= 1,
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn timer(&self) -> Option<u32> {
+        Some(1000)
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        let mut all = vec![Step::Click { id: GREEN, item: 0 }, Step::Shows { text: "2:00".to_string() }];
+        for _ in 0..120 {
+            all.push(Step::Tick { ms: 1000 });
+        }
+        all.push(Step::Shows { text: "0:00".to_string() });
+        all
+    }
+}

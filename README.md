@@ -1,11 +1,12 @@
 <h1 align="center">Rattlekit</h1>
 
-<p align="center"><b>Native Mac apps whose logic is proved.</b><br>
-You write plain data and functions in <a href="https://github.com/anthropics/rattle">Rattle</a>. You get real AppKit windows, and a proof that nothing in your code can panic, overflow or run forever.</p>
+<p align="center"><b>Build native Mac apps. Prove their logic.</b><br>
+You write plain data and functions in <a href="https://github.com/anthropics/rattle">Rattle</a>, Anthropic's language with proofs.<br>
+Rattlekit gives you real AppKit windows, and one command that takes an app from its first line to a finished <code>.app</code>.</p>
 
 <p align="center">
-  <a href="docs/media/vale.mp4"><img src="docs/media/vale.webp" width="880" alt="Vale, a farm game made with Rattlekit: the field is sown in spring, grows through summer and is reaped in autumn"></a><br>
-  <sub><b><a href="docs/media/vale.mp4">▶ Watch it with sound</a></b> (1 min). The app is <a href="examples/vale">Vale</a>, about 500 lines of Rattle. Its window is real, and the game is speeded up to go with the song.</sub>
+  <a href="docs/media/rattlekit.mp4"><img src="docs/media/rattlekit.webp" width="880" alt="An app is written in Rattlekit and its window grows with the code; rk prove finds a bug in it, and proves it once that is fixed; then seven apps are used at random"></a><br>
+  <sub><b><a href="docs/media/rattlekit.mp4">▶ Watch it with sound</a></b> (1 min). The windows, the code and the answers are real. The waiting is left out.</sub>
 </p>
 
 <p align="center">
@@ -16,6 +17,30 @@ You write plain data and functions in <a href="https://github.com/anthropics/rat
   <a href="docs/BETA.md"><b>What the beta can and can't do</b></a>
 </p>
 
+## Why
+
+Here is a line from the tea timer in the film. It works, until one second after 0:00. `rk prove` doesn't need to wait for that:
+
+```console
+$ rk prove tea
+tea/src/lib.rt:56: this could go below what its type holds
+    Event::Tick { .. } => self.left -= 1,
+    needs: 1 ≤ self.left
+```
+
+Write `self.left.saturating_sub(1)` instead, and it answers:
+
+```console
+$ rk prove tea
+PROVED: nothing in tea can panic, overflow or run forever, and its types' invariants always hold.
+```
+
+That is for every event, in any order, and not only for those that a test thought of.
+
+- **Native.** Buttons, tables, outlines, editors, menus, dialogs, files, drag and drop, dark mode and VoiceOver are the Mac's own.
+- **Checked where proofs don't reach.** `rk check` and `rk shake` use the app in its real window, and compare what shows with what the app says.
+- **Made for people and for coding agents.** Every new app comes with instructions for Claude Code and Codex, and every answer is plain text that names the file and the line.
+
 ## Start
 
 You need a Mac with Apple silicon, macOS 14 or later, Xcode's command line tools, and [Rust](https://rustup.rs) 1.88 or later.
@@ -23,10 +48,10 @@ You need a Mac with Apple silicon, macOS 14 or later, Xcode's command line tools
 ```bash
 git clone https://github.com/lhassa8/rattle-kit && cd rattle-kit
 cargo install --path crates/rk
-rk run examples/vale              # the farm
 
-rk new ~/hello                    # an app of your own
-rk run ~/hello
+rk new ~/hello                    # an app of your own, which works already
+rk run ~/hello                    # open it
+rk check ~/hello                  # have it check itself
 ```
 
 If something is missing, `rk doctor` says what, and how to get it.
@@ -79,13 +104,13 @@ Try it: run `rk new ~/tea`, start your agent in that folder, and ask for *a tea 
 
 | | Shows how to use |
 |---|---|
-| [`vale`](examples/vale) | pictures that can be clicked, a timer, a game's rules as invariants |
 | [`counter`](examples/counter) | the smallest invariant |
 | [`todo`](examples/todo) | rows that can be dragged, files, menus, questions |
 | [`spending`](examples/spending) | a table, and fields that refuse what isn't a number. [The guide](docs/GUIDE.md) builds this one |
 | [`notes`](examples/notes) | an outline, a text editor, several windows |
 | [`countdown`](examples/countdown) | time that stays right when the Mac sleeps |
 | [`diary`](examples/diary) | the date, and pictures that the user chooses or drops |
+| [`vale`](examples/vale) | pictures that can be clicked, a timer, a game's rules as invariants |
 
 All seven are proved.
 
