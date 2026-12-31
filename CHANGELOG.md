@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 0.2.0, December 31, 2026
 
 We had two coding agents build an invoicing app and a project planner (2,700 and 2,100 lines) using only the kit's instructions. These changes fix what got in their way.
 
