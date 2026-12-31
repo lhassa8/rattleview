@@ -1,12 +1,12 @@
 <h1 align="center">RattleView</h1>
 
 <p align="center"><b>Build real Mac apps in Rattle.</b><br>
-For everyone who saw <a href="https://github.com/anthropics/rattle">Rattle</a>, Anthropic's new language with proofs, and wants to make something with it that has a window.<br>
+A UI kit for <a href="https://github.com/anthropics/rattle">Rattle</a>, Anthropic's new language with built-in proofs.<br>
 <sub>An independent project, not made or endorsed by Anthropic.</sub></p>
 
 <p align="center">
   <a href="docs/media/rattleview.mp4"><img src="docs/media/rattleview.webp" width="880" alt="An app is written in RattleView and its window grows with each save; rk prove finds a bug in it, and proves it once that is fixed; then ten apps are used at random, and one draws a landscape"></a><br>
-  <sub><b><a href="docs/media/rattleview.mp4">▶ Watch it with sound</a></b> (1 min). The windows, the code and the answers are real. The waiting is left out.</sub>
+  <sub><b><a href="docs/media/rattleview.mp4">▶ Watch it with sound</a></b> (1 min). Real windows, real code, real output. We only cut the waiting.</sub>
 </p>
 
 <p align="center">
@@ -16,45 +16,41 @@ For everyone who saw <a href="https://github.com/anthropics/rattle">Rattle</a>, 
   <a href="docs/GUIDE.md"><b>Guide</b></a> ·
   <a href="docs/REFERENCE.md"><b>Reference</b></a> ·
   <a href="AGENTS.md"><b>For coding agents</b></a> ·
-  <a href="docs/BETA.md"><b>What the beta can and can't do</b></a>
+  <a href="docs/BETA.md"><b>Beta status</b></a>
 </p>
 
-## Why this is here
+## Why we built this
 
-Rattle came out on 17 December 2026. It reads like Rust, and its compiler can prove that a program never panics, never overflows, always ends, and keeps the promises that you write down. But it makes programs for x86-64 Linux, and it comes with no way to open a window.
+Rattle came out on December 17, 2026. It reads like Rust, and its compiler can prove that a program never panics, never overflows, always finishes, and keeps any promises you write down. The catch is that it only targets x86-64 Linux, and it has no way to open a window.
 
-RattleView adds that part, for people who want to try the language now:
+RattleView fills that gap for people who want to try the language now. You write the whole app in Rattle: its data, what happens on a click, and what the window shows. What you get is a native Mac app for Apple silicon, with the Mac's own buttons, tables, menus, dialogs, drag and drop, dark mode and VoiceOver support. There's no browser or Linux VM inside.
 
-- **You write the app in Rattle.** Its data, what happens on a click, and what the window shows are all `.rt` files.
-- **You get a native Mac app.** The buttons, tables, text editors, menus, dialogs, drag and drop, dark mode and VoiceOver are the Mac's own. It runs on Apple silicon, with no Linux and no browser in it.
-- **You can have all of it proved.** `rk prove` gives your app to Rattle's real compiler, and tells you in plain words which line it doesn't believe.
-- **You see it grow.** `rk live` opens the app again half a second after you save a file, with its data still in it.
-- **You can start today.** Making, running and testing an app needs only Rust, and takes minutes. The proofs need Docker and one more command.
+When you want proof, `rk prove` hands your source to Rattle's real compiler and tells you, in plain English, which line it can't accept. While you work, `rk live` reopens the app half a second after every save with its data intact.
 
-**It's for you if** you're curious about Rattle and would rather learn it on an app than on a command-line program, if you know Rust and wonder what proofs add, or if you want a coding agent to write an app and something stricter than tests to check it.
+Building, running and testing an app takes only Rust and a few minutes. Proofs also need Docker and one extra command.
 
-**It isn't for you yet if** you need Windows or Linux, need sound, or are about to ship something that people depend on. Rattle is a research preview, and this is a beta.
+RattleView is a good fit if you're curious about Rattle and would rather learn it on a real app than a command-line exercise, or if you want a coding agent to write an app and something stricter than tests to check its work. It's too early if you need Windows, Linux or sound, or if you're about to ship something people depend on. Rattle is a research preview, and this is a beta.
 
 ## Your first app
 
-You need a Mac with Apple silicon, macOS 14 or later (so far it has only been tried on 27), Xcode's command line tools, and [Rust](https://rustup.rs) 1.88 or later.
+You need a Mac with Apple silicon, macOS 14 or later (we've only tested on 27 so far), Xcode's command line tools, and [Rust](https://rustup.rs) 1.88 or later.
 
 ```bash
 git clone https://github.com/lhassa8/rattleview && cd rattleview
 cargo install --path crates/rk
 
-rk new ~/hello                    # an app of your own, which works already
-rk live ~/hello                   # open it, and again each time you save a change
-rk check ~/hello                  # have it check itself, with real clicks and typing
+rk new ~/hello                    # a small working app to start from
+rk live ~/hello                   # open it, and reopen it on every save
+rk check ~/hello                  # test it with real clicks and typing
 ```
 
-The first build takes about 20 seconds on an M2, once Rust has downloaded what it needs, and later ones less. Now open `~/hello/src/lib.rt`, change a word, and save: the window has it. If something is missing, `rk doctor` says what, and how to get it.
+The first build takes about 20 seconds on an M2 once Rust has downloaded its dependencies. After that it's faster. Open `~/hello/src/lib.rt`, change a word and save, and the window updates. If something is missing, `rk doctor` tells you what it is and how to get it.
 
-From here, [the guide](docs/GUIDE.md) builds a small spending app step by step. It expects no Rattle from you.
+From there, [the guide](docs/GUIDE.md) walks through building a small spending app. You don't need to know any Rattle to follow it.
 
 ## What an app looks like
 
-This is [`examples/counter`](examples/counter/src/lib.rt), but for its imports, its checks and what it saves:
+Here is [`examples/counter`](examples/counter/src/lib.rt), minus its imports, its tests and the code that saves its data:
 
 ```rattle
 #[derive(Drop)]
@@ -112,25 +108,22 @@ impl App for Counter {
     }
 ```
 
-An app has three parts. **`new`** makes one, **`update`** changes it when something happens, and **`view`** says what the window shows. The kit changes the controls on screen to match. There are no callbacks and no AppKit in your code.
+Every app has three parts: `new` creates it, `update` changes it when something happens, and `view` describes what the window should show. The kit updates the controls on screen to match, so your code has no callbacks and never touches AppKit.
 
-What isn't Rust here is Rattle:
-
-- **`#[total]`** says that a function always ends and never panics. You write it, and `rk prove` holds you to it.
-- **`ghost within: { count ≤ 1000 }`** is a promise about every `Counter` there will ever be. It costs nothing when the app runs.
+Two things here aren't Rust. `#[total]` says that a function always finishes and never panics, and `rk prove` holds you to it. `ghost within: { count ≤ 1000 }` is an invariant, a promise about every `Counter` that will ever exist. It costs nothing at run time.
 
 ## Try what is new about Rattle
 
-The best way to see what the proofs do is to break something. Each of these is a small change to an example, and each was tried: the example is proved, and the changed one is refused.
+The quickest way to see what proofs do is to break something. Each row below is a small edit to one of the examples. We tried them all: the original is proved, and the edited copy is rejected.
 
 | Change this | and `rk prove` says |
 |---|---|
-| **Trust a saved file.** In `counter`, make `count.min(LIMIT)` just `count` | the invariant of `Counter` may not hold any more after this |
-| **Forget a selection.** In `spending`, take out `self.chosen = None;` in `delete` | the invariant of `Spending` may not hold any more after this |
-| **Be off by one.** In `todo`, make `from < self.tasks.len()` a `<=` | `remove` could panic here |
-| **Hang.** In `counter`, put `while step > 0 {}` after the first line of `update` | this loop has to end, and nothing says why it does |
+| Trust a saved file: in `counter`, change `count.min(LIMIT)` to `count` | the invariant of `Counter` may not hold any more after this |
+| Forget a selection: in `spending`, remove `self.chosen = None;` in `delete` | the invariant of `Spending` may not hold any more after this |
+| Be off by one: in `todo`, change `from < self.tasks.len()` to `<=` | `remove` could panic here |
+| Hang: in `counter`, put `while step > 0 {}` after the first line of `update` | this loop has to end, and nothing says why it does |
 
-No test had to think of the case, and no window had to open. The tea timer in the film has a bug like these too. It works, until one second after 0:00:
+Nobody had to think of these cases or write a test for them. The tea timer in the video has a similar bug. It works fine until one second after it reaches 0:00:
 
 ```console
 $ rk prove docs/film/tea
@@ -139,7 +132,7 @@ docs/film/tea/src/lib.rt:56: this could go below what its type holds
     needs: 1 ≤ self.left
 ```
 
-**Then write a contract of your own.** `requires` is what a function may count on, and `ensures` is what it promises:
+Next, try writing a contract of your own. `requires` is what a function can assume, and `ensures` is what it promises in return:
 
 ```rust
 #[total]
@@ -151,7 +144,7 @@ fn up(count: u32, step: u32) -> u32
 }
 ```
 
-Put it in `counter`, call it with `self.count = up(self.count, step);`, and it's proved. Return 0 in place of `LIMIT`, which no type would mind, and it isn't:
+Add it to `counter`, call it with `self.count = up(self.count, step);`, and it's proved. Now return 0 instead of `LIMIT`. The types still check, but the proof fails:
 
 ```console
 counter/src/lib.rt:27: Rattle can't prove `returns`
@@ -161,49 +154,45 @@ counter/src/lib.rt:27: Rattle can't prove `returns`
 
 ### What the proofs need
 
-`rk prove` and `rk compare` run Rattle's own compiler, in Docker. With Docker open, one command gets it:
+`rk prove` and `rk compare` run Rattle's own compiler in Docker. With Docker running, one command installs it:
 
 ```bash
-rk setup                          # once: about 100 MB, and half a minute
+rk setup                          # once: about 100 MB and half a minute
 rk prove ~/hello
 ```
 
-The first proof takes about 3 minutes, and after that an app takes 10 to 40 seconds. These count on Rattle's own library doing what it promises. `rk library` proves that too, once, in about 16 minutes: run it when you go for lunch.
+The first proof takes about 3 minutes. After that, an app takes 10 to 40 seconds. These proofs assume that Rattle's standard library keeps its own promises. `rk library` proves that too. You only run it once, and it takes about 16 minutes.
 
-Anthropic gives the compiler as source only. `rk setup` downloads one that somebody else built. Two people built it on their own and got the same file, byte for byte. The kit takes no other, and runs it only in Docker, with the network off. If you'd rather trust nobody's build, [PROOFS.md](docs/PROOFS.md) says how to make your own, which takes some hours.
+Anthropic publishes the compiler as source only, so `rk setup` downloads a build made by someone outside this project. A second person built it independently and got the same file, byte for byte. The kit accepts only that file, and runs it only in Docker with the network off. If you'd rather not trust anyone's build, [PROOFS.md](docs/PROOFS.md) explains how to make your own, which takes a few hours.
 
-Without that, everything else here works, and your app is *checked*, but not proved.
+If you skip all this, everything else still works. Your app is tested, just not proved.
 
 ## The commands
 
 | | |
 |---|---|
-| `rk new FOLDER` | makes a small app that works, with instructions for coding agents |
-| `rk run` | builds and opens it. Errors name the line in your `.rt` file |
-| `rk live` | the same, and again each time that you save a file. The app goes on where it was |
-| `rk check` | has the app check itself: real clicks and typing in its real window |
-| `rk shake` | uses it at random, and compares every control with what the app says |
-| `rk setup` | gets Rattle's compiler, once, for the next three |
-| `rk prove` | proves that nothing in it can panic, overflow or run forever, and its invariants |
-| `rk library` | proves Rattle's own library, once, which proofs count on |
-| `rk compare` | sends 100,000 random events to Rattle's build and the Mac's. Both have to show the same |
-| `rk bundle`, `rk ship` | makes a `.app`; signs and notarises it |
-| `rk guide`, `rk reference` | prints the docs that belong to this version |
-| `rk example` | lists the examples, and prints the source of one |
+| `rk new FOLDER` | creates a small working app, with instructions for coding agents |
+| `rk run` | builds and opens it. Errors point to the line in your `.rt` file |
+| `rk live` | does the same, and reopens the app where it was each time you save |
+| `rk check` | runs the app's own tests in its real window, with real clicks and typing |
+| `rk shake` | uses the app at random and compares every control with what the app says it should show |
+| `rk setup` | installs Rattle's compiler, once, for the next three commands |
+| `rk prove` | proves that nothing in the app can panic, overflow or run forever, and that its invariants hold |
+| `rk library` | proves Rattle's standard library, once |
+| `rk compare` | sends 100,000 random events to Rattle's build and to the Mac's, and checks that both show the same thing |
+| `rk bundle`, `rk ship` | makes a `.app`; signs it and has Apple notarize it |
+| `rk guide`, `rk reference` | prints the docs for this version |
+| `rk example` | lists the examples, or prints the source of one |
 
-All but `rk prove`, `rk library` and `rk compare` work right away. Those need Docker and `rk setup`, and `rk compare` needs `rk library` too.
+`rk prove`, `rk library` and `rk compare` need Docker and `rk setup`, and `rk compare` also needs `rk library` to have finished. The rest work right away.
 
 ## With a coding agent
 
-Rattle is new, so no model has seen much of it. The kit makes up for that:
+Rattle is so new that no model has seen much of it, so the kit teaches it. `rk new` writes an `AGENTS.md`, which Codex and other agents read at startup, and a `CLAUDE.md` that loads the same text into Claude Code. It covers the rules, the commands, and what Rattle can and can't prove. [The reference](docs/REFERENCE.md) fits the entire API on one page, and a test fails if anything is missing from it.
 
-- **`rk new` writes an `AGENTS.md`,** which Codex and others read when they start. It also writes a `CLAUDE.md` that brings the same text into Claude Code. It has the rules, the commands, and what Rattle can and can't prove.
-- **[The reference](docs/REFERENCE.md) is the whole API on one page.** A test fails if it leaves anything out.
-- **Every command but `rk run` and `rk live` ends by itself,** prints plain text, and has a nonzero status if something is wrong. So an agent can write, check, shake and prove without anyone looking on.
-- **`rk prove` answers in plain words,** with a file, a line and mostly what to do.
-- **You can watch.** Leave `rk live` open, and your window follows each file that the agent saves.
+Except for `rk run` and `rk live`, every command exits by itself, prints plain text, and returns a nonzero status when something is wrong. An agent can write, check, shake and prove an app unattended, and `rk prove` gives it a file, a line and usually a fix. Leave `rk live` open and you can watch the app change as the agent works.
 
-Try it. In one terminal:
+To try it, run this in one terminal:
 
 ```bash
 rk new ~/tea && rk live ~/tea
@@ -217,46 +206,46 @@ cd ~/tea && git init && claude    # or: codex
 
 Then ask for *a tea timer with three kinds of tea, checked and proved*.
 
-**About permissions:** `rk check` and `rk shake` work in Codex's sandbox. `rk prove` doesn't, since it has to reach Docker, so the agent will ask you to let it run outside. The compiler itself still runs in Docker with the network off. While `rk check` or `rk shake` has its window open, don't type.
+`rk check` and `rk shake` work inside Codex's sandbox. `rk prove` has to reach Docker, so the agent will ask your permission to run it outside. The compiler itself still runs in Docker with the network off. Don't type while `rk check` or `rk shake` has its window open.
 
-**To change the kit itself,** start the agent in this repository. Its own [AGENTS.md](AGENTS.md) says how, and Claude Code gets the same through [CLAUDE.md](CLAUDE.md).
+To work on the kit itself, start the agent in this repository. The instructions are in [AGENTS.md](AGENTS.md), and [CLAUDE.md](CLAUDE.md) points Claude Code to them.
 
 ## Examples
 
-Ten apps to run, take apart and copy from, of about 90 to 510 lines each. All are proved. `rk run examples/todo` opens one.
+There are ten, each between 90 and 510 lines, and all of them are proved. `rk run examples/todo` opens one. Copy whatever is useful.
 
 <img src="docs/media/examples.jpg" width="880" alt="Six example apps: to-do, diary, spending, counter, notes and countdown">
 
 <img src="docs/media/drawing.jpg" width="880" alt="Two more: Sketch, with a drawing of a snake in the sun, and Water, with a glass that fills up and a chart of the week">
 
-| | Shows how to use |
+| | What it shows |
 |---|---|
 | [`counter`](examples/counter) | the smallest invariant |
-| [`todo`](examples/todo) | rows that can be dragged, files, menus, questions |
-| [`spending`](examples/spending) | a table, and fields that refuse what isn't a number. [The guide](docs/GUIDE.md) builds this one |
+| [`todo`](examples/todo) | draggable rows, files, menus, dialogs |
+| [`spending`](examples/spending) | a table, and fields that only accept numbers. [The guide](docs/GUIDE.md) builds this one |
 | [`notes`](examples/notes) | an outline, a text editor, several windows |
-| [`countdown`](examples/countdown) | time that stays right when the Mac sleeps |
-| [`diary`](examples/diary) | the date, and pictures that the user chooses or drops |
-| [`vale`](examples/vale) | pictures that can be clicked, a timer, a game's rules as invariants |
-| [`sketch`](examples/sketch) | drawing by mouse and by keys, a slider, a pop-up menu |
-| [`water`](examples/water) | an app that lives in the menu bar, tabs, a chart |
-| [`weather`](examples/weather) | asking a server, reading its JSON, and all that can go wrong |
+| [`countdown`](examples/countdown) | a timer that stays correct when the Mac sleeps |
+| [`diary`](examples/diary) | dates, and pictures the user picks or drops in |
+| [`vale`](examples/vale) | clickable pictures, a timer, and a game's rules written as invariants |
+| [`sketch`](examples/sketch) | drawing with the mouse or keyboard, a slider, a pop-up menu |
+| [`water`](examples/water) | a menu bar app, tabs, a chart |
+| [`weather`](examples/weather) | calling a server, reading JSON, and handling everything that can go wrong |
 
 ## What you can build with it
 
-| There is | There isn't yet |
+| Works today | Not yet |
 |---|---|
 | text, buttons, checkboxes, sliders, pop-up menus, tabs, fields, text editors | sound, video |
-| tables of a million rows, outlines, lists whose rows can be dragged | dragging things out of an app |
-| your own drawing with the mouse and the keys: charts, boards, games | updates |
-| pictures, SF Symbols, pictures that can be clicked | the App Store, Intel Macs |
-| several windows, menus with shortcuts, questions, opening and saving files | |
-| apps that live in the menu bar | |
-| asking servers over HTTPS, and a proved reader for JSON | |
-| files and pictures dropped on a window | |
-| timers, the date and the time of day | |
-| saved data, with the last ten days kept | |
-| a signed and notarised `.app`, with your own Apple Developer account | |
+| tables with a million rows, outlines, lists with draggable rows | dragging things out of an app |
+| custom drawing with mouse and keyboard input: charts, boards, games | automatic updates |
+| pictures, SF Symbols, clickable pictures | the App Store, Intel Macs |
+| multiple windows, menus with shortcuts, dialogs, opening and saving files | |
+| menu bar apps | |
+| HTTPS requests, and a proved JSON reader | |
+| dropping files and pictures on a window | |
+| timers, dates and times | |
+| saved data, with backups of the last ten days it changed | |
+| a signed and notarized `.app`, with your own Apple Developer account | |
 
 ## How it works
 
@@ -265,38 +254,36 @@ Ten apps to run, take apart and copy from, of about 90 to 510 lines each. All ar
                └── Rattle's compiler ───────────────► the proof
 ```
 
-Rattle's compiler doesn't make Mac programs. So the kit takes the contracts out and has rustc build the rest for the Mac, while the real compiler proves the same source.
+Rattle's compiler can't produce Mac programs. So the kit strips out the contracts and lets rustc build the rest for the Mac, while the real compiler proves the same source.
 
-**What "proved" means here:** it is about your source, and not about the Mac binary, rustc, the shell or AppKit. `rk compare` tests that the two builds agree. A proof doesn't say that the app does what you meant, either: only what you wrote down. And Rattle itself is a research preview with known holes. [DESIGN.md](docs/DESIGN.md) lists what is proved, what is only tested, and what is trusted.
+That means a proof covers your source, not the Mac binary, rustc, AppKit or the Rust code that talks to it. `rk compare` tests that the two builds behave the same. A proof also can't tell whether the app does what you had in mind, only whether it does what you wrote down. And Rattle itself is a research preview with known holes. [DESIGN.md](docs/DESIGN.md) lists what is proved, what is only tested, and what is taken on trust.
 
 ## Questions
 
-**Do I have to know Rattle?** No. If you know some Rust, you can read every example. Most proofs are found for you, and when one isn't, the answer names the line and mostly what to do.
+**Do I have to know Rattle?** No. If you know some Rust, you can read every example.
 
-**Do I have to write proofs?** Not for the basics. None of the ten examples has a proof written by hand. You write `#[total]` and, if you like, promises.
+**Do I have to write proofs?** Not for the basics. None of the ten examples contains a handwritten proof. You write `#[total]`, plus any invariants you want, and the compiler usually finds the proof. When it can't, the message names the line and usually suggests a fix.
 
-**Is it still Rattle if rustc builds it?** The source is, and Rattle's own compiler has to accept it for a proof. The Mac program is rustc's. `rk compare` is there because those are two builds: it sends both the same 100,000 random events, and they have to show the same.
+**Is it still Rattle if rustc builds it?** The source is, and Rattle's own compiler has to accept it before we call it proved. The Mac program comes from rustc, which is why `rk compare` exists.
 
-**Which Rattle is this for?** Commit `3237c14`, Anthropic's first and so far only release.
-
-**Is this from Anthropic?** No. RattleView is independent, and not made or endorsed by Anthropic.
+**Which version of Rattle does it use?** Commit `3237c14`, the only release Anthropic has made so far.
 
 ## Where things are
 
 | | |
 |---|---|
-| [`crates/rattleview`](crates/rattleview) | views, events, layout: in Rattle, and proved |
-| [`crates/rattleview-mac`](crates/rattleview-mac) | the shell around AppKit, in Rust |
-| [`crates/rattle-erase`](crates/rattle-erase) | takes the contracts out |
-| [`crates/rk`](crates/rk) | the command |
-| [`docs`](docs) | the guide, the reference, proofs, design, the beta's state, and [how the film was made](docs/film) |
+| [`crates/rattleview`](crates/rattleview) | views, events and layout, written in Rattle and proved |
+| [`crates/rattleview-mac`](crates/rattleview-mac) | the Rust code that talks to AppKit |
+| [`crates/rattle-erase`](crates/rattle-erase) | strips out the contracts |
+| [`crates/rk`](crates/rk) | the `rk` command |
+| [`docs`](docs) | the guide, the reference, proofs, design, beta status, and [how the video was made](docs/film) |
 
 ## Tell us what broke
 
-You are early, and so is this. What helps most is an app that you tried to make and couldn't, or an answer from `rk prove` that left you stuck. Send what `rk doctor` prints with it, and the app if you can.
+The most useful thing you can send us is an app you tried to build and couldn't, or an `rk prove` message that left you stuck. Include the output of `rk doctor`, and the app if you can share it.
 
-This is a beta. [CHANGELOG.md](CHANGELOG.md) says what is new, and [BETA.md](docs/BETA.md) what was checked.
+[CHANGELOG.md](CHANGELOG.md) lists what's new, and [BETA.md](docs/BETA.md) covers what we've tested.
 
-## Licence
+## License
 
-[Apache 2.0](LICENSE), the same as Rattle: use it, change it, and sell what you make with it. The film and its music aren't part of that. They're the author's, with all rights reserved, as [NOTICE](NOTICE) says.
+[Apache 2.0](LICENSE), the same as Rattle. Use it, change it, and sell what you make with it. The video and its music aren't included: all rights to those are reserved, as [NOTICE](NOTICE) says.

@@ -22,7 +22,7 @@ use crate::store::Store;
 use crate::views::Native;
 use crate::{Shell, open};
 
-/// When an app's own checks take place: at 9:00 on 1 January 2026.
+/// When an app's own checks take place: at 9:00 on January 1, 2026.
 pub(crate) const START: Time = Time { day: 20_454, hour: 9, minute: 0, second: 0 };
 
 /// The open app, for checks to act on. Controls go by their text or their id.

@@ -38,7 +38,7 @@ pub type Main = Water;
 
 /// How much a glass holds.
 #[total]
-fn millilitres(size: usize) -> u32
+fn milliliters(size: usize) -> u32
     ensures { result ≤ 330 }
 {
     match size {
@@ -59,8 +59,8 @@ fn titles(all: &[&str]) -> Vec<String> {
 
 /// Such as 1.25 l.
 #[total]
-fn litres(glasses: u32, size: usize) -> String {
-    let all = glasses.min(MOST) * millilitres(size);
+fn liters(glasses: u32, size: usize) -> String {
+    let all = glasses.min(MOST) * milliliters(size);
     format!("{}.{:02} l", all / 1000, all % 1000 / 10)
 }
 
@@ -122,7 +122,7 @@ impl Water {
                 drawing(GLASS, &format!("{today} of {} glasses", self.goal), 110, 170, self.glass()),
                 column(vec![
                     styled(format!("{today}"), Font::Large, Color::Normal),
-                    styled(format!("of {} glasses, {}", self.goal, litres(today, self.size)), Font::Body, Color::Quiet),
+                    styled(format!("of {} glasses, {}", self.goal, liters(today, self.size)), Font::Body, Color::Quiet),
                     space(),
                     button(DRINK, "Drink a Glass", today < MOST),
                     button(LESS, "One Less", today > 0),
@@ -132,7 +132,7 @@ impl Water {
             _ => column(vec![
                 row(vec![text("Goal".to_string()), slider(GOAL, self.goal, 1, HIGHEST_GOAL).called("Goal"), text(format!("{} glasses", self.goal))]),
                 row(vec![text("Glass".to_string()), popup(SIZE, titles(&["Small, 200 ml", "Medium, 250 ml", "Large, 330 ml"]), self.size).called("Glass"), space()]),
-                styled(format!("That's {} a day.", litres(self.goal, self.size)), Font::Small, Color::Quiet),
+                styled(format!("That's {} a day.", liters(self.goal, self.size)), Font::Small, Color::Quiet),
             ]),
         }
     }

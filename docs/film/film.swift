@@ -179,7 +179,7 @@ let dim = Tint(0x8b93ad), pink = Tint(0xff8fb1), blue = Tint(0x7fd1ff), green = 
 
 // MARK: Behind it all
 
-/// The two colours that light each part.
+/// The two colors that light each part.
 let lights: [(Double, Tint, Tint)] = [
     (122.4, Tint(0x6a4dff), Tint(0xff7a59)), (131.5, Tint(0x6a4dff), Tint(0xff7a59)), (133.0, Tint(0x2f6bff), Tint(0x7a4dff)), (140.8, Tint(0x2f6bff), Tint(0x7a4dff)),
     (141.3, Tint(0xd92b4b), Tint(0x7a2dff)), (145.9, Tint(0xb02b6b), Tint(0x5a2dff)), (146.3, Tint(0x16b879), Tint(0x1f7bff)), (149.5, Tint(0x16a0b8), Tint(0x5a4dff)),
@@ -256,7 +256,7 @@ func opening(_ c: CGContext, _ t: Double) {
 // MARK: One app, from its first line to its proof
 
 typealias Line = [(String, Tint)]
-/// Colours for a line of Rattle.
+/// Colors for a line of Rattle.
 func colored(_ line: String) -> Line {
     let words = try! NSRegularExpression(pattern: #"("[^"]*")|(#\[total\])|\b(fn|match|self|let|vec|true|mut)\b|\b([A-Z]\w*)|\b(\d+)\b|\b([a-z_]+)(?=\()"#)
     let all = line as NSString
@@ -540,7 +540,7 @@ func agents(_ c: CGContext, _ t: Double) {
 
 let commands = [
     ("rk new", "starts an app that already works"), ("rk live", "opens it again each time you save"), ("rk check", "clicks and types in its real window"), ("rk shake", "uses it at random, and watches every control"),
-    ("rk prove", "proves that it can’t panic, overflow or run forever"), ("rk compare", "sends 100,000 random events to both builds"), ("rk ship", "signs and notarises it for other Macs"),
+    ("rk prove", "proves that it can’t panic, overflow or run forever"), ("rk compare", "sends 100,000 random events to both builds"), ("rk ship", "signs and notarizes it for other Macs"),
 ]
 func tools(_ c: CGContext, _ t: Double) {
     let a = between(t, 168.9, 175.8, 0.4)

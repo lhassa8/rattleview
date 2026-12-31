@@ -138,7 +138,7 @@ impl Sketch {
     }
 }
 
-/// A line of the saved text: colour, thickness, and each point's x and y.
+/// A line of the saved text: color, thickness, and each point's x and y.
 #[total]
 fn read(text: &str) -> Option<Line> {
     let (color, rest) = text.split_once(' ')?;

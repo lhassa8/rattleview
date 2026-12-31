@@ -68,7 +68,7 @@ pub enum Font {
     Code,
 }
 
-/// Colours by what they mean. Each suits both light and dark mode.
+/// Colors by what they mean. Each suits both light and dark mode.
 #[derive(Clone, Copy, PartialEq, Debug, Drop)]
 pub enum Color {
     Normal,

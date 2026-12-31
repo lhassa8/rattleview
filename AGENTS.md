@@ -1,6 +1,6 @@
 # RattleView, for coding agents
 
-A kit for native Mac apps whose logic is written in Rattle, Anthropic's Rust-like language with proofs.
+This is a kit for native Mac apps whose logic is written in Rattle, Anthropic's Rust-like language with proofs.
 
 **Two jobs, two places to start:**
 - **Writing an app with the kit?** Make a folder with `rk new FOLDER` and follow the `AGENTS.md` in it. Don't add your app to this repository. [docs/REFERENCE.md](docs/REFERENCE.md) is the whole API, and [examples/](examples) are ten apps that are proved.
@@ -15,7 +15,7 @@ A kit for native Mac apps whose logic is written in Rattle, Anthropic's Rust-lik
 | `crates/rattle-erase` | Rust | Blanks contracts out of `.rt`, so that rustc can build it |
 | `crates/rk` | Rust | The command. `src/agents.md` and `src/new.rt` are what `rk new` writes |
 | `examples` | Rattle | The apps. `examples/gate` is Rust too, and measures speed |
-| `docs/DESIGN.md` | | Why it is as it is. Read the part about what you change |
+| `docs/DESIGN.md` | | Why it works this way. Read the section about whatever you're changing |
 
 ## Checks
 
@@ -30,7 +30,7 @@ scripts/prove.sh                                    # the proofs, in Docker: som
 scripts/agree.sh                                    # Rattle's build and the Mac's agree, in Docker
 ```
 
-`check`, `shake` and `gate.sh` open real windows, so nobody should type meanwhile. `prove.sh` and `agree.sh` have to reach Docker, which an agent's sandbox forbids: ask to run them outside of it. After a change to `crates/rk`, use `target/release/rk`, and not an `rk` that was installed before. For `rk` with several examples, `export CARGO_TARGET_DIR=$PWD/target/apps` builds the kit once for all.
+`check`, `shake` and `gate.sh` open real windows, so nobody should type meanwhile. `prove.sh` and `agree.sh` need Docker, which an agent's sandbox blocks, so ask to run them outside it. After a change to `crates/rk`, use `target/release/rk`, and not an `rk` that was installed before. For `rk` with several examples, `export CARGO_TARGET_DIR=$PWD/target/apps` builds the kit once for all.
 
 **Before you say that it's done:** `scripts/gate.sh` passes. If any `.rt` file changed, `scripts/prove.sh` and `scripts/agree.sh` do too. If you couldn't run one, say which.
 
@@ -48,5 +48,5 @@ scripts/agree.sh                                    # Rattle's build and the Mac
 - **No borrow of the app may be held while AppKit runs.** It calls back at any time.
 - **Don't break saved data.** An app gets what an older version of it saved.
 - **Don't edit what is in a `target` folder.** `rk` makes it anew.
-- **Write docs and messages in plain, short sentences.** A message says what to do next.
-- **Don't publish, sign or upload anything,** or make the repository public. That is the owner's to decide.
+- **Write docs and messages in plain American English.** Use American spelling (color, gray, license, notarize) and dates (December 30, 2026), in code comments too. Write the way a thoughtful person would explain it to a colleague: no filler, no slogans, no bold label on every bullet, no "not X, but Y" for effect. An error message says what to do next.
+- **Don't publish, sign or upload anything.** That's up to the owner.

@@ -373,7 +373,7 @@ pub(crate) fn symbol_image(name: &str, words: &str) -> Option<Retained<NSImage>>
     NSImage::imageWithSystemSymbolName_accessibilityDescription(&NSString::from_str(name), Some(&NSString::from_str(words)))
 }
 
-/// A picture of the app's, or a grey sign that it isn't there.
+/// A picture of the app's, or a gray sign that it isn't there.
 pub(crate) fn picture_image(name: &str) -> Option<Retained<NSImage>> {
     shell().and_then(|s| s.pictures.image(name)).or_else(|| symbol_image("photo", ""))
 }
@@ -392,7 +392,7 @@ pub(crate) fn font_of(font: Font) -> Retained<NSFont> {
     }
 }
 
-/// AppKit's own colours, which follow the Mac's light or dark mode.
+/// AppKit's own colors, which follow the Mac's light or dark mode.
 pub(crate) fn color_of(color: Color) -> Retained<NSColor> {
     match color {
         Color::Normal => NSColor::labelColor(),

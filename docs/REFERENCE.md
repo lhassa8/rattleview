@@ -1,6 +1,6 @@
 # Reference
 
-All that an app can use, on one page. `rk reference` prints it. [The guide](GUIDE.md) goes through one app step by step, and [`examples/`](../examples) has ten to copy from: `rk example todo` prints one, and `rk example` lists them.
+Everything an app can use, on one page. `rk reference` prints it. [The guide](GUIDE.md) builds one app step by step, and [`examples/`](../examples) has ten more to copy from. `rk example` lists them, and `rk example todo` prints one.
 
 ## An app
 
@@ -8,208 +8,208 @@ All that an app can use, on one page. `rk reference` prints it. [The guide](GUID
 use rattleview::{App, Event, Step, View, Window, button, column, field, row, text};
 ```
 
-Everything on this page is in `rattleview`, by its own name. `src/lib.rt` starts with `#![total(derives)]`, and says `pub type Main = MyApp;`. The type derives `Drop`.
+Import everything on this page from `rattleview` by name. `src/lib.rt` starts with `#![total(derives)]` and contains `pub type Main = MyApp;`. Your app's type derives `Drop`.
 
 | `impl App for MyApp` | | If you leave it out |
 |---|---|---|
-| `fn window() -> Window` | `Window { title, width, height }`: a `String`, and its first size in points | needed |
-| `fn new() -> Self` | the app as it first starts | needed |
-| `fn update(&mut self, event: Event)` | something happened. The only place that changes the app | needed |
-| `fn view(&self) -> View` | what the first window shows | needed |
-| `fn windows(&self) -> Vec<Extra>` | the other windows that are open now | none |
-| `fn cell(&self, table: u32, row: usize, column: usize) -> String` | a table's text. It may be asked for a row that has just gone | empty |
-| `fn menus(&self) -> Vec<Menu>` | the app's own menus. The usual ones are there anyway | none |
-| `fn status(&self) -> Option<Status>` | what it shows at the right of the menu bar: see [Menus](#menus-the-menu-bar-and-windows) | nothing |
-| `fn dialog(&self) -> Option<Dialog>` | the question to show now, until this is `None` | none |
-| `fn fetches(&self) -> Vec<Fetch>` | what to ask servers now: see [The network](#the-network) | asks nothing |
+| `fn window() -> Window` | `Window { title, width, height }`: a `String`, and the initial size in points | required |
+| `fn new() -> Self` | the app in its starting state | required |
+| `fn update(&mut self, event: Event)` | handles an event. The only place the app changes | required |
+| `fn view(&self) -> View` | what the first window shows | required |
+| `fn windows(&self) -> Vec<Extra>` | any other windows that should be open | none |
+| `fn cell(&self, table: u32, row: usize, column: usize) -> String` | the text for a table cell. It may be called for a row that was just removed | empty |
+| `fn menus(&self) -> Vec<Menu>` | the app's own menus, in addition to the standard ones | none |
+| `fn status(&self) -> Option<Status>` | its item at the right of the menu bar: see [Menus](#menus-the-menu-bar-and-windows) | nothing |
+| `fn dialog(&self) -> Option<Dialog>` | the dialog to show, until this returns `None` | none |
+| `fn fetches(&self) -> Vec<Fetch>` | the requests the app is waiting on: see [The network](#the-network) | no requests |
 | `fn drops(&self, window: Option<u32>) -> Drops` | what can be dropped on a window. `None` is the first one | `Drops::Nothing` |
 | `fn timer(&self) -> Option<u32>` | milliseconds between ticks | no timer |
-| `fn save(&self) -> Option<String>` | the text to keep for the next run | keeps nothing |
-| `fn checks() -> Vec<Step>` | what `rk check` does, and has to see | `rk check` fails |
+| `fn save(&self) -> Option<String>` | the text to keep for the next run | nothing is saved |
+| `fn checks() -> Vec<Step>` | the steps `rk check` runs | `rk check` fails |
 
-Write `#[total]` above each one, and above every other function.
+Write `#[total]` above each of these, and above every other function.
 
 ## Views
 
-Texts are `&str` unless it says `String`.
+Text arguments are `&str` unless marked `String`.
 
 | | Shows | Its events |
 |---|---|---|
 | `text(String)` | a line of text | |
-| `styled(String, Font, Color)` | a line of text that looks so | |
+| `styled(String, Font, Color)` | a line of text in that font and color | |
 | `symbol(name, words, Font, Color)` | one of Apple's SF Symbols, such as `"star.fill"` | |
-| `picture(name, words, width, height)` | a file in `pictures/`, or one that the user chose | |
-| `picture_button(id, name, words, width, height, enabled)` | the same, and can be clicked | `Click` |
+| `picture(name, words, width, height)` | a file in `pictures/`, or one the user chose | |
+| `picture_button(id, name, words, width, height, enabled)` | the same, but clickable | `Click` |
 | `button(id, title, enabled)` | a button | `Click` |
 | `toggle(id, title, on)` | a checkbox | `Toggle` |
-| `slider(id, value, least, most)` | a slider over whole numbers, each a `u32` | `Slide` |
-| `popup(id, titles, chosen)` | a button that shows a list to choose from. `titles` is a `Vec<String>`, and `chosen` a `usize` from 0 | `Choose` |
-| `tabs(id, titles, chosen)` | tabs, side by side. What is below them is up to your `view` | `Choose` |
-| `drawing(id, words, width, height, shapes)` | [what you draw](#drawing), of just this size | `Press`, `Drag`, `Release`, `Key` |
+| `slider(id, value, least, most)` | a slider over whole numbers, all `u32` | `Slide` |
+| `popup(id, titles, chosen)` | a pop-up menu. `titles` is a `Vec<String>`, and `chosen` is a `usize` starting at 0 | `Choose` |
+| `tabs(id, titles, chosen)` | a row of tabs. Your `view` decides what goes below them | `Choose` |
+| `drawing(id, words, width, height, shapes)` | [custom graphics](#drawing) at exactly this size | `Press`, `Drag`, `Release`, `Key` |
 | `field(id, text, hint)` | one line to type in | `Edit`, `Submit` |
 | `editor(id, text)` | many lines to type in | `Edit` |
-| `table(id, titles, rows, version)` | rows whose text `cell` gives. `titles` is a `Vec<String>` | `Select` |
-| `movable_table(id, titles, rows, version)` | the same, and the user can drag its rows | `Select`, `MoveRow` |
-| `outline(id, lines)` | lines that open and close, made with `line(number, level, title)` | `Pick` |
-| `grip(id)` | a handle to drag a row of views by | `Move` |
-| `row(views)`, `column(views)` | views side by side, or one below the other: a `Vec<View>` | |
-| `scroll(id, view)` | a view that may be taller than there is room for | |
-| `space()` | nothing, as large as there is room for | |
+| `table(id, titles, rows, version)` | rows that get their text from `cell`. `titles` is a `Vec<String>` | `Select` |
+| `movable_table(id, titles, rows, version)` | the same, with rows the user can drag | `Select`, `MoveRow` |
+| `outline(id, lines)` | lines that expand and collapse, made with `line(number, level, title)` | `Pick` |
+| `grip(id)` | a handle for dragging a row of views | `Move` |
+| `row(views)`, `column(views)` | a `Vec<View>`, side by side or stacked | |
+| `scroll(id, view)` | a view that can be taller than the space available | |
+| `space()` | empty space that fills the room available | |
 
-On any view: `.of(item)` says which of many it is, with a `u32` above 0, and also counts for what is in it. `.called("Delete Milk")` is its name for VoiceOver.
+Two methods work on any view. `.of(item)` says which of several it is, using a `u32` above 0, and applies to everything inside the view too. `.called("Delete Milk")` sets its VoiceOver name.
 
 - **`Font`:** `Body`, `Large`, `Title`, `Heading`, `Small`, `Code`.
-- **`Color`:** `Normal`, `Quiet`, `Faint` (for lines), `Accent`, `Paper` (what one writes on), `Red`, `Orange`, `Yellow`, `Green`, `Teal`, `Blue`, `Purple`, `Pink`, `Brown`, `Gray`. Each suits light and dark mode. `Rgb { red, green, blue }`, each a `u8`, is always the same.
-- **Layout:** views are 8 points apart. Fields, sliders, editors, tables, outlines and `space()` take the room that is left. There are no other sizes to set: put `space()` where you want nothing.
-- **`words`** say what a picture shows, for VoiceOver and for `Step::Picture`. A picture that isn't there shows a grey sign.
-- **`version`** is a `u64`. Change it whenever a table's text changes, or the table keeps the old text.
-- **`chosen`** may be past the end, which shows nothing chosen.
+- **`Color`:** `Normal`, `Quiet`, `Faint` (for lines), `Accent`, `Paper` (a writing background), `Red`, `Orange`, `Yellow`, `Green`, `Teal`, `Blue`, `Purple`, `Pink`, `Brown`, `Gray`. These all adapt to light and dark mode. `Rgb { red, green, blue }`, with `u8` values, stays the same in both.
+- **Layout:** views are 8 points apart. Fields, sliders, editors, tables, outlines and `space()` share whatever room is left. There are no other sizes to set. Use `space()` wherever you want a gap.
+- **`words`** describes a picture, for VoiceOver and for `Step::Picture`. If the picture is missing, a gray placeholder shows instead.
+- **`version`** is a `u64`. Change it whenever a table's text changes, or the table keeps showing the old text.
+- **`chosen`** can be past the end, which means nothing is selected.
 
 ## Drawing
 
-`drawing(id, words, width, height, shapes)` shows a `Vec<Shape>`, the first one at the back. Places are whole points, as `i32`, from the top left corner. Sizes are `u32`. What goes past the edge isn't seen.
+`drawing(id, words, width, height, shapes)` shows a `Vec<Shape>`, with the first one at the back. Positions are whole points (`i32`) from the top left corner, and sizes are `u32`. Anything past the edge is cut off.
 
 | | |
 |---|---|
 | `rectangle(x, y, width, height, Color)` | a filled rectangle |
-| `rounded(x, y, width, height, round, Color)` | the same with round corners |
+| `rounded(x, y, width, height, round, Color)` | the same, with rounded corners |
 | `oval(x, y, width, height, Color)` | a filled oval, or a circle |
-| `path(points, thick, Color)` | a line through a `Vec<Point>`. A single point is a dot |
-| `area(points, Color)` | what is inside such a line, filled |
-| `words(text, x, y, Align, Font, Color)` | a line of text. `y` is its top, and `x` is its `Align::Left`, `Align::Middle` or `Align::Right` |
-| `image(name, x, y, width, height)` | a picture, as large as fits in there, by the same name as for `picture` |
+| `path(points, thick, Color)` | a line through a `Vec<Point>`. A single point makes a dot |
+| `area(points, Color)` | the filled area inside such a line |
+| `words(text, x, y, Align, Font, Color)` | a line of text. `y` is its top, and `x` is its left edge, middle or right edge, depending on `Align::Left`, `Align::Middle` or `Align::Right` |
+| `image(name, x, y, width, height)` | a picture scaled to fit, with the same names as `picture` |
 
 `point(x, y)` makes a `Point { x, y }`.
 
-- **With an `id` above 0** it takes the mouse and the keys: a click in it, or Tab, gives it the keys. With 0 it's only to look at.
-- **`Key`:** `Up`, `Down`, `Left`, `Right`, `Return`, `Escape`, `Delete`, or `Text { text }` with what was typed. Tab goes to the next control, and ⌘ to the menus.
-- **It's one picture for VoiceOver,** with `words` for its name. So say there what matters in it, and let the keys do all that the mouse can.
-- **To animate,** use `timer`, and move things in `update`.
-- `examples/sketch` draws by mouse and by keys, and `examples/water` has a chart.
+- With an `id` above 0, a drawing takes mouse and keyboard input. Clicking it or tabbing to it gives it the keyboard. With 0, it's display only.
+- `Key` is `Up`, `Down`, `Left`, `Right`, `Return`, `Escape`, `Delete`, or `Text { text }` with what was typed. Tab moves to the next control, and ⌘ shortcuts go to the menus.
+- VoiceOver treats a drawing as one picture named by `words`. Put what matters in that text, and make sure the keyboard can do everything the mouse can.
+- To animate, use `timer` and move things in `update`.
+- `examples/sketch` supports drawing with the mouse and keyboard, and `examples/water` has a chart.
 
 ## Events
 
-`id` and `item` are the ones that the view has, and `item` is 0 if it isn't `of` one. End the `match` with `_ => {}`.
+`id` and `item` are the ones you gave the view, and `item` is 0 if you didn't use `of`. End the `match` with `_ => {}`.
 
 | | |
 |---|---|
-| `Click { id, item }` | a button, a picture button, or a menu's item |
-| `Toggle { id, item, on }` | a checkbox |
-| `Slide { id, item, value }` | a slider's number, each time that it changes: a `u32` |
-| `Choose { id, item, choice }` | a popup's or tabs' choice: a `usize` from 0 |
-| `Press { id, item, x, y }` | the mouse went down in a drawing, at this place: two `i32` |
-| `Drag { id, item, x, y }` | it moved while down. This can be outside the drawing |
-| `Release { id, item, x, y }` | it's up again |
-| `Key { id, item, key }` | a key, while the drawing has the keys |
-| `Edit { id, item, text }` | a field's or editor's whole text, after each change. If you don't take it, the control goes back |
-| `Submit { id, item }` | Return, in a field |
+| `Click { id, item }` | a button, picture button or menu item was clicked |
+| `Toggle { id, item, on }` | a checkbox was clicked |
+| `Slide { id, item, value }` | a slider's value (`u32`), sent each time it changes |
+| `Choose { id, item, choice }` | the choice in a pop-up menu or tabs: a `usize` starting at 0 |
+| `Press { id, item, x, y }` | the mouse was pressed at this point in a drawing (`i32`) |
+| `Drag { id, item, x, y }` | it moved while pressed, possibly outside the drawing |
+| `Release { id, item, x, y }` | it was released |
+| `Key { id, item, key }` | a key was pressed while the drawing had the keyboard |
+| `Edit { id, item, text }` | the full text of a field or editor after each change. If you don't store it, the control goes back to the old text |
+| `Submit { id, item }` | Return was pressed in a field |
 | `Select { id, item, row }` | a table's selected row: `Option<usize>` |
 | `Pick { id, item, line }` | an outline's selected line: `Option<u32>` |
-| `Move { id, item, to }` | a `grip` was dragged past another: the row of `item` takes the place of that of `to`. It comes while the user still drags |
-| `MoveRow { id, item, row, to }` | a table's row was dragged: take it out of `row`, and put it in at `to`. A `Select` for it comes next |
-| `Tick { ms }` | the timer. `ms: u64` is the time that really passed, and can be hours if the Mac slept |
-| `Time { now }` | what time it is: first of all at the start, and as each minute begins |
-| `Restored { text }` | what `save` gave in the last run. It can hold anything |
-| `Close { window }` | the red button of one of `windows`. Leave the window out to close it |
-| `Answer { id, choice }` | the answer to `Dialog::Ask`: the place of the choice, a `usize` from 0 |
+| `Move { id, item, to }` | a `grip` was dragged past another: the row of `item` takes the place of that of `to`. Sent during the drag |
+| `MoveRow { id, item, row, to }` | a table row was dragged: remove it from `row` and insert it at `to`. A `Select` for it follows |
+| `Tick { ms }` | the timer fired. `ms: u64` is the time that really passed, which can be hours if the Mac was asleep |
+| `Time { now }` | the current time, sent at launch, at the start of each minute, and before any other event in a new second |
+| `Restored { text }` | what `save` returned last time. It could contain anything |
+| `Close { window }` | the red button on one of `windows` was clicked. Leave the window out to close it |
+| `Answer { id, choice }` | the answer to `Dialog::Ask`: the position of the choice, a `usize` starting at 0 |
 | `Opened { id, name, text }` | the user chose or dropped a text file |
-| `Saved { id, name }` | the file is written |
-| `Pictured { id, name }` | the user chose or dropped a picture. Give `name` to `picture`, and save it: it works in later runs too |
-| `Fetched { id, status, text }` | a server's answer. `status` is a `u32`, and 200 if all is well |
-| `Canceled { id }` | the user chose no file |
-| `Failed { id, message }` | the file can't be read or written, or the server can't be reached. `message` can be shown as it is |
+| `Saved { id, name }` | the file was written |
+| `Pictured { id, name }` | the user chose or dropped a picture. Pass `name` to `picture`, and save it, because it still works the next time the app runs |
+| `Fetched { id, status, text }` | a server's answer. `status` is a `u32`, and 200 means success |
+| `Canceled { id }` | the user closed the panel without choosing a file |
+| `Failed { id, message }` | the file couldn't be read or written, or the server couldn't be reached. You can show `message` as is |
 
-## Questions and files
+## Dialogs and files
 
-`dialog` returns one of these for as long as it should show. Set a field of the app to ask, and clear it at the answer.
+`dialog` returns one of these for as long as it should be on screen. Set a field in your app to show it, and clear that field when the answer arrives.
 
-- `Dialog::Ask { id, title, message, choices }`: `choices` is a `Vec<String>`, and Return takes the first.
-- `Dialog::Open { id }`: a text file, which comes as `Opened`.
-- `Dialog::Picture { id }`: a picture, which comes as `Pictured`.
-- `Dialog::Save { id, name, text }`: writes `text` where the user says, and `Saved` comes. `name` is what the panel suggests.
+- `Dialog::Ask { id, title, message, choices }`: `choices` is a `Vec<String>`, and Return picks the first one.
+- `Dialog::Open { id }`: opens a text file, which arrives as `Opened`.
+- `Dialog::Picture { id }`: chooses a picture, which arrives as `Pictured`.
+- `Dialog::Save { id, name, text }`: writes `text` where the user chooses, then sends `Saved`. `name` is the suggested file name.
 
-What a window takes by dropping: `Drops::Nothing`, `Drops::Text { id }`, `Drops::Picture { id }`.
+For files dropped on a window, `drops` returns `Drops::Nothing`, `Drops::Text { id }` or `Drops::Picture { id }`.
 
 ## The network
 
-`fetches` returns what the app waits for now, a `Vec<Fetch>`. Each is asked once, when it first is there. Its answer comes as `Fetched`, or `Failed`. Leave it out after that, or earlier to give up. To ask the same again, leave it out for one event in between.
+`fetches` returns a `Vec<Fetch>` with the requests the app is waiting on. Each one is sent once, when it first appears in the list, and the answer arrives as `Fetched` or `Failed`. Leave it out after that, or sooner to cancel it. To repeat a request, leave it out for one event and then add it back.
 
-- `fetch(id, url)` asks for what is at an address. `post(id, url, body)` sends a text there. `.with(name, value)`, on either, adds a `Header { name, value }`.
-- The same as a value: `Fetch { id, url, body, headers }`, where `body` is an `Option<String>`. Its `id` is its own among the app's questions too.
-- `encoded(text)` makes any text fit to be a part of an address, such as `name=` and what the user typed.
-- **Only `https://`.** `http://` works with `localhost` and `127.0.0.1`, for a server on this Mac. Anything else is `Failed`.
-- **An answer is text,** of at most 10 MB. No cookies are kept.
-- **A key in a header stays with its server.** If that sends the app on to another one, the app gets that answer, such as a 302, and nothing goes there.
-- **`save` keeps a plain file.** If the app saves a key or a password, others who can read the user's files can read that too. Say so to the user, or don't save it.
+- `fetch(id, url)` makes a GET request, and `post(id, url, body)` sends text. Add `.with(name, value)` to either one for a `Header { name, value }`.
+- You can also write it out as `Fetch { id, url, body, headers }`, where `body` is an `Option<String>`. The `id` can't be the same as a dialog's.
+- `encoded(text)` makes any text safe to use in a URL, such as something the user typed after `name=`.
+- URLs have to start with `https://`. `http://` only works for `localhost` and `127.0.0.1`. Anything else gives you `Failed`.
+- Answers are text, up to 10 MB. Cookies aren't kept.
+- If you send a key in a header, it only goes to that server. If the server redirects to a different one, the app receives the redirect itself, such as a 302, and nothing is sent on.
+- `save` writes a plain file. If you put a key or password in it, anyone who can read the user's files can read it. Tell the user, or don't save it.
 
-**JSON:** `Json::read(&text)` gives an `Option<Json>`, and none if the text isn't JSON. A path says which value: `daily.max.0` is the first of the list `max` in `daily`, and `""` is all of it. A name with a point in it can't be reached.
+`Json::read(&text)` returns an `Option<Json>`, which is `None` if the text isn't JSON. Paths pick out values: `daily.max.0` is the first item of the list `max` inside `daily`, and `""` is the whole document. You can't reach a name that contains a period.
 
 | | |
 |---|---|
-| `json.text(path) -> Option<String>` | a text, or a number, `true` or `false` as it was written |
-| `json.whole(path) -> Option<i64>` | a number, to the nearest whole one |
-| `json.count(path) -> usize` | how many a list or an object has. 0 if there is no such |
-| `quoted(text) -> String` | a text as JSON writes it, with its quotes, to build a body |
+| `json.text(path) -> Option<String>` | a string, or a number, `true` or `false` as written |
+| `json.whole(path) -> Option<i64>` | a number, rounded to the nearest whole one |
+| `json.count(path) -> usize` | the number of items in a list or object, or 0 if it doesn't exist |
+| `quoted(text) -> String` | the text as a JSON string, with quotes, for building a request body |
 
-`examples/weather` does all of this, and has checks for what can go wrong.
+`examples/weather` uses all of this, and its checks cover what can go wrong.
 
 ## Menus, the menu bar and windows
 
-- `menu(title, items)`, `item(id, title, key, enabled)`, `separator()`. `key` goes with ⌘: `"n"`, or `"N"` for ⇧⌘N, or `""`.
-- `status(symbol, title, words, items)` is a `Status` for the right of the menu bar: an SF Symbol and a short text, of which one may be `""`, a name for VoiceOver, and a menu of `item`s, which come as `Click`. The kit adds Open and Quit. The app then lives there: it isn't in the Dock, starts without a window, and closing the window doesn't quit it. To have it in the Dock too, use `Status { symbol, title, words, items, dock: true }`.
-- `extra(id, title, width, height, view)` is a window for `windows`. No two windows may have a control with the same `id` and `item`.
+- `menu(title, items)`, `item(id, title, key, enabled)`, `separator()`. `key` is the ⌘ shortcut: `"n"` for ⌘N, `"N"` for ⇧⌘N, or `""` for none.
+- `status(symbol, title, words, items)` makes a `Status` for the right side of the menu bar: an SF Symbol, a short title (either of these can be `""`), a VoiceOver name, and a menu of `item`s that send `Click`. The kit adds Open and Quit. The app then lives in the menu bar: it isn't in the Dock, it starts without a window, and closing its window doesn't quit it. To show it in the Dock too, use `Status { symbol, title, words, items, dock: true }`.
+- `extra(id, title, width, height, view)` makes a window for `windows`. No two windows can have a control with the same `id` and `item`.
 
 ## Time
 
-`Time { day, hour, minute, second }`, where `day` counts days, so tomorrow's is one more. All are `u32`.
+`Time { day, hour, minute, second }`, where `day` is a day count, so tomorrow is `day + 1`. All are `u32`.
 
-- `date(day) -> Date { year, month, day, weekday }`: `month` from 1, and `weekday` 0 for Monday.
-- `day_of(year, month, day) -> Option<u32>`: none if there is no such day.
-- `iso(day)`: such as `2026-01-01`. `month_name(month)` and `weekday_name(weekday)`: in English.
+- `date(day) -> Date { year, month, day, weekday }`: `month` starts at 1, and `weekday` 0 is Monday.
+- `day_of(year, month, day) -> Option<u32>`: `None` if there's no such day.
+- `iso(day)`: formats a day like `2026-01-01`. `month_name(month)` and `weekday_name(weekday)`: in English.
 
 ## Checks
 
-Each `Step` does something, or looks at what shows. `rk check` stops at none, and counts the failures.
+Each `Step` either does something or checks what's on screen. `rk check` runs them all and counts the failures.
 
-| Does | |
+| Actions | |
 |---|---|
-| `Click { id, item }` | a button, picture button or checkbox, which has to be enabled |
-| `Choose { title }` | a menu's item, also in the menu bar's right end |
-| `Slide { id, item, value }`, `PickChoice { id, item, choice }` | a slider; a popup or tabs |
-| `Draw { id, item, points }` | presses the mouse at the first `Point`, drags it over the others, and lets go |
-| `Press { id, item, key }` | a `Key`, in a drawing |
+| `Click { id, item }` | clicks a button, picture button or checkbox, which has to be enabled |
+| `Choose { title }` | chooses a menu item, including from the app's `status` menu |
+| `Slide { id, item, value }`, `PickChoice { id, item, choice }` | moves a slider; chooses from a pop-up menu or tabs |
+| `Draw { id, item, points }` | presses the mouse at the first `Point`, drags through the others, and releases |
+| `Press { id, item, key }` | presses a `Key` in a drawing |
 | `Focus { id, item }` | puts the caret at the end of a field or editor |
-| `Type { text }`, `Return` | where the caret is |
-| `Compose { texts }` | types as an input method does |
-| `SelectRow { id, item, row }`, `PickLine { id, item, line }` | in a table, or an outline |
-| `Move { id, item, to }`, `MoveRow { id, item, row, to }` | drags a grip, or a table's row |
-| `Answer { title }` | a choice of the question that shows |
-| `File { name }` | chooses this file in the panel that shows. What the app saved in these checks is there, and its `pictures` |
+| `Type { text }`, `Return` | types text, or presses Return, at the caret |
+| `Compose { texts }` | types the way an input method does |
+| `SelectRow { id, item, row }`, `PickLine { id, item, line }` | selects a row in a table, or a line in an outline |
+| `Move { id, item, to }`, `MoveRow { id, item, row, to }` | drags a grip, or a table row |
+| `Answer { title }` | picks an answer in the dialog on screen |
+| `File { name }` | chooses this file in the open panel. Files the app saved during these checks are available, and so are its `pictures` |
 | `Drop { id, item, name }`, `DropWeb { id, item, name }` | drops a file on a view, or a picture from a web page |
-| `Fetched { id, status, text }`, `Unreachable { id }` | a server's answer, or none. Checks never use the network, so this is what the app gets |
-| `Tick { ms }` | lets time pass. The timer doesn't run by itself in checks |
-| `Time { now }` | it's this time now. Checks start at 9:00 on 1 January 2026 |
-| `Close { window }` | the red button of one of `windows` |
-| `Reopen` | quits the app and opens it again, with what it saved |
-| `OpenWith { saved }` | opens it as if it had saved this text: from an older version, broken, or with thousands of items |
+| `Fetched { id, status, text }`, `Unreachable { id }` | simulates a server's answer, or no answer. Checks never use the network |
+| `Tick { ms }` | lets time pass. The timer doesn't run on its own in checks |
+| `Time { now }` | sets the time. Checks start at 9:00 a.m. on January 1, 2026 |
+| `Close { window }` | clicks the red button on one of `windows` |
+| `Reopen` | quits the app and reopens it with what it saved |
+| `OpenWith { saved }` | opens the app as if it had saved this text, to test data that's old, corrupted or very large |
 
-| Looks | |
+| Checks | |
 |---|---|
-| `Shows { text }`, `Hides { text }` | a label or button has exactly this text, or none has |
-| `Looks { text, font, color }` | a label has this text, and looks so |
+| `Shows { text }`, `Hides { text }` | some label or button has exactly this text, or none does |
+| `Looks { text, font, color }` | a label has this text, font and color |
 | `Holds { id, item, text }` | a field's or editor's text |
-| `Enabled { id, item, enabled }`, `On { id, item, on }` | a button, a checkbox |
-| `Fetches { urls }` | the app waits for answers from just these addresses |
-| `Value { id, item, value }`, `Chosen { id, item, title }` | a slider's number, and the title that a popup or tabs show |
-| `Paints { id, item, x, y, color }` | a drawing has this colour at this place |
-| `Status { title }` | the text in the menu bar |
-| `Picture { words }` | a picture or symbol with these words, and there is such a file |
-| `Called { id, item, words }` | what VoiceOver calls it |
-| `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table |
-| `Gone { id, item }` | there is no such view |
-| `Caret { id, item, after }` | the caret is there, after so many characters |
-| `Asks { window }`, `Windows { titles }` | the window with a question on it, and those that are open |
-| `Above { id, item, other, other_item }`, `Apart { id, item, other, other_item }` | where two views are |
+| `Enabled { id, item, enabled }`, `On { id, item, on }` | whether a button is enabled, or a checkbox is on |
+| `Fetches { urls }` | the app is waiting on exactly these URLs |
+| `Value { id, item, value }`, `Chosen { id, item, title }` | a slider's value, or the title selected in a pop-up menu or tabs |
+| `Paints { id, item, x, y, color }` | a drawing has this color at this point |
+| `Status { title }` | the app's text in the menu bar |
+| `Picture { words }` | a picture or symbol with this description is showing, and its file exists |
+| `Called { id, item, words }` | the control's VoiceOver name |
+| `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table's row count, or the text in one cell |
+| `Gone { id, item }` | the view isn't there |
+| `Caret { id, item, after }` | the caret is in this control, after this many characters |
+| `Asks { window }`, `Windows { titles }` | which window has a dialog on it, or which windows are open |
+| `Above { id, item, other, other_item }`, `Apart { id, item, other, other_item }` | one view is above another, or the two don't overlap |
 
 ## Proofs
 
@@ -217,27 +217,27 @@ An invariant is a line in the struct: `ghost NAME: { FORMULA },`. A field's name
 
 | | |
 |---|---|
-| `count ≤ 1000`, `passed < 80000` | numbers. Write them out: a `const` has no name here |
+| `count ≤ 1000`, `passed < 80000` | numbers. Write the number itself, because you can't use a `const` here |
 | `(1 ≤ minutes) × (minutes ≤ 180)` | both |
 | `left ≤ minutes * 60000` | sums and products can't overflow here |
-| `(row : ℕ) → chosen ≡ Some row → row < length entries` | if a row is chosen, the list has it |
+| `(row : ℕ) → chosen ≡ Some row → row < length entries` | if a row is chosen, it exists in the list |
 
-| `rk prove` says | What helps |
+| `rk prove` says | How to fix it |
 |---|---|
 | this could go below what its type holds | `saturating_sub`, or test first |
 | this sum could be too large for its type | `saturating_add`, `checked_add`, `.min(MOST)` |
-| this number may not fit the other type | test it, or have the smaller type from the start |
-| `…` may run forever or panic: write `#[total]` above it | that |
+| this number may not fit the other type | test it, or use the smaller type from the start |
+| `…` may run forever or panic: write `#[total]` above it | do that |
 | can't prove `eq-…-ends`, or `eq` could panic here | `#![total(derives)]` at the top of `src/lib.rt` |
-| this loop has to end, and nothing says why | `for` in place of `while` |
-| the invariant may not hold any more after this | keep the change within it, such as with `.min(1000)` |
-| the invariant may not hold in this loop | fill a local variable, and change `self` after the loop |
+| this loop has to end, and nothing says why | use `for` instead of `while` |
+| the invariant may not hold any more after this | limit the change, for example with `.min(1000)` |
+| the invariant may not hold in this loop | fill a local variable and change `self` after the loop |
 
-These are used in the examples, and prove: on lists `push`, `insert`, `remove` (after a test), `get`, `last`, `last_mut`, `iter`, `iter_mut`, `retain`, `position`, `clear`, `len`, `is_empty`; on text `lines`, `split`, `split_once`, `split_whitespace`, `strip_prefix`, `trim`, `to_lowercase`, `parse`, `push_str`, `format!`; on numbers `min`, `max`, `div_ceil`, and all that starts with `saturating_`, `wrapping_` or `checked_`.
+The examples use all of these, and they can be proved. On lists: `push`, `insert`, `remove` (after a test), `get`, `last`, `last_mut`, `iter`, `iter_mut`, `retain`, `position`, `clear`, `len`, `is_empty`. On text: `lines`, `split`, `split_once`, `split_whitespace`, `strip_prefix`, `trim`, `to_lowercase`, `parse`, `push_str`, `format!`. On numbers: `min`, `max`, `div_ceil`, and anything starting with `saturating_`, `wrapping_` or `checked_`.
 
 ## Files and limits
 
-- **`rk.toml`** has `name`, `identifier` and `version`, each `= "..."`, and nothing else.
-- **Data** is in `~/Library/Application Support/IDENTIFIER/`. `rk run` uses `IDENTIFIER.dev`, and checks use neither.
-- **An app can't** make sounds, run other programs, or read files that the user didn't choose.
-- **About 1,000 rows of controls get slow.** A table has no such limit.
+- `rk.toml` contains `name`, `identifier` and `version`, each written as `= "..."`, and nothing else.
+- Saved data is in `~/Library/Application Support/IDENTIFIER/`. `rk run` uses `IDENTIFIER.dev`, and checks use neither.
+- An app can't play sounds, run other programs, or read files the user didn't choose.
+- About 1,000 rows of controls gets slow. Tables have no such limit.

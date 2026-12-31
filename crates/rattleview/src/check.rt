@@ -35,7 +35,7 @@ pub enum Step {
     Close { window: u32 },
     /// Clicks a choice of the question that shows.
     Answer { title: String },
-    /// It's this time from now on. Checks start at 9:00 on 1 January 2026, and time stands still.
+    /// It's this time from now on. Checks start at 9:00 on January 1, 2026, and time stands still.
     Time { now: Time },
     /// Chooses this file, in a folder that is new for these checks. It goes
     /// around AppKit's own file panel, which can't be worked from here. The app's own
@@ -88,7 +88,7 @@ pub enum Step {
     Value { id: u32, item: u32, value: u32 },
     /// What `tabs` or a `popup` shows as chosen.
     Chosen { id: u32, item: u32, title: String },
-    /// A drawing really has this colour at this point, give or take a little.
+    /// A drawing really has this color at this point, give or take a little.
     Paints { id: u32, item: u32, x: i32, y: i32, color: Color },
     /// The menu bar shows this beside the app's symbol.
     Status { title: String },

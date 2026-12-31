@@ -1,11 +1,11 @@
-# How the film was made
+# How the video was made
 
-[`rattleview.mp4`](../media/rattleview.mp4) follows one small app from `rk new` to its proof, and then shows what else the kit does.
+[`rattleview.mp4`](../media/rattleview.mp4) follows one small app from `rk new` to its proof, then shows what else the kit can do.
 
-**What is real:** the windows, the code, and what `rk` says. The bug is one that `rk prove` refused, and the second answer is for the corrected app. **What isn't:** the time. Building and proving take seconds to half a minute, and the film leaves the waiting out. The backdrop, the pointer, the panels around the code, the piece of menu bar and the text were drawn. The weather is what the server said on 30 December 2026.
+The windows, the code and the output from `rk` are all real. `rk prove` really did reject the bug, and the second result is for the fixed app. Building and proving take anywhere from a few seconds to half a minute, and we cut that waiting. The backdrop, the pointer, the panels around the code, the strip of menu bar and the captions were drawn for the video. The weather is what the server returned on December 30, 2026.
 
-The music is *The Reaping Song* (the folk version), from 2:02 to its end. The song itself isn't in this repository.
+The music is *The Reaping Song* (the folk version), from 2:02 to the end. The song itself isn't in this repository.
 
-1. **[`tea/`](tea) is the app,** with the bug still in it: `rk prove docs/film/tea` refuses it. The film also uses it corrected, with `saturating_sub(1)`, and with the first none, one, two and three parts of its `view`.
-2. **The pictures** need a copy of the kit that has each window draw itself into a file after each step, at two pixels a point. `cNNNN.png` are from `rk check`, and `sNNNN.png` from `rk shake FOLDER 70 3`. There is a folder for each: `stage0` to `stage3`, `tea`, and the ten examples. `sketch`, `water` and `weather` had other checks for it, which draw a landscape, drink for a week and ask for three cities. `tea/log` has the place of the button that is clicked. `vale/gNNNN.png` are from a game that was played.
-3. **`make.sh SHOTS BEATS SONG OUT`** draws the frames with `film.swift`, and has `ffmpeg` put them together with the song. `BEATS` is a file with the time of each beat, a line each. It takes some minutes.
+1. [`tea/`](tea) is the app with its bug still in place, so `rk prove docs/film/tea` rejects it. The video also uses a version fixed with `saturating_sub(1)`, and four versions with the first zero, one, two and three parts of its `view`.
+2. The pictures come from a modified copy of the kit in which each window draws itself to a file after every step, at two pixels per point. `cNNNN.png` files are from `rk check`, and `sNNNN.png` files are from `rk shake FOLDER 70 3`. Each has its own folder: `stage0` to `stage3`, `tea`, and the ten examples. `sketch`, `water` and `weather` used special checks that draw a landscape, log a week of drinking water, and look up three cities. `tea/log` has the position of the button that gets clicked. `vale/gNNNN.png` files are from a real game.
+3. `make.sh SHOTS BEATS SONG OUT` draws the frames with `film.swift` and has `ffmpeg` combine them with the song. `BEATS` is a file with the time of each beat, one per line. This takes a few minutes.

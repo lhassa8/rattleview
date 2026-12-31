@@ -321,10 +321,10 @@ impl Canvas {
         })
     }
 
-    /// For checks: whether what it draws has this colour at a point, and the colours there and wanted.
+    /// For checks: whether what it draws has this color at a point, and the colors there and wanted.
     pub(crate) fn paints(&self, x: i32, y: i32, color: Color) -> (bool, String) {
         let seen = self.pixel(x, y);
-        // The screen has colours of its own, so the wanted one is painted the same way.
+        // The screen has colors of its own, so the wanted one is painted the same way.
         let size = self.bounds().size;
         let all = Shape::Rectangle { x: 0, y: 0, width: size.width as u32, height: size.height as u32, round: 0, color };
         let shapes = self.ivars().shapes.replace(vec![all]);

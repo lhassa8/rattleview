@@ -7,7 +7,7 @@
 //! through it carries no Rattle verdict (see DESIGN.md, "What is trusted").
 //!
 //! Blanking keeps every line and column, so rustc's errors point at the right
-//! place in the `.rt` file. What isn't recognised is left for rustc to
+//! place in the `.rt` file. What isn't recognized is left for rustc to
 //! refuse: the eraser never guesses at a construct it doesn't know.
 
 use std::fmt;

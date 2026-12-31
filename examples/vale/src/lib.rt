@@ -206,7 +206,7 @@ impl Vale {
         if passed >= YEAR {
             self.passed = 0;
             self.year = self.year.saturating_add(1);
-            // A neighbour helps those who lost everything.
+            // A neighbor helps those who lost everything.
             self.coins = self.coins.max(10);
         } else {
             self.passed = passed;

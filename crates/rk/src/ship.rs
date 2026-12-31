@@ -1,4 +1,4 @@
-//! `rk ship`: signs a bundle, has Apple notarise it, and makes the zip that others can open.
+//! `rk ship`: signs a bundle, has Apple notarize it, and makes the zip that others can open.
 
 use std::path::{Path, PathBuf};
 use std::process::Command;

@@ -35,7 +35,7 @@ Mac apps written in Rattle.
                      Rattle's build and in the Mac's: both have to show the same
   rk bundle [FOLDER] makes target/NAME.app, optimized and not signed
   rk ship FOLDER PROFILE
-                     bundles it, signs it, has Apple notarise it, and makes
+                     bundles it, signs it, has Apple notarize it, and makes
                      a zip that opens on other Macs. PROFILE is the login you
                      gave `xcrun notarytool store-credentials PROFILE`
 
@@ -184,7 +184,7 @@ fn cargo(project: &Project, made: &Path, release: bool) -> Result<PathBuf, Strin
 
 fn unsigned(folder: &str) -> Result<(), String> {
     println!("{}", bundle(&Project::read(Path::new(folder))?)?.display());
-    println!("Not signed or notarised: another Mac will refuse to open it.");
+    println!("Not signed or notarized: another Mac will refuse to open it.");
     Ok(())
 }
 
