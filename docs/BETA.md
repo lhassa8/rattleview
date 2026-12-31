@@ -71,7 +71,7 @@ They take about fifteen minutes on one Mac, plus a second Mac if you have one. `
 ## Known limits
 
 - It only runs on Apple silicon. Proofs need Docker with 8 GB of memory.
-- The compiler that `rk setup` installs is someone else's build of Anthropic's source. [PROOFS.md](PROOFS.md) explains how we limit that risk and how to build your own.
+- The compiler that `rk setup` offers is an unofficial build of Anthropic's source, and it asks before downloading it. [PROOFS.md](PROOFS.md) explains how we limit that risk and how to build your own.
 - A proof covers the source, not the Mac binary. `rk compare` tests the two against each other.
 - Rattle is a research preview. Its authors say it's unmaintained and has known holes.
 - There's no sound, no automatic updates, and no dragging things out of an app.

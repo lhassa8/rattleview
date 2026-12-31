@@ -11,6 +11,7 @@ We had two coding agents build an invoicing app and a project planner (2,700 and
 - `rk check` marks any step that takes a second or more as SLOW.
 - The `AGENTS.md` that `rk new` writes now covers larger apps, and explains that your own types need `Drop`.
 - Experimental: `rk prove` can run without Docker, using a copy of [Open Rattle](https://github.com/openrattleorg/rattle)'s Mac compiler that you built yourself. Set `OPEN_RATTLE` to its folder. Docker is still the default. [PROOFS.md](docs/PROOFS.md#without-docker-experimental) explains how to set it up and what such a proof relies on.
+- `rk setup` now asks before it downloads the compiler, says that the build is unofficial, and points to the steps for building your own. In a script, use `rk setup --download`. Without a terminal or that flag, it stops. Thanks to lahavi for suggesting it.
 - We rewrote the docs to be easier to read.
 
 ## 0.1.0, December 30, 2026

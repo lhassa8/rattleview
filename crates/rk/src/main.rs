@@ -44,7 +44,10 @@ Mac apps written in Rattle.
   rk guide           prints the guide: one app, step by step
   rk reference       prints all that an app can use, on one page
   rk example [NAME]  prints the source of an example, or lists them
-  rk setup           gets what `rk prove` and `rk compare` need, once
+  rk setup [--download]
+                     gets what `rk prove` and `rk compare` need, once. It asks
+                     before it downloads an unofficial build of the compiler.
+                     In a script, --download says yes
   rk library         proves Rattle's own library, once, which proofs count on
   rk doctor          says what is missing on this Mac, and how to get it
   rk --version
@@ -69,7 +72,8 @@ fn main() -> ExitCode {
         ["example" | "examples"] => print(&examples::list()),
         ["example", name] => examples::source(name).and_then(|source| print(&source)),
         ["doctor"] => doctor::doctor(),
-        ["setup"] => doctor::setup(),
+        ["setup"] => doctor::setup(false),
+        ["setup", "--download"] => doctor::setup(true),
         ["library"] => prove::library(),
         ["new", folder] => project::new(Path::new(folder)),
         ["run"] => run(".", false),

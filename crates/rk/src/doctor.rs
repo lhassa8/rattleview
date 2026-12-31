@@ -137,15 +137,17 @@ pub fn has_compiler() -> bool {
     lists(&["image", "ls", "-q", IMAGE]) && lists(&["volume", "ls", "-q", "--filter", &format!("name=^{}$", volume())])
 }
 
-pub const NOT_BUILT: &str = "Rattle's compiler isn't here yet. Run `rk setup`, once, which takes about a minute";
+pub const NOT_BUILT: &str = "Rattle's compiler isn't here yet. `rk setup` explains the choices: download an unofficial build, or make your own";
 
-/// Gets the compiler and the part of Rattle's source that proofs read.
-pub fn setup() -> Result<(), String> {
+/// Gets the compiler and the part of Rattle's source that proofs read. The compiler is somebody's unofficial build, so
+/// the script asks first, unless the user has said yes with `--download`.
+pub fn setup(download: bool) -> Result<(), String> {
     kit()?;
     docker()?;
     let script = Path::new(CRATES).join("../scripts/prove/setup.sh");
-    match Command::new("bash").arg(&script).status() {
+    match Command::new("bash").arg(&script).args(download.then_some("--download")).status() {
         Ok(status) if status.success() => Ok(()),
+        Ok(status) if status.code() == Some(3) => Err("the compiler wasn't downloaded. To download the unofficial build, run `rk setup --download`. A coding agent should ask the user first".into()),
         Ok(_) => Err("the setup stopped. Running it again is safe".into()),
         Err(e) => Err(format!("{}: {e}", script.display())),
     }

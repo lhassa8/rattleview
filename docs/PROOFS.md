@@ -3,13 +3,13 @@
 `rk prove` and `rk compare` need Rattle's own compiler. It only runs on x86-64 Linux, so on a Mac it runs in Docker. Everything else in the kit works without it.
 
 ```bash
-rk setup                  # once: gets the compiler, and tries it
+rk setup                  # once: asks, gets the compiler, and tries it
 rk doctor                 # should now say that the compiler is there
 rk prove examples/counter
 rk library                # once, when you have a quarter of an hour
 ```
 
-You need [Docker Desktop](https://www.docker.com/products/docker-desktop) with Rosetta turned on (Settings, General) and 8 GB of memory (Settings, Resources). `rk setup` downloads about 100 MB, which takes about half a minute. The first proof takes about 3 minutes. After that, an app takes about half a minute, or a second or two if nothing changed.
+You need [Docker Desktop](https://www.docker.com/products/docker-desktop) with Rosetta turned on (Settings, General) and 8 GB of memory (Settings, Resources). If you say yes to the download, `rk setup` gets about 100 MB, which takes about half a minute. The first proof takes about 3 minutes. After that, an app takes about half a minute, or a second or two if nothing changed.
 
 ## What `rk library` is for
 
@@ -19,7 +19,7 @@ Your app calls Rattle's standard library: its lists, strings and so on. A proof 
 
 ## Where the compiler comes from
 
-Anthropic publishes the compiler as source only. `rk setup` downloads [a build made by someone else](https://github.com/CS21B043/rattle-bench), who has no connection to us. Here is why we use it and how we limit the risk:
+Anthropic publishes the compiler as source only. If you haven't built it yourself, `rk setup` offers to download [an unofficial build](https://github.com/CS21B043/rattle-bench), made by someone who has no connection to us or to Anthropic. It asks first and downloads the compiler only if you say yes. Where there's no terminal to ask in, such as a script, it stops unless you pass `rk setup --download`. Here is why we offer that build and how we limit the risk:
 
 - A second person built [an identical file](https://github.com/Decryptu/rattle-prebuilt), byte for byte, so a single builder can't have slipped something in.
 - `rk setup` accepts only that file. It checks the SHA-256 and stops unless it's `f33002fb…`.
@@ -40,7 +40,7 @@ scripts/prove/compiler.sh ~/src/rattle           # hours; ends by itself
 rk setup                                         # finds yours, and keeps it
 ```
 
-Do this before `rk setup` downloads the other build. If it already has, `docker volume rm rattle-build` deletes that build along with everything proved so far.
+`rk setup` finds your build and doesn't ask about the other one. If you've already downloaded that one, `docker volume rm rattle-build` deletes that build along with everything proved so far.
 
 Either way, the compiler lives in a Docker volume called `rattle-build`. Be careful with `docker system prune --volumes`, which would delete it.
 

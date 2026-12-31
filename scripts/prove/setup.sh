@@ -1,17 +1,38 @@
 #!/bin/bash
-# setup.sh: gets what `rk prove` needs, once: Rattle's compiler, ready-made, and the part of its source that proofs
-# read. They go into the Docker volume `rattle-build`. It is about 100 MB to download.
+# setup.sh [--download]: gets what `rk prove` needs, once: Rattle's compiler, ready-made, and the part of its source
+# that proofs read. They go into the Docker volume `rattle-build`. It is about 100 MB to download.
 #
 # Anthropic gives the compiler only as source. The one here is somebody else's build of it. Two people have built it
 # on their own and got the same file, byte for byte, and this takes no other. It only ever runs in Docker, without a
 # network. To build it yourself instead, which takes hours: scripts/prove/compiler.sh.
+#
+# It asks before it downloads that build. Without a terminal to ask in, it needs --download. Status 3 means that the
+# user hasn't agreed to it.
 set -euo pipefail
+case "$*" in "" | --download) ;; *) echo "usage: setup.sh [--download]" >&2; exit 2;; esac
 here=$(cd "$(dirname "$0")" && pwd) volume=${RATTLE_VOLUME:-rattle-build}
 docker build -q -t rattle-prove "$here/image" > /dev/null
 inside() { docker run --rm -i --init -v "$volume:/work" "$@"; }
 
-if inside --network none rattle-prove test -x /work/rattle/rattle/build/rattle; then echo "Rattle's compiler is there already"; exit; fi
-echo "Getting Rattle's source and its compiler"
+if inside --network none rattle-prove test -x /work/rattle/rattle/build/rattle < /dev/null; then echo "Rattle's compiler is there already"; exit; fi
+if [ "${1:-}" != --download ]; then
+  cat <<'WHAT'
+Anthropic publishes Rattle's compiler as source only, so there is no official build to install.
+
+This can download an unofficial one, about 100 MB, which someone outside this project built:
+  https://github.com/CS21B043/rattle-bench
+A second person built the same file independently. It's used only if its SHA-256 matches the one we tested, and it
+runs only in Docker, with the network off.
+
+You can also build the compiler yourself, which takes a few hours. "Building it yourself" in docs/PROOFS.md says how:
+  https://github.com/lhassa8/rattleview/blob/main/docs/PROOFS.md#building-it-yourself
+
+WHAT
+  [ -t 0 ] || exit 3
+  read -r -p "Download the unofficial build? [y/N] " answer || { echo; exit 3; }
+  case "$answer" in [yY] | [yY][eE][sS]) ;; *) exit 3;; esac
+fi
+echo "Getting Rattle's source and an unofficial build of its compiler"
 inside rattle-prove bash -s <<'IN'
 set -euo pipefail
 commit=3237c1496bb7566637d2bacf51c67d8c984d4e56

@@ -18,7 +18,7 @@ There is no Cargo.toml and there are no other crates. An app has the kit and the
 1. Change `src/lib.rt`, and update the steps in `checks` to match.
 2. `rk check` builds the app, runs those steps in its real window, and prints PASS or FAIL for each. Compile errors point to the `.rt` line.
 3. `rk shake . 300 1` uses the app at random and catches what your steps miss.
-4. `rk prove` proves that nothing in the app can panic, overflow or run forever. Allow 3 minutes the first time and about 30 seconds after that. It needs Docker and Rattle's compiler, and `rk doctor` tells you whether they're installed. If they aren't, say that the app is tested but **not proved**. `rk setup` installs the compiler. It downloads about 100 MB, so ask first.
+4. `rk prove` proves that nothing in the app can panic, overflow or run forever. Allow 3 minutes the first time and about 30 seconds after that. It needs Docker and Rattle's compiler, and `rk doctor` tells you whether they're installed. If they aren't, say that the app is tested but **not proved**. `rk setup --download` installs the compiler. It's an unofficial build, about 100 MB, so tell the user that and ask before you run it. They can also build their own.
 
 These commands exit by themselves, with a nonzero status if something is wrong. `rk run` and `rk live` don't: they open the app for a person to use, so don't start them and wait. If the user has `rk live` open, they see each file you save within a second. Nobody should type while `rk check` or `rk shake` is running.
 
