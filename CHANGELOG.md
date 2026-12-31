@@ -1,5 +1,10 @@
 # Changelog
 
+## Next
+
+- The README said that the tea timer in the video works fine until one second after it reaches 0:00. That was wrong: it started at 0:00, so it crashed a second after it opened. The copy in `docs/film/tea` now starts at 2:00, and the text is corrected.
+- There's [a tutorial](https://rattleview.com/rattle-mac-app/) that builds and proves that timer.
+
 ## 0.2.0, December 31, 2026
 
 We had two coding agents build an invoicing app and a project planner (2,700 and 2,100 lines) using only the kit's instructions. These changes fix what got in their way.

@@ -31,7 +31,7 @@ impl App for Tea {
 
     #[total]
     fn new() -> Tea {
-        Tea { left: 0 }
+        Tea { left: 120 }
     }
 
     #[total]

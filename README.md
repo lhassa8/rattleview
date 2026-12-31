@@ -46,6 +46,8 @@ rk check ~/hello                  # test it with real clicks and typing
 
 The first build takes about 20 seconds on an M2 once Rust has downloaded its dependencies. After that it's faster. Open `~/hello/src/lib.rt`, change a word and save, and the window updates. If something is missing, `rk doctor` tells you what it is and how to get it.
 
+[The tutorial](https://rattleview.com/rattle-mac-app/) takes it from there: you build a tea timer, let the proof find a bug in it, and fix it.
+
 From there, [the guide](docs/GUIDE.md) walks through building a small spending app. You don't need to know any Rattle to follow it.
 
 ## What an app looks like
@@ -123,7 +125,7 @@ The quickest way to see what proofs do is to break something. Each row below is 
 | Be off by one: in `todo`, change `from < self.tasks.len()` to `<=` | `remove` could panic here |
 | Hang: in `counter`, put `while step > 0 {}` after the first line of `update` | this loop has to end, and nothing says why it does |
 
-Nobody had to think of these cases or write a test for them. The tea timer in the video has a similar bug. It works fine until one second after it reaches 0:00:
+Nobody had to think of these cases or write a test for them. The tea timer in the video has a similar bug. It looks fine while it counts down, and crashes one second after it reaches 0:00:
 
 ```console
 $ rk prove docs/film/tea
