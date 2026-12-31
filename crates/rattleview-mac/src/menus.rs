@@ -64,18 +64,18 @@ fn own(menu: &Menu, mtm: MainThreadMarker) -> Retained<NSMenu> {
     let native = NSMenu::initWithTitle(NSMenu::alloc(mtm), &NSString::from_str(&menu.title));
     // The app says which can be chosen.
     native.setAutoenablesItems(false);
-    fill(&native, &menu.items, mtm);
+    fill(&native, &menu.items, 0, mtm);
     native
 }
 
-/// Adds the app's own items.
-pub(crate) fn fill(native: &NSMenu, items: &[Item], mtm: MainThreadMarker) {
+/// Adds the app's own items, whose clicks are of this one of its many like it, or 0.
+pub(crate) fn fill(native: &NSMenu, items: &[Item], of: u32, mtm: MainThreadMarker) {
     for item in items {
         if item.title.is_empty() {
             native.addItem(&NSMenuItem::separatorItem(mtm));
             continue;
         }
-        let target = Target::new(item.id, 0, 0, mtm);
+        let target = Target::new(item.id, of, 0, mtm);
         // SAFETY: `Target` has the action, and lives as long as the item (`keep`).
         let choice = unsafe {
             let choice = native.addItemWithTitle_action_keyEquivalent(&NSString::from_str(&item.title), Some(sel!(choose:)), &NSString::from_str(&item.key));
@@ -85,6 +85,20 @@ pub(crate) fn fill(native: &NSMenu, items: &[Item], mtm: MainThreadMarker) {
         choice.setEnabled(item.enabled);
         keep(&choice, &target);
     }
+}
+
+/// The items of a menu that can be chosen now.
+pub(crate) fn offered(menu: &NSMenu) -> Vec<String> {
+    menu.itemArray().iter().filter(|item| item.isEnabled() && !item.isSeparatorItem()).map(|item| item.title().to_string()).collect()
+}
+
+/// Chooses the item with this title of a view's own menu: whether there is one that can be chosen.
+pub(crate) fn choose_in(menu: &NSMenu, title: &str) -> bool {
+    let at = menu.itemArray().iter().position(|item| item.title().to_string() == title && item.isEnabled() && !item.isSeparatorItem());
+    if let Some(at) = at {
+        menu.performActionForItemAtIndex(at as isize);
+    }
+    at.is_some()
 }
 
 /// Chooses the app's own item with this title: whether there is one that can be chosen.

@@ -87,7 +87,7 @@ impl Bar {
 /// The app's items, and then the kit's own.
 fn fill(menu: &NSMenu, status: &Status, mtm: MainThreadMarker) {
     menu.removeAllItems();
-    menus::fill(menu, &status.items, mtm);
+    menus::fill(menu, &status.items, 0, mtm);
     if !status.items.is_empty() {
         menu.addItem(&NSMenuItem::separatorItem(mtm));
     }

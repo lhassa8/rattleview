@@ -161,6 +161,9 @@ impl Pane {
                     if !node.called.is_empty() || node.called != old.nodes()[at].called {
                         natives[at].call(&node.called, &node.show);
                     }
+                    if node.menu != old.nodes()[at].menu {
+                        natives[at].offer(&node);
+                    }
                     let size = natives[at].size();
                     moved |= std::mem::replace(&mut self.sizes.borrow_mut()[at], size) != size;
                 }
@@ -201,6 +204,9 @@ impl Pane {
                     if !node.called.is_empty() || node.called != self.shown.borrow().nodes()[at].called {
                         old[at].call(&node.called, &node.show);
                     }
+                    if node.menu != self.shown.borrow().nodes()[at].menu {
+                        old[at].offer(node);
+                    }
                     old[at].clone()
                 }
                 None => {
@@ -209,6 +215,7 @@ impl Pane {
                     if !node.called.is_empty() {
                         native.call(&node.called, &node.show);
                     }
+                    native.offer(node);
                     native
                 }
             };

@@ -16,6 +16,7 @@ pub const TITLE: u32 = 5;
 pub const AUTHOR: u32 = 6;
 pub const YEAR: u32 = 7;
 pub const DONE: u32 = 8;
+pub const OPEN: u32 = 9;
 
 #[derive(Drop)]
 pub struct Books {
@@ -76,6 +77,13 @@ impl Books {
             }
         }
         None
+    }
+
+    #[total]
+    fn open_book(&mut self, key: u32) {
+        if !self.open.contains(&key) {
+            self.open.push(key);
+        }
     }
 
     #[total]
@@ -161,9 +169,12 @@ impl App for Books {
             }
             Event::OpenRow { id: LIST, row, .. } => {
                 if let Some(key) = self.key_at(row) {
-                    if !self.open.contains(&key) {
-                        self.open.push(key);
-                    }
+                    self.open_book(key);
+                }
+            }
+            Event::Click { id: OPEN, .. } => {
+                if let Some(key) = self.chosen {
+                    self.open_book(key);
                 }
             }
             Event::Click { id: ADD, .. } => self.add(),
@@ -193,9 +204,10 @@ impl App for Books {
             format!("{} of {} books", self.shown.len(), self.books.len())
         };
         let titles = vec!["Title".to_string(), "Author".to_string(), "Year".to_string()];
+        let books = table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).selected(chosen);
         column(vec![
             field(SEARCH, &self.search, "Search titles and authors"),
-            table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).selected(chosen).called("Books"),
+            books.called("Books").context_menu(vec![item(OPEN, "Open", "", true), item(DELETE, "Delete", "", true)]),
             row(vec![styled(count, Font::Small, Color::Quiet), space(), button(DELETE, "Delete", chosen.is_some()), button(ADD, "Add", true)]),
         ])
     }

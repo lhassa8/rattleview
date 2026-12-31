@@ -56,7 +56,9 @@ Text arguments are `&str` unless marked `String`.
 | `scroll(id, view)` | a view that can be taller than the space available | |
 | `space()` | empty space that fills the room available | |
 
-Two methods work on any view. `.of(item)` says which of several it is, using a `u32` above 0, and applies to everything inside the view too. `.called("Delete Milk")` sets its VoiceOver name.
+Three methods work on views. `.of(item)` says which of several it is, using a `u32` above 0, and applies to everything inside the view too. `.called("Delete Milk")` sets its VoiceOver name. `.context_menu(items)` takes a `Vec` of [`item`s](#menus-the-menu-bar-and-windows) to offer on a right click. Choosing one sends `Click` with the item's `id` and the view's own `item`. It has no effect on a `row`, `column`, `scroll`, `field`, `editor` or `popup`.
+
+In a table or an outline, a right click first selects the row under the mouse, so the menu can act on the selected one. The kit adds Copy to the end of that menu, unless yours has it. Copy and ⌘C copy the selected row, with tabs between the columns so that it pastes into a spreadsheet, or the selected line of an outline. That works without a `.context_menu` too.
 
 Two more are for tables:
 
@@ -181,7 +183,8 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | Actions | |
 |---|---|
 | `Click { id, item }` | clicks a button, picture button or checkbox, which has to be enabled |
-| `Choose { title }` | chooses a menu item, including from the app's `status` menu |
+| `Choose { title }` | chooses a menu item: from the menu a `RightClick` opened, or from the menu bar or the app's `status` menu |
+| `RightClick { id, item, row }` | right-clicks a view. `row` is `Some(row)` for a table or an outline, counted from the top, and `None` for other views |
 | `Slide { id, item, value }`, `PickChoice { id, item, choice }` | moves a slider; chooses from a pop-up menu or tabs |
 | `Draw { id, item, points }` | presses the mouse at the first `Point`, drags through the others, and releases |
 | `Press { id, item, key }` | presses a `Key` in a drawing |
@@ -216,6 +219,8 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Called { id, item, words }` | the control's VoiceOver name |
 | `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table's row count, or the text in one cell |
 | `Selected { id, item, row }`, `SortedBy { id, item, column, down }` | a table's selected row, as an `Option<usize>`, or where its arrow is |
+| `Offers { titles }` | the menu that a `RightClick` opened has exactly these items enabled, including Copy |
+| `Copied { text }` | the app copied this last. Checks never touch the user's clipboard |
 | `Gone { id, item }` | the view isn't there |
 | `Caret { id, item, after }` | the caret is in this control, after this many characters |
 | `Asks { window }`, `Windows { titles }` | which window has a dialog on it, or which windows are open |

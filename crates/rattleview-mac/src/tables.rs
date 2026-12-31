@@ -1,12 +1,19 @@
-//! What a table does beyond AppKit's own: Return opens the selected row. And the mouse in a table, for checks.
+//! What tables and outlines do beyond AppKit's own: Return opens a table's selected row, a right click selects the row
+//! that its menu is about, and ⌘C copies the selected one. And the mouse in a table, for checks.
+
+use std::cell::RefCell;
 
 use objc2::rc::Retained;
-use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send};
-use objc2_app_kit::{NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSResponder, NSTableView, NSView};
-use objc2_foundation::{NSDefaultRunLoopMode, NSPoint, NSProcessInfo, NSRect, NSSize, NSString};
+use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_app_kit::{
+    NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem, NSOutlineView, NSPasteboard, NSPasteboardTypeString, NSResponder, NSTableView, NSTextField,
+    NSValidatedUserInterfaceItem, NSView,
+};
+use objc2_foundation::{NSDefaultRunLoopMode, NSIndexSet, NSPoint, NSProcessInfo, NSRect, NSSize, NSString};
 use rattleview::Event;
 
-use crate::send;
+use crate::{send, shell};
 
 define_class!(
     // SAFETY: NSTableView's rules for subclasses are kept, and this has no Drop.
@@ -34,8 +41,153 @@ define_class!(
                 _ => unsafe { msg_send![super(self), keyDown: event] },
             }
         }
+
+        #[unsafe(method_id(menuForEvent:))]
+        fn menu_for(&self, event: &NSEvent) -> Option<Retained<NSMenu>> {
+            menu_at(self, event)
+        }
+
+        #[unsafe(method(copy:))]
+        fn copy_row(&self, _sender: Option<&AnyObject>) {
+            let Some((shell, row)) = shell().zip(usize::try_from(self.selectedRow()).ok()) else { return };
+            // In the order that the user has them in.
+            let columns = self.tableColumns().iter().filter_map(|column| column.identifier().to_string().parse().ok()).collect::<Vec<usize>>();
+            copy(&columns.into_iter().map(|column| plain(&shell.cell(self.ivars().0, row, column))).collect::<Vec<_>>().join("\t"));
+        }
+
+        #[unsafe(method(validateUserInterfaceItem:))]
+        fn can(&self, item: &ProtocolObject<dyn NSValidatedUserInterfaceItem>) -> bool {
+            // SAFETY: NSTableView's own, with the same item.
+            if item.action() == Some(sel!(copy:)) { self.selectedRow() >= 0 } else { unsafe { msg_send![super(self), validateUserInterfaceItem: item] } }
+        }
     }
 );
+
+define_class!(
+    // SAFETY: NSOutlineView's rules for subclasses are kept, and this has no Drop.
+    #[unsafe(super(NSOutlineView))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "RattleViewLines"]
+    pub(crate) struct Lines;
+
+    impl Lines {
+        #[unsafe(method_id(menuForEvent:))]
+        fn menu_for(&self, event: &NSEvent) -> Option<Retained<NSMenu>> {
+            menu_at(self, event)
+        }
+
+        #[unsafe(method(copy:))]
+        fn copy_line(&self, _sender: Option<&AnyObject>) {
+            let row = self.selectedRow();
+            let label = if row < 0 { None } else { self.viewAtColumn_row_makeIfNecessary(0, row, true).and_then(|v| v.downcast::<NSTextField>().ok()) };
+            if let Some(label) = label {
+                copy(&plain(&label.stringValue().to_string()));
+            }
+        }
+
+        #[unsafe(method(validateUserInterfaceItem:))]
+        fn can(&self, item: &ProtocolObject<dyn NSValidatedUserInterfaceItem>) -> bool {
+            // SAFETY: NSOutlineView's own, with the same item.
+            if item.action() == Some(sel!(copy:)) { self.selectedRow() >= 0 } else { unsafe { msg_send![super(self), validateUserInterfaceItem: item] } }
+        }
+    }
+);
+
+impl Lines {
+    pub(crate) fn new(mtm: MainThreadMarker) -> Retained<Self> {
+        let this = Self::alloc(mtm).set_ivars(());
+        // SAFETY: NSView's init.
+        unsafe { msg_send![super(this), init] }
+    }
+}
+
+/// Selects the row under the mouse, and gives the menu that the app then has for it. None if the app doesn't let that
+/// row be selected: the menu would be about another one.
+fn menu_at(table: &NSTableView, event: &NSEvent) -> Option<Retained<NSMenu>> {
+    let row = table.rowAtPoint(table.convertPoint_fromView(event.locationInWindow(), None));
+    let at = usize::try_from(row).ok()?;
+    if table.selectedRow() != row {
+        table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(at), false);
+    }
+    if table.selectedRow() == row { table.menu() } else { None }
+}
+
+/// Gives a table or an outline the app's menu, with Copy at the end unless the app has its own.
+pub(crate) fn offer(table: &NSTableView, menu: Retained<NSMenu>) {
+    if menu.itemArray().iter().all(|item| item.title().to_string() != "Copy") {
+        if menu.numberOfItems() > 0 {
+            menu.addItem(&NSMenuItem::separatorItem(table.mtm()));
+        }
+        // SAFETY: both classes here have the action. The table has the menu, so it's there as long as the item.
+        unsafe {
+            let item = menu.addItemWithTitle_action_keyEquivalent(&NSString::from_str("Copy"), Some(sel!(copy:)), &NSString::new());
+            item.setTarget(Some(table));
+        }
+    }
+    // SAFETY: a menu whose items keep their targets.
+    unsafe { table.setMenu(Some(&menu)) };
+}
+
+/// Without what would start another column or row where it's pasted.
+fn plain(text: &str) -> String {
+    text.replace(['\t', '\n', '\r'], " ")
+}
+
+thread_local! {
+    /// What was copied last, during checks.
+    static COPIED: RefCell<Option<String>> = const { RefCell::new(None) };
+}
+
+fn copy(text: &str) {
+    let write = |board: &NSPasteboard| {
+        board.clearContents();
+        // SAFETY: AppKit's own constant.
+        board.setString_forType(&NSString::from_str(text), unsafe { NSPasteboardTypeString })
+    };
+    if !shell().is_some_and(|shell| shell.is_checking()) {
+        write(&NSPasteboard::generalPasteboard());
+        return;
+    }
+    // The user's own clipboard isn't for checks. In a sandbox, macOS gives out no other either.
+    if crate::drags::can_drag() {
+        let board = NSPasteboard::pasteboardWithUniqueName();
+        write(&board);
+        // SAFETY: AppKit's own constant.
+        let text = board.stringForType(unsafe { NSPasteboardTypeString }).map(|text| text.to_string());
+        COPIED.replace(text);
+        // SAFETY: gives up a pasteboard that only this made, and nothing uses again.
+        let () = unsafe { msg_send![&board, releaseGlobally] };
+    }
+}
+
+/// For checks: what was copied last.
+pub(crate) fn copied() -> Option<String> {
+    COPIED.with_borrow(Clone::clone)
+}
+
+/// For checks: the menu that a right click on a view opens, and with a row, on that row of a table.
+pub(crate) fn right_click(view: &NSView, row: Option<usize>) -> Option<Retained<NSMenu>> {
+    let part = match (view.downcast_ref::<NSTableView>(), row) {
+        (Some(table), Some(row)) => row_of(table, row)?,
+        (None, None) => view.bounds(),
+        _ => return None,
+    };
+    let middle = NSPoint::new(part.origin.x + part.size.width / 2.0, part.origin.y + part.size.height / 2.0);
+    let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        NSEventType::RightMouseDown, view.convertPoint_toView(middle, None), NSEventModifierFlags::empty(), 0.0, view.window()?.windowNumber(), None, 0, 1, 1.0,
+    )?;
+    // What AppKit asks for before it shows the menu, which would then wait for a real mouse.
+    view.menuForEvent(&event)
+}
+
+/// What shows of a row, once it's scrolled to. None if there is no such row.
+fn row_of(table: &NSTableView, row: usize) -> Option<NSRect> {
+    let row = isize::try_from(row).ok().filter(|row| *row < table.numberOfRows())?;
+    table.scrollRowToVisible(row);
+    // The row can be wider than what shows of it.
+    let (row, shows) = (table.rectOfRow(row), table.visibleRect());
+    Some(NSRect::new(NSPoint::new(shows.origin.x, row.origin.y), NSSize::new(shows.size.width.min(row.size.width), row.size.height)))
+}
 
 impl Table {
     pub(crate) fn new(id: u32, item: u32, mtm: MainThreadMarker) -> Retained<Self> {
@@ -60,15 +212,11 @@ fn mouse(view: &NSView, part: NSRect, count: isize) -> Option<(Retained<NSEvent>
 
 /// For checks: double-clicks a row, which has to be one of the table's.
 pub(crate) fn open_row(table: &NSTableView, row: usize) -> bool {
-    let Some(row) = isize::try_from(row).ok().filter(|row| *row < table.numberOfRows()) else { return false };
-    table.scrollRowToVisible(row);
+    let Some(part) = row_of(table, row) else { return false };
     if let Some(window) = table.window() {
         window.makeFirstResponder(Some(table));
     }
     // The first click selects the row, and the app may then have put it elsewhere, as for a user.
-    // The row can be wider than what shows of it.
-    let (row, shows) = (table.rectOfRow(row), table.visibleRect());
-    let part = NSRect::new(NSPoint::new(shows.origin.x, row.origin.y), NSSize::new(shows.size.width.min(row.size.width), row.size.height));
     let (Some(first), Some(second)) = (mouse(table, part, 1), mouse(table, part, 2)) else { return false };
     // Through the app's queue, as the mouse's own events come: AppKit sees no double click in those that are
     // given to the table itself.

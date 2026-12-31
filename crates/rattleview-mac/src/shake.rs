@@ -141,6 +141,12 @@ impl Driver {
                 _ => Step::Fetched { id, status: [200, 200, 404, 500][random.below(4)], text: random.text() },
             };
         }
+        let offered = self.offered.borrow().as_ref().map(|menu| crate::menus::offered(menu)).unwrap_or_default();
+        // Mostly one of them, and now and then something else, which closes it.
+        let chooses = random.below(5) > 0;
+        if let Some(title) = random.pick(&offered).filter(|_| chooses) {
+            return Step::Choose { title: title.clone() };
+        }
         match random.below(40) {
             0 => return Step::Reopen,
             1 => {
@@ -148,7 +154,7 @@ impl Driver {
                 let now = Time { day: day + random.below(3) as u32, hour: random.below(24) as u32, minute: random.below(60) as u32, second: random.below(60) as u32 };
                 return Step::Time { now };
             }
-            2..5 => {
+            2..5 if offered.is_empty() => {
                 let (menus, status) = (self.shell.core.borrow().menus(), self.shell.core.borrow().status());
                 let items: Vec<String> = menus.iter().flat_map(|m| &m.items).chain(status.iter().flat_map(|s| &s.items)).filter(|i| i.enabled && !i.title.is_empty()).map(|i| i.title.clone()).collect();
                 if let Some(title) = random.pick(&items) {
@@ -172,6 +178,19 @@ impl Driver {
         let from = random.below(nodes.len());
         for node in nodes.iter().cycle().skip(from).take(nodes.len()) {
             let (id, item) = (node.id, node.item);
+            let rows = match &node.show {
+                Show::Table { rows, .. } => Some(*rows),
+                // Those that are in no other always show, and so does the first of them.
+                Show::Outline { lines } => Some(lines.len().min(1)),
+                _ => None,
+            };
+            if rows.is_some_and(|rows| rows > 0) && random.below(6) == 0 {
+                return Step::RightClick { id, item, row: rows.map(|rows| random.below(rows)) };
+            }
+            let has_menu = !node.menu.is_empty() && !matches!(node.show, Show::Column { .. } | Show::Row { .. } | Show::Space | Show::Scroll | Show::Popup { .. } | Show::Field { .. } | Show::Editor { .. });
+            if rows.is_none() && has_menu && random.below(6) == 0 {
+                return Step::RightClick { id, item, row: None };
+            }
             return match &node.show {
                 Show::Button { enabled: true, .. } | Show::PictureButton { enabled: true, .. } | Show::Toggle { .. } => Step::Click { id, item },
                 Show::Field { .. } | Show::Editor { .. } if self.shell.drops(pane.id) != rattleview::Drops::Nothing && random.below(8) == 0 && crate::drags::can_drag() => {

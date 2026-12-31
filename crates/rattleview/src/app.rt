@@ -10,7 +10,7 @@ use crate::web::Fetch;
 /// (`item` is 0 for a view that isn't `of` one).
 #[derive(Clone, PartialEq, Debug, Drop)]
 pub enum Event {
-    /// A button, or a menu's item, whose `item` is 0.
+    /// A button, or a menu's item. In the menu bar its `item` is 0, and in a view's `context_menu` it's the view's.
     Click { id: u32, item: u32 },
     Toggle { id: u32, item: u32, on: bool },
     /// The slider is at this value now. It comes at each step, while the user still drags.

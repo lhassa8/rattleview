@@ -149,14 +149,17 @@ impl App for Notes {
     fn view(&self) -> View {
         let mut lines: Vec<Line> = Vec::new();
         let mut body = column(vec![space(), text("Choose a note.".to_string()), space()]);
+        let mut is_note = false;
         for note in self.notes.iter() {
             lines.push(line(note.line, note.level, &title(note)));
             if self.picked == Some(note.line) {
+                is_note = note.level > 0;
                 // Of its note: another note gets an editor of its own.
                 body = editor(BODY, &note.body).called("Note").of(note.line);
             }
         }
-        row(vec![outline(NOTES, lines).called("Notes"), body])
+        let choices = vec![item(OPEN, "Open in Window", "", true), item(DELETE, "Delete…", "", is_note)];
+        row(vec![outline(NOTES, lines).called("Notes").context_menu(choices), body])
     }
 
     #[total]
@@ -200,7 +203,16 @@ impl App for Notes {
         vec![
             Step::Shows { text: "Choose a note.".to_string() },
             Step::Rows { id: NOTES, item: 0, rows: 3 },
-            Step::PickLine { id: NOTES, item: 0, line: 2 },
+            // A right click picks the line that it's on. The first is a folder, which can't be deleted.
+            Step::RightClick { id: NOTES, item: 0, row: Some(0) },
+            Step::Offers { titles: vec!["Open in Window".to_string(), "Copy".to_string()] },
+            Step::RightClick { id: NOTES, item: 0, row: Some(1) },
+            Step::Offers { titles: vec!["Open in Window".to_string(), "Delete…".to_string(), "Copy".to_string()] },
+            Step::Choose { title: "Copy".to_string() },
+            Step::Copied { text: "Shopping".to_string() },
+            Step::RightClick { id: NOTES, item: 0, row: Some(1) },
+            Step::Choose { title: "Delete…".to_string() },
+            Step::Answer { title: "Cancel".to_string() },
             Step::Hides { text: "Choose a note.".to_string() },
             Step::Holds { id: BODY, item: 2, text: "Shopping\nMilk".to_string() },
             Step::Apart { id: NOTES, item: 0, other: BODY, other_item: 2 },

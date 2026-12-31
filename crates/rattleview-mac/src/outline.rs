@@ -14,6 +14,7 @@ use objc2_foundation::{NSIndexSet, NSInteger, NSNotification, NSNumber, NSObject
 use rattleview::{Event, Line};
 
 use crate::send;
+use crate::tables::Lines;
 use crate::views::keep;
 
 #[derive(Default)]
@@ -187,7 +188,7 @@ impl OutlineTarget {
 }
 
 pub(crate) fn outline(id: u32, item: u32, lines: &[Line], mtm: MainThreadMarker) -> (Retained<NSOutlineView>, Retained<OutlineTarget>, Retained<NSScrollView>) {
-    let outline = NSOutlineView::new(mtm);
+    let outline: Retained<NSOutlineView> = Retained::into_super(Lines::new(mtm));
     let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &NSString::from_str("line"));
     outline.addTableColumn(&column);
     // SAFETY: a column that the outline has.

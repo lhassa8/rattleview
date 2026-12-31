@@ -214,7 +214,7 @@ To work on the kit itself, start the agent in this repository. The instructions 
 
 ## Examples
 
-There are eleven, each between 90 and 520 lines, and all of them are proved. `rk run examples/todo` opens one. Copy whatever is useful.
+There are eleven, each between 90 and 550 lines, and all of them are proved. `rk run examples/todo` opens one. Copy whatever is useful.
 
 <img src="docs/media/examples.jpg" width="880" alt="Six example apps: to-do, diary, spending, counter, notes and countdown">
 
@@ -242,7 +242,7 @@ There are eleven, each between 90 and 520 lines, and all of them are proved. `rk
 | tables with a million rows that can be sorted, outlines, lists with draggable rows | dragging things out of an app |
 | custom drawing with mouse and keyboard input: charts, boards, games | automatic updates |
 | pictures, SF Symbols, clickable pictures | the App Store, Intel Macs |
-| multiple windows, menus with shortcuts, dialogs, opening and saving files | |
+| multiple windows, menus with shortcuts, right-click menus, dialogs, opening and saving files | |
 | menu bar apps | |
 | HTTPS requests, and a proved JSON reader | |
 | dropping files and pictures on a window | |

@@ -279,6 +279,15 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `books` sorts, searches, opens and deletes with a book selected, and does it with 5,000 books. Its steps click with synthetic mouse events. `rk shake` compares the arrow and the selection with the view.
 
+### Right-click menus, and copying. Done December 31, 2026
+
+- A view's menu is part of its node, like its VoiceOver name, and its items are the same data as the menu bar's. An item's click carries the view's `item`, so a menu in a list knows its row.
+- The Mac's own tables let a right click act on a row that isn't the selected one. Ours selects it first, because then an app has one answer to "which row", and its menu can depend on it. If the app doesn't accept the selection, no menu opens, since it would be about another row.
+- Copying a row is the shell's job. It reads the same `cell` text that the table shows, so apps get it for free.
+- Checks copy to a clipboard of their own and then discard it.
+
+**Check:** `books`, `notes` and `todo` use their menus in their steps, and `rk shake` right-clicks at random. The steps ask AppKit for the menu that a right click would open, but don't show it, because AppKit would then wait for a real mouse.
+
 ## License and name
 
 The license is Apache 2.0, the same as Rattle's. It doesn't cover the video or its music (see `NOTICE`). No code from Rattle or Ferrokit is copied here.

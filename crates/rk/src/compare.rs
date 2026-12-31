@@ -186,6 +186,12 @@ impl Random {
     /// What a user could do to this view, if anything.
     fn act(&mut self, node: &Node) -> Option<Event> {
         let (id, item) = (node.id, node.item);
+        if !node.menu.is_empty() && self.one_in(4) {
+            let chosen = &node.menu[self.below(node.menu.len() as u64) as usize];
+            if chosen.enabled {
+                return Some(Event::Click { id: chosen.id, item });
+            }
+        }
         match &node.show {
             Show::Button { enabled: true, .. } | Show::PictureButton { enabled: true, .. } => Some(Event::Click { id, item }),
             Show::Toggle { on, .. } => Some(Event::Toggle { id, item, on: !*on }),
@@ -507,6 +513,7 @@ impl Out {
         self.number(node.id as u64);
         self.number(node.item as u64);
         self.text(&node.called);
+        self.items(&node.menu);
         match &node.show {
             Show::Column { count } => {
                 self.word("column");
@@ -1001,6 +1008,22 @@ impl Out {
             Step::SortBy { id, item, column } => {
                 self.both("sort by", *id, *item);
                 self.number(*column as u64);
+            }
+            Step::RightClick { id, item, row } => {
+                self.both("right click", *id, *item);
+                if let Some(row) = row {
+                    self.number(*row as u64);
+                }
+            }
+            Step::Offers { titles } => {
+                self.word("offers");
+                for title in titles.iter() {
+                    self.text(title);
+                }
+            }
+            Step::Copied { text } => {
+                self.word("copied");
+                self.text(text);
             }
             Step::Selected { id, item, row } => {
                 self.both("selected", *id, *item);

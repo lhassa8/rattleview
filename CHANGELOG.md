@@ -6,6 +6,8 @@
 - Double-clicking a table row, or pressing Return on it, sends `Event::OpenRow`.
 - `.selected(row)` lets the app say which table row is selected. Use it for any table that can be sorted or searched. Otherwise the same position stays selected, and it can hold a different item.
 - New checks for tables: `Step::SortBy`, `OpenRow`, `Selected` and `SortedBy`.
+- Right-click menus: give a view `.context_menu(items)`. In checks, use `Step::RightClick`, `Offers` and `Choose`.
+- ⌘C copies the selected row of a table or line of an outline, and a right click on one offers Copy. Your app gets this without any changes. `Step::Copied` checks it.
 - `rk example books` is a new example that uses all of this.
 - Fixed: if two apps had the same name and shared a `CARGO_TARGET_DIR`, `rk` could run or check the wrong one, and say that it passed. Each app folder now has its own build there.
 - The speed check for reloading a million rows failed at random. The first reloads after a pause are slower, 25 to 40 ms instead of 5.5, and the check mixed them in. It now reports them separately.

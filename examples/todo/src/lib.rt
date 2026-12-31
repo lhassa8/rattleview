@@ -188,7 +188,7 @@ impl App for Todo {
         for task in self.tasks.iter() {
             tasks.push(
                 row(vec![
-                    grip(GRIP).called(&format!("Move {}", task.title)),
+                    grip(GRIP).called(&format!("Move {}", task.title)).context_menu(vec![item(DELETE, "Delete", "", true)]),
                     toggle(DONE, "", task.done).called(&format!("{}, done", task.title)),
                     field(TITLE, &task.title, "What is it?").called("To-do"),
                     button(DELETE, "Delete", true).called(&format!("Delete {}", task.title)),

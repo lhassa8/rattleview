@@ -280,6 +280,11 @@ impl Shell {
         }
     }
 
+    /// Whether these are checks, and nobody uses the app.
+    pub(crate) fn is_checking(&self) -> bool {
+        self.clock.is_stopped()
+    }
+
     pub(crate) fn drops(&self, window: Option<u32>) -> Drops {
         self.core.borrow().drops(window)
     }

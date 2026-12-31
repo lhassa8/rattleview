@@ -6,7 +6,7 @@ use objc2::runtime::{AnyObject, ProtocolObject};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSDragOperation, NSDraggingInfo, NSPasteboardWriting, NSTableViewDropOperation,
-    NSBorderType, NSButton, NSButtonCell, NSCellImagePosition, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenuItem,
+    NSBorderType, NSButton, NSButtonCell, NSCellImagePosition, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenu, NSMenuItem,
     NSOutlineView, NSPopUpButton, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSSlider, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
@@ -19,7 +19,7 @@ use crate::canvas::Canvas;
 use crate::outline::{OutlineTarget, outline};
 use crate::drags::{self, Editor, Grip, Info};
 use crate::pane::Pane;
-use crate::tables::Table;
+use crate::tables::{self, Table};
 use crate::{send, shell};
 
 /// The control that shows a node.
@@ -183,7 +183,7 @@ define_class!(
     impl Target {
         #[unsafe(method(choose:))]
         fn choose(&self, _sender: &NSMenuItem) {
-            send(Event::Click { id: self.ivars().id, item: 0 });
+            send(Event::Click { id: self.ivars().id, item: self.ivars().item });
         }
 
         /// A field's action, which is only sent for Return.
@@ -618,6 +618,30 @@ impl Native {
             _ => None,
         };
         view.setAccessibilityLabel(own.map(NSString::from_str).as_deref());
+    }
+
+    /// Has a right click on it offer the node's menu.
+    pub(crate) fn offer(&self, node: &Node) {
+        let menu = |mtm| {
+            let menu = NSMenu::new(mtm);
+            // The app says which can be chosen.
+            menu.setAutoenablesItems(false);
+            crate::menus::fill(&menu, &node.menu, node.item, mtm);
+            menu
+        };
+        match self {
+            Native::Table(table, ..) => tables::offer(table, menu(table.mtm())),
+            Native::Outline(outline, ..) => tables::offer(outline, menu(outline.mtm())),
+            // These have a menu of AppKit's, or are only a place.
+            Native::Nothing | Native::Scroll(..) | Native::Popup(_) | Native::Field(..) | Native::Editor(..) => {}
+            _ => {
+                if let Some(view) = self.outer() {
+                    let menu = Some(menu(view.mtm())).filter(|menu| menu.numberOfItems() > 0);
+                    // SAFETY: a menu whose items keep their targets.
+                    unsafe { view.setMenu(menu.as_deref()) };
+                }
+            }
+        }
     }
 
     /// What AppKit says the control's size is, for those that have one.

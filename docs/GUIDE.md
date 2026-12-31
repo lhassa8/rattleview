@@ -72,10 +72,20 @@ A table asks for its text through `cell(table, row, column)`, so a million rows 
 Two methods help when a table can be sorted or searched. `.sorted(column, down)` makes the column titles clickable and shows the arrow, and `.selected(row)` keeps the right row selected. This is from `examples/books`:
 
 ```rattle
-            table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).selected(chosen).called("Books"),
+        let books = table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).selected(chosen);
 ```
 
 The app does the sorting itself when `Event::SortBy` arrives. It also remembers the selected book by its own number, not its row, so Delete never removes a different book because the order changed.
+
+## Right-click menus
+
+`.context_menu` gives a view a menu. In `examples/todo`, a right click on a row's grip offers to delete that row:
+
+```rattle
+                    grip(GRIP).called(&format!("Move {}", task.title)).context_menu(vec![item(DELETE, "Delete", "", true)]),
+```
+
+Choosing it sends the same `Event::Click` as the row's Delete button, with the row's `item`, so there's nothing else to write. Tables and outlines select the row under the mouse first, and always offer Copy. Don't make a right click the only way to do something, because many people never try it.
 
 ## Events
 

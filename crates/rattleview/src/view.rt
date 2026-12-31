@@ -1,5 +1,6 @@
 //! Views as plain data.
 
+use crate::app::Item;
 use crate::draw::Shape;
 
 /// One view. The shell keeps a control for as long as there is a node of its
@@ -11,6 +12,8 @@ pub struct Node {
     pub item: u32,
     /// What VoiceOver calls it, or empty for what it shows.
     pub called: String,
+    /// What a right click on it offers.
+    pub menu: Vec<Item>,
     pub show: Show,
 }
 
@@ -123,14 +126,14 @@ impl View {
     #[total]
     fn leaf(id: u32, show: Show) -> View {
         let mut nodes = Vec::new();
-        nodes.push(Node { id, item: 0, called: String::new(), show });
+        nodes.push(Node { id, item: 0, called: String::new(), menu: Vec::new(), show });
         View { nodes }
     }
 
     #[total]
     fn container(show: Show, children: Vec<View>) -> View {
         let mut nodes = Vec::new();
-        nodes.push(Node { id: 0, item: 0, called: String::new(), show });
+        nodes.push(Node { id: 0, item: 0, called: String::new(), menu: Vec::new(), show });
         for child in children {
             let View { nodes: below } = child;
             for node in below {
@@ -163,6 +166,22 @@ impl View {
         for node in nodes.iter_mut() {
             if is_first {
                 node.called = words.to_string();
+            }
+            is_first = false;
+        }
+        View { nodes }
+    }
+
+    /// Offers these when the user right-clicks the view, or clicks it with ⌃. Choosing one is an `Event::Click` with
+    /// its `id`, and with the view's own `item`. In a table or an outline, the row under the mouse is selected first.
+    /// Fields and editors have the Mac's own menu, and a `popup`, a `scroll`, a `row` and a `column` have none.
+    #[total]
+    pub fn context_menu(self, items: Vec<Item>) -> View {
+        let View { mut nodes } = self;
+        let mut is_first = true;
+        for node in nodes.iter_mut() {
+            if is_first {
+                node.menu = items.clone();
             }
             is_first = false;
         }
@@ -217,7 +236,7 @@ pub fn row(children: Vec<View>) -> View {
 #[total]
 pub fn scroll(id: u32, child: View) -> View {
     let mut nodes = Vec::new();
-    nodes.push(Node { id, item: 0, called: String::new(), show: Show::Scroll });
+    nodes.push(Node { id, item: 0, called: String::new(), menu: Vec::new(), show: Show::Scroll });
     let View { nodes: below } = child;
     for node in below {
         nodes.push(node);

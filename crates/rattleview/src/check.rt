@@ -9,7 +9,8 @@ use crate::view::{Color, Font};
 pub enum Step {
     /// Clicks a button or a checkbox, which has to be enabled.
     Click { id: u32, item: u32 },
-    /// Chooses an item of a menu or of `App::status`, which has to be enabled.
+    /// Chooses an item, which has to be enabled: of the menu that a `RightClick` just opened, or else of the menu bar
+    /// or `App::status`.
     Choose { title: String },
     /// Puts the caret at the end of a field or an editor.
     Focus { id: u32, item: u32 },
@@ -23,6 +24,9 @@ pub enum Step {
     SelectRow { id: u32, item: u32, row: usize },
     /// Double-clicks a table's row, with the mouse's own events. A `Return` after it goes to the table.
     OpenRow { id: u32, item: u32, row: usize },
+    /// Right-clicks a view, and with a `row` that row of a table, or of an outline as it shows now. The menu stays
+    /// open until `Choose`, or until a step does something else.
+    RightClick { id: u32, item: u32, row: Option<usize> },
     /// Clicks the title of a table's column, with the mouse's own events. The table has to be `sorted`.
     SortBy { id: u32, item: u32, column: usize },
     PickLine { id: u32, item: u32, line: u32 },
@@ -102,6 +106,10 @@ pub enum Step {
     Caret { id: u32, item: u32, after: usize },
     /// A table's or an outline's number of rows, as AppKit has it.
     Rows { id: u32, item: u32, rows: usize },
+    /// The open menu has these items that can be chosen, and no others. A table's and an outline's end with Copy.
+    Offers { titles: Vec<String> },
+    /// The app put this on the clipboard last. Checks have a clipboard of their own, and leave the user's alone.
+    Copied { text: String },
     /// The table's selected row, or none.
     Selected { id: u32, item: u32, row: Option<usize> },
     /// The column that has the arrow, and whether it points down.

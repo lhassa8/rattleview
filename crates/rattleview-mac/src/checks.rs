@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use objc2::MainThreadOnly;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2_app_kit::{NSApplication, NSButton, NSEventMask, NSTableView, NSTextField};
+use objc2_app_kit::{NSApplication, NSButton, NSEventMask, NSMenu, NSTableView, NSTextField};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSIndexSet, NSNotification, NSPoint, NSRect, NSSize, NSString};
 use objc2_quartz_core::CATransaction;
 use rattleview::{App, Time};
@@ -34,6 +34,8 @@ pub struct Driver {
     pub(crate) hurries: Cell<bool>,
     /// The window that a check put the caret in last.
     pub(crate) typing_in: RefCell<Option<Rc<Pane>>>,
+    /// The menu that a right click opened.
+    pub(crate) offered: RefCell<Option<Retained<NSMenu>>>,
     /// How long the window took to open and draw.
     pub opened_in: Duration,
 }
@@ -66,7 +68,7 @@ fn run_with<A: App + 'static>(start: Instant, store: Store, clock: Clock, pictur
     let (app, shell) = open::<A>(store, clock, pictures);
     app.finishLaunching();
     draw(&shell);
-    let mut driver = Driver { app, shell, failed: 0, hurries: Cell::new(false), typing_in: RefCell::default(), opened_in: start.elapsed() };
+    let mut driver = Driver { app, shell, failed: 0, hurries: Cell::new(false), typing_in: RefCell::default(), offered: RefCell::default(), opened_in: start.elapsed() };
     driver.settle(50);
     checks(&mut driver);
     println!("[check] done, {} failed", driver.failed);

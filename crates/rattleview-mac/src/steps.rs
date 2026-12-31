@@ -62,11 +62,19 @@ impl Driver {
         let done = |done: bool, why: &str| (done, if done { String::new() } else { why.to_string() });
         if let Step::Click { id, item } | Step::Focus { id, item } | Step::SelectRow { id, item, .. } | Step::PickLine { id, item, .. }
             | Step::Slide { id, item, .. } | Step::PickChoice { id, item, .. } | Step::Draw { id, item, .. } | Step::Press { id, item, .. }
-            | Step::OpenRow { id, item, .. } | Step::SortBy { id, item, .. } = step
+            | Step::OpenRow { id, item, .. } | Step::SortBy { id, item, .. } | Step::RightClick { id, item, .. } = step
             && let Some(pane) = self.shell.pane_of(*id, *item)
         {
             // As a click has it. The app may not be in front during checks, and then AppKit doesn't say.
             self.shell.used.set(pane.id);
+        }
+        // What the user does anywhere else closes an open menu. Time goes on meanwhile, and servers answer.
+        if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::SelectRow { .. } | Step::OpenRow { .. }
+            | Step::SortBy { .. } | Step::RightClick { .. } | Step::PickLine { .. } | Step::Slide { .. } | Step::PickChoice { .. } | Step::Draw { .. }
+            | Step::Press { .. } | Step::Close { .. } | Step::Answer { .. } | Step::File { .. } | Step::Drop { .. } | Step::DropWeb { .. } | Step::Move { .. }
+            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } = step
+        {
+            self.offered.take();
         }
         match step {
             Step::Click { id, item } => {
@@ -86,6 +94,30 @@ impl Driver {
                     }
                 }
                 done(button.is_some(), "no such button that can be clicked")
+            }
+            Step::RightClick { id, item, row } => {
+                let view = match native(id, item) {
+                    Some(Native::Table(table, ..)) => Some(objc2::rc::Retained::into_super(objc2::rc::Retained::into_super(table))),
+                    Some(Native::Outline(outline, ..)) => Some(objc2::rc::Retained::into_super(objc2::rc::Retained::into_super(objc2::rc::Retained::into_super(outline)))),
+                    other => other.and_then(|native| native.outer()),
+                };
+                let menu = view.and_then(|view| crate::tables::right_click(&view, *row));
+                let there = menu.is_some();
+                self.offered.replace(menu);
+                done(there, "no menu there. A table or an outline needs a `row` that it has, and any other view none")
+            }
+            Step::Offers { titles } => {
+                let now = self.offered.borrow().as_ref().map(|menu| menus::offered(menu));
+                (now.as_ref() == Some(titles), format!("{now:?}"))
+            }
+            Step::Copied { text } => {
+                let now = crate::tables::copied();
+                let why = if now.is_none() && !crate::drags::can_drag() { " macOS gives no clipboard to a sandbox: run this outside it" } else { "" };
+                (now.as_ref() == Some(text), format!("{now:?}{why}"))
+            }
+            Step::Choose { title } if self.offered.borrow().is_some() => {
+                let menu = self.offered.take();
+                done(menu.is_some_and(|menu| menus::choose_in(&menu, title)), "the open menu has no such item that can be chosen")
             }
             Step::Choose { title } => done(menus::choose(title, self.shell.main.window.mtm()), "no such item that can be chosen"),
             Step::Focus { id, item } => {

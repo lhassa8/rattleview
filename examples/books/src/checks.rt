@@ -134,8 +134,19 @@ pub fn steps() -> Vec<Step> {
         // Return opens the row that the double click selected.
         Step::Return,
         windows(&["Pride and Prejudice"]),
+        // A right click selects the row that it's on.
+        Step::RightClick { id: LIST, item: 0, row: Some(2) },
+        selected(Some(2)),
+        Step::Offers { titles: vec!["Open".to_string(), "Delete".to_string(), "Copy".to_string()] },
+        Step::Choose { title: "Copy".to_string() },
+        Step::Copied { text: "Moby-Dick\tHerman Melville\t1851".to_string() },
+        Step::RightClick { id: LIST, item: 0, row: Some(1) },
+        Step::Choose { title: "Open".to_string() },
+        windows(&["Pride and Prejudice", "Emma"]),
+        click(DONE, 3),
         // Deleting a book closes its window.
-        click(DELETE, 0),
+        Step::RightClick { id: LIST, item: 0, row: Some(0) },
+        Step::Choose { title: "Delete".to_string() },
         windows(&[]),
         rows(4),
         row_is(0, "Emma"),
