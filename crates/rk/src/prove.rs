@@ -307,9 +307,9 @@ pub fn compare(project: &Project, events: u64, seed: u64) -> Result<(), String> 
     let (generated, made) = (project.generate()?, project.folder.join("target/compare"));
     let program = include_str!("compare.rs").replace("SEED_HERE", &seed.to_string()).replace("EVENTS_HERE", &events.to_string());
     write_if_changed(&made.join("main.rs"), &program)?;
-    let (name, profiles) = (project.program(), crate::project::PROFILES);
+    let (name, version, profiles) = (project.program(), project.package_version()?, crate::project::PROFILES);
     let manifest = format!(
-        "[package]\nname = \"compare-{name}\"\nversion = \"0.0.0\"\nedition = \"2024\"\npublish = false\n\n[[bin]]\nname = \"compare-{name}\"\npath = \"main.rs\"\n\n\
+        "[package]\nname = \"compare-{name}\"\nversion = \"{version}\"\nedition = \"2024\"\npublish = false\n\n[[bin]]\nname = \"compare-{name}\"\npath = \"main.rs\"\n\n\
          [dependencies]\nrattleview = {{ path = '{CRATES}/rattleview' }}\nmyapp = {{ package = \"{name}\", path = \"../rk\" }}\n\n{profiles}"
     );
     write_if_changed(&made.join("Cargo.toml"), &manifest)?;

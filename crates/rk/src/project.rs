@@ -74,6 +74,15 @@ impl Project {
         slug(&self.name)
     }
 
+    /// A version for the cargo package that only this folder has. Cargo takes two packages of the same name and version
+    /// for one, wherever they are. So if they shared a target folder, `rk check` could run the other app.
+    pub fn package_version(&self) -> Result<String, String> {
+        let folder = std::path::absolute(&self.folder).map_err(|e| e.to_string())?;
+        // FNV-1a, which stays the same from one version of Rust to the next.
+        let hash = folder.as_os_str().as_encoded_bytes().iter().fold(0xcbf2_9ce4_8422_2325_u64, |hash, byte| (hash ^ u64::from(*byte)).wrapping_mul(0x0100_0000_01b3));
+        Ok(format!("0.0.0+in-{hash:016x}"))
+    }
+
     /// Makes the cargo package, and gives its folder.
     pub fn generate(&self) -> Result<PathBuf, String> {
         let made = self.folder.join("target/rk");
@@ -83,12 +92,12 @@ impl Project {
         if !source.contains("type Main") {
             return Err(format!("{}: say which type is the app, such as `pub type Main = MyApp;`", root.display()));
         }
-        let program = self.program();
+        let (program, version) = (self.program(), self.package_version()?);
         let manifest = format!(
             r#"# Made by `rk`. Edit rk.toml and src instead.
 [package]
 name = "{program}"
-version = "0.0.0"
+version = "{version}"
 edition = "2024"
 publish = false
 
@@ -221,6 +230,15 @@ mod tests {
         let project = parse(GOOD).unwrap();
         assert_eq!((project.name.as_str(), project.program().as_str()), ("To & Do", "app-to---do"));
         assert!(project.info(true).contains("<string>To &amp; Do</string>"));
+    }
+
+    #[test]
+    fn apps_of_one_name_are_two_packages() {
+        let version = |folder: &str| Project::parse(Path::new(folder), GOOD).unwrap().package_version().unwrap();
+        assert_ne!(version("one/app"), version("two/app"));
+        assert_eq!(version("one/app"), version("one/app"));
+        // The folder may be given as `.` from inside it.
+        assert_eq!(version("."), version(&std::env::current_dir().unwrap().display().to_string()));
     }
 
     #[test]

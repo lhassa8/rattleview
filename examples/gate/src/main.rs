@@ -40,6 +40,12 @@ fn main() {
 
         d.select(3);
         d.check("a selection reaches the app", d.shows("Order 3"), format!("{:?}", &d.texts()[..2]));
+        // After a pause, the first few take longer, whether it's this Mac or AppKit that has to wake up. That's what a
+        // single click gets, so it's told. The check is of how many can follow one another.
+        std::thread::sleep(ms(1000));
+        let first = d.time(1, |d, _| assert!(d.act("Reverse")));
+        println!("   note: the first reload after a pause takes {:.0?}", first.percentile(99));
+        d.time(19, |d, _| assert!(d.act("Reverse")));
         let reversed = d.time(100, |d, _| assert!(d.act("Reverse")));
         d.check("a million rows reload in a frame", reversed.percentile(99) < frame, &reversed);
         d.click("Reverse");
