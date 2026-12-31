@@ -28,6 +28,7 @@ Codex runs commands in a sandbox by default, and Claude Code can.
 
 - `rk check` and `rk shake` work there, windows included, except for dragging. `Step::Drop`, `DropWeb` and `MoveRow` fail with a message that says so. If an app's checks use them, run the checks outside the sandbox. File panels don't appear, but `Step::File` still answers them. macOS may print `Connection invalid` lines in between. Ignore them, and go by PASS, FAIL and the exit status.
 - `rk prove`, `rk compare`, `rk library` and `rk setup` need Docker, which a sandbox blocks. Ask to run them outside it. A message like "isn't allowed to reach Docker" doesn't mean Docker is closed.
+- If `OPEN_RATTLE` is set, `rk prove` doesn't need Docker and works in the sandbox, except for its first run on a Mac. Pass on what it says the proof relies on. Don't set `OPEN_RATTLE` yourself.
 - The first build on a Mac downloads a few Rust crates. If you see `Could not resolve host`, run `rk check` outside the sandbox once.
 
 ## How an app is structured

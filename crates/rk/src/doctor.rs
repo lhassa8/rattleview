@@ -6,6 +6,7 @@ use std::process::{Command, Stdio};
 use std::thread;
 use std::time::{Duration, Instant};
 
+use crate::open_rattle;
 use crate::project::CRATES;
 
 /// The Rattle that all of this is tested with.
@@ -87,6 +88,12 @@ pub fn doctor() -> Result<(), String> {
     say(true, "the kit", kit().map(|()| root().display().to_string()));
 
     println!("To prove them (rk prove, rk compare):");
+    if let Some(checkout) = open_rattle::checkout() {
+        say(false, "Open Rattle", open_rattle::commit(&checkout).and_then(|commit| match open_rattle::untested(&commit) {
+            Some(untested) => Err(untested),
+            None => Ok("its Mac compiler is there, and `rk prove` uses it, as an experiment. The rest still uses Docker".into()),
+        }));
+    }
     let up = docker();
     let is_up = up.is_ok();
     say(false, "Docker", up.map(|()| "running".into()));

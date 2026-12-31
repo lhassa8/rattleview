@@ -7,6 +7,7 @@ mod doctor;
 mod examples;
 mod project;
 mod live;
+mod open_rattle;
 mod prove;
 mod ship;
 
@@ -29,7 +30,8 @@ Mac apps written in Rattle.
                      uses the app's window at random, and checks that it shows
                      what the app says, and that memory doesn't grow
   rk prove [FOLDER]  proves that nothing in the app can panic, overflow or run
-                     forever, and that its invariants hold (needs Docker)
+                     forever, and that its invariants hold. Needs Docker, or a
+                     Mac compiler that you built and OPEN_RATTLE names
   rk compare [FOLDER [EVENTS [SEED]]]
                      proves it, and sends it the same random events in
                      Rattle's build and in the Mac's: both have to show the same

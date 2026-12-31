@@ -1,4 +1,4 @@
-//! `rk prove` and `rk compare`: what needs Rattle's own compiler, which runs in Docker.
+//! `rk prove` and `rk compare`: what needs Rattle's own compiler, which runs in Docker. `open_rattle` has another way.
 
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader};
@@ -9,6 +9,7 @@ use std::thread;
 use rattle_erase::build::write_if_changed;
 
 use crate::doctor;
+use crate::open_rattle;
 use crate::project::{CRATES, Project};
 
 /// Where the container has the app's files.
@@ -47,10 +48,14 @@ fn script(command: &mut Command, name: &str) {
 /// Runs the proofs, and with `made` also builds the program for [`compare`]. Whether Rattle's own library is
 /// proved too: if not, the app's proof counts on it.
 fn proofs(project: &Project, made: Option<&Path>) -> Result<bool, String> {
-    let log = project.folder.join("target/prove.log");
     let mut command = container(Some(&project.folder), made)?;
     script(&mut command, "one.sh");
-    let Output { status, stdout, stderr } = command.arg(project.program()).output().map_err(|e| format!("docker: {e}"))?;
+    judge(project, command.arg(project.program()).output().map_err(|e| format!("docker: {e}"))?)
+}
+
+/// What the proofs' output means, for the user. The same as from [`proofs`].
+fn judge(project: &Project, Output { status, stdout, stderr }: Output) -> Result<bool, String> {
+    let log = project.folder.join("target/prove.log");
     let said = String::from_utf8_lossy(&stdout).into_owned() + &String::from_utf8_lossy(&stderr);
     write_if_changed(&log, &said)?;
     if status.success() {
@@ -58,6 +63,9 @@ fn proofs(project: &Project, made: Option<&Path>) -> Result<bool, String> {
     }
     if said.lines().any(|line| line == "LIBRARY BUSY") {
         return Err("Rattle's library is being proved just now, which takes nearly all of Docker's memory. Try again when `rk library` is done".into());
+    }
+    if crate::is_in_sandbox() && said.lines().any(|line| line == "ONCE OUTSIDE") {
+        return Err(open_rattle::ONCE_OUTSIDE.into());
     }
     if said.lines().any(|line| line == "LIBRARY NEEDED") {
         return Err("this needs Rattle's own library proved. Run `rk library` first, once, which takes about 16 minutes".into());
@@ -75,6 +83,16 @@ fn proofs(project: &Project, made: Option<&Path>) -> Result<bool, String> {
 }
 
 pub fn prove(project: &Project) -> Result<(), String> {
+    if let Some(checkout) = open_rattle::checkout() {
+        let commit = open_rattle::commit(&checkout)?;
+        let time = if open_rattle::has_started() { "about 15 seconds, or 30 for a large app" } else { "about 3 minutes this first time" };
+        println!("Proving {} with Open Rattle's Mac compiler, without Docker, which takes {time}", project.name);
+        judge(project, open_rattle::run(project, &checkout)?)?;
+        println!("PROVED: nothing in {} can panic, overflow or run forever, and its types' invariants always hold.", project.name);
+        println!("That is about its source, for any input, as long as there is memory.");
+        println!("{}", open_rattle::relies_on(&commit));
+        return Ok(());
+    }
     println!("Proving {}, which takes {}", project.name, if doctor::has_made("rattleview.typing") { "about half a minute" } else { "about 3 minutes this first time" });
     let is_library_proved = proofs(project, None)?;
     println!("PROVED: nothing in {} can panic, overflow or run forever, and its types' invariants always hold.", project.name);

@@ -123,6 +123,7 @@ An app is a folder with `rk.toml` and `src/lib.rt`, which contains `pub type Mai
 4. `rk shake` uses the app at random and compares its controls with its view.
 5. `rk bundle` makes an optimized, unsigned `.app`. `rk ship` signs and notarizes it (phase 4).
 6. `rk prove` proves the app and explains in plain English what it couldn't prove. A passing build without this step means *built and tested*, not proved.
+   With `OPEN_RATTLE` set, it uses a Mac compiler that the user built from Open Rattle's source, without Docker. This is an experiment: [PROOFS.md](PROOFS.md#without-docker-experimental) says how it differs.
 7. `rk compare` sends the same random events to Rattle's build and the Mac's.
 
 [The guide](GUIDE.md) covers all of this. `rk` uses the kit from the checkout it was built from.

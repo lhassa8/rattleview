@@ -163,7 +163,7 @@ rk prove ~/hello
 
 The first proof takes about 3 minutes. After that, an app takes 10 to 40 seconds. These proofs assume that Rattle's standard library keeps its own promises. `rk library` proves that too. You only run it once, and it takes about 16 minutes.
 
-Anthropic publishes the compiler as source only, so `rk setup` downloads a build made by someone outside this project. A second person built it independently and got the same file, byte for byte. The kit accepts only that file, and runs it only in Docker with the network off. If you'd rather not trust anyone's build, [PROOFS.md](docs/PROOFS.md) explains how to make your own, which takes a few hours.
+Anthropic publishes the compiler as source only, so `rk setup` downloads a build made by someone outside this project. A second person built it independently and got the same file, byte for byte. The kit accepts only that file, and runs it only in Docker with the network off. If you'd rather not trust anyone's build, [PROOFS.md](docs/PROOFS.md) explains how to make your own, which takes a few hours. It also covers an experimental way to run proofs without Docker, using a Mac compiler from the Open Rattle community that you build yourself.
 
 If you skip all this, everything else still works. Your app is tested, just not proved.
 

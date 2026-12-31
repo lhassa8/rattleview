@@ -44,9 +44,40 @@ Do this before `rk setup` downloads the other build. If it already has, `docker 
 
 Either way, the compiler lives in a Docker volume called `rattle-build`. Be careful with `docker system prune --volumes`, which would delete it.
 
+## Without Docker (experimental)
+
+[Open Rattle](https://github.com/openrattleorg/rattle), a community version of Rattle, has a compiler that runs directly on Apple silicon. It's still under review there, in [pull request 998](https://github.com/openrattleorg/rattle/pull/998). If you build it yourself, `rk prove` can use it. We don't download or distribute it.
+
+The build takes about two hours on an 8-core M2, with about 10 GB of disk and at least 16 GB of memory. You need Rust from [rustup](https://rustup.rs), which fetches the compiler version it asks for.
+
+```bash
+git init -q ~/src/open-rattle && cd ~/src/open-rattle
+git fetch --depth 1 https://github.com/openrattleorg/rattle 67d85a63196b27c8b5d2e5435c4ae0926c0cd3a2
+git checkout -q FETCH_HEAD
+```
+
+Then follow "Building From Scratch" in its `rattle/bootstrap/macos/README.md`. When it's done, tell `rk` where it is:
+
+```bash
+export OPEN_RATTLE=~/src/open-rattle
+rk doctor                 # should say that the Mac compiler is there
+rk prove examples/counter
+```
+
+The first proof takes about 3 minutes and nearly 5 GB of memory. After that, an app takes 10 to 30 seconds. Unset `OPEN_RATTLE` to go back to Docker.
+
+Before you rely on it, you should know how it differs:
+
+- It's a changed version of Anthropic's compiler. On our kit, ten examples and 15 broken copies it gives the same answers as the original, but that's a test of those cases only.
+- Every proof relies on Open Rattle's standard library keeping its promises, and `rk prove` says so each time. That library marks three more modules as unproved than Anthropic's does: `ptr` and `sync-atomic` in `core`, and `os-linux` in `std`.
+- We've only tested the commit above. With any other, `rk prove` and `rk doctor` tell you.
+- `rk library` and `rk compare` still use Docker.
+
+As in Docker, the compiler runs with the network off. It can only write to the app's `target` folder and to `~/Library/Caches/rattleview`, which takes about 1 GB. Once it has run on your Mac, `rk prove` also works inside a coding agent's sandbox.
+
 ## Working on the kit itself
 
-`scripts/prove.sh` proves the kit and every example, and makes sure that broken copies are rejected. `scripts/agree.sh` compares the two builds of every example.
+`scripts/prove.sh` proves the kit and every example, and makes sure that broken copies are rejected. `scripts/agree.sh` compares the two builds of every example. `scripts/prove-mac.sh` runs the same proofs through `rk prove` with the compiler in `OPEN_RATTLE`.
 
 You can also test the step that strips out contracts against Rattle's own programs, and check the kit's model. Build `antt` on the Mac and pass both to the gate:
 

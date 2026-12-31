@@ -40,7 +40,7 @@ if [[ " ${apps[*]} " = *" counter "* ]]; then
   start refused counter no_limit 'within\|invariant_of' 's/self.count = if LIMIT - self.count < step { LIMIT } else { self.count + step };/self.count = self.count.saturating_add(step);/'
   start refused counter overflow 'overflow_sub' 's/if self.count < step { 0 } else { self.count - step }/self.count - step/'
   start refused counter endless 'smaller\|measure' 's/^        let step = if self.by_ten { 10 } else { 1 };/        let step = if self.by_ten { 10 } else { 1 }; while step > 0 {}/'
-  start refused counter not_total '`Counter::update` lets it run forever or panic' '/fn update/{x;s/.*//;x}; /#\[total\]/{N;/fn update/s/ *#\[total\]\n//}'
+  start refused counter not_total '`Counter::update` lets it run forever or panic' '/fn update/{x;s/.*//;x;}; /#\[total\]/{N;/fn update/s/ *#\[total\]\n//;}'
   start refused counter unlimited_data 'invariant_of' 's/count.min(LIMIT)/count/'
 fi
 if [[ " ${apps[*]} " = *" spending "* ]]; then

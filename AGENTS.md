@@ -27,6 +27,7 @@ target/release/rk shake examples/todo 300 1         # and at random
 scripts/docs.py                                     # the docs agree with the code
 scripts/gate.sh                                     # all of that, for every app: about 4 minutes
 scripts/prove.sh                                    # the proofs, in Docker: some minutes, and 17 more the first time
+scripts/prove-mac.sh                                # the same through `rk prove`, if OPEN_RATTLE names a Mac compiler
 scripts/agree.sh                                    # Rattle's build and the Mac's agree, in Docker
 ```
 
