@@ -1,0 +1,161 @@
+//! What `rk check` does to the app.
+
+use crate::{ADD, AUTHOR, DELETE, DONE, LIST, SEARCH, TITLE, YEAR};
+use rattleview::Step;
+
+const FEW: &str = "sort\t0\tfalse\n1897\tDracula\tBram Stoker\n1813\tPride and Prejudice\tJane Austen\n1815\tEmma\tJane Austen\n1851\tMoby-Dick\tHerman Melville\n";
+
+#[total]
+fn row_is(row: usize, title: &str) -> Step {
+    Step::Cell { id: LIST, item: 0, row, column: 0, text: title.to_string() }
+}
+
+#[total]
+fn rows(rows: usize) -> Step {
+    Step::Rows { id: LIST, item: 0, rows }
+}
+
+#[total]
+fn sort(column: usize) -> Step {
+    Step::SortBy { id: LIST, item: 0, column }
+}
+
+#[total]
+fn sorted(column: usize, down: bool) -> Step {
+    Step::SortedBy { id: LIST, item: 0, column, down }
+}
+
+#[total]
+fn selected(row: Option<usize>) -> Step {
+    Step::Selected { id: LIST, item: 0, row }
+}
+
+#[total]
+fn open(row: usize) -> Step {
+    Step::OpenRow { id: LIST, item: 0, row }
+}
+
+#[total]
+fn windows(titles: &[&str]) -> Step {
+    let mut all = Vec::new();
+    all.push("Books".to_string());
+    for title in titles.iter() {
+        all.push(title.to_string());
+    }
+    Step::Windows { titles: all }
+}
+
+#[total]
+fn click(id: u32, item: u32) -> Step {
+    Step::Click { id, item }
+}
+
+#[total]
+fn focus(id: u32, item: u32) -> Step {
+    Step::Focus { id, item }
+}
+
+#[total]
+fn typed(text: &str) -> Step {
+    Step::Type { text: text.to_string() }
+}
+
+#[total]
+fn shows(text: &str) -> Step {
+    Step::Shows { text: text.to_string() }
+}
+
+/// As many as someone with a large library has.
+#[total]
+fn many() -> String {
+    let mut text = String::new();
+    for n in 0u32..5000 {
+        text.push_str(&format!("{}\tBook {}\tAuthor {}\n", 1500 + n % 500, n, n % 70));
+    }
+    text
+}
+
+#[total]
+pub fn steps() -> Vec<Step> {
+    vec![
+        shows("0 books"),
+        Step::Called { id: LIST, item: 0, words: "Books".to_string() },
+        Step::Enabled { id: DELETE, item: 0, enabled: false },
+        Step::OpenWith { saved: FEW.to_string() },
+        shows("4 books"),
+        sorted(0, false),
+        row_is(0, "Dracula"),
+        row_is(3, "Pride and Prejudice"),
+        // The selection stays on the book, and not on the row.
+        Step::SelectRow { id: LIST, item: 0, row: 0 },
+        selected(Some(0)),
+        sort(0),
+        sorted(0, true),
+        row_is(3, "Dracula"),
+        selected(Some(3)),
+        sort(2),
+        sorted(2, false),
+        row_is(0, "Pride and Prejudice"),
+        row_is(3, "Dracula"),
+        selected(Some(3)),
+        // One that the search doesn't find can't be deleted, though it's selected again afterward.
+        focus(SEARCH, 0),
+        typed("austen"),
+        shows("2 of 4 books"),
+        rows(2),
+        selected(None),
+        Step::Enabled { id: DELETE, item: 0, enabled: false },
+        Step::Choose { title: "New Book".to_string() },
+        rows(5),
+        windows(&["New Book"]),
+        // Its key is the next one after those of the four. As its year is typed, it finds its place.
+        selected(Some(0)),
+        focus(TITLE, 5),
+        typed("Walden"),
+        windows(&["Walden"]),
+        focus(YEAR, 5),
+        typed("18x54"),
+        Step::Holds { id: YEAR, item: 5, text: "1854".to_string() },
+        selected(Some(3)),
+        row_is(3, "Walden"),
+        focus(AUTHOR, 5),
+        typed("Henry David Thoreau"),
+        Step::Return,
+        windows(&[]),
+        // Opened twice, it still has one window.
+        open(3),
+        windows(&["Walden"]),
+        Step::Return,
+        windows(&["Walden"]),
+        click(DONE, 5),
+        open(0),
+        windows(&["Pride and Prejudice"]),
+        Step::Close { window: 2 },
+        // Return opens the row that the double click selected.
+        Step::Return,
+        windows(&["Pride and Prejudice"]),
+        // Deleting a book closes its window.
+        click(DELETE, 0),
+        windows(&[]),
+        rows(4),
+        row_is(0, "Emma"),
+        selected(None),
+        Step::Reopen,
+        rows(4),
+        sorted(2, false),
+        row_is(2, "Walden"),
+        // Lines that aren't books, a column that isn't there, and thousands of books.
+        Step::OpenWith { saved: "sort\t9\tmaybe\nnonsense\n12\n99999\tToo late\tNobody\n\tNo year\tSomebody".to_string() },
+        rows(1),
+        sorted(2, false),
+        Step::Cell { id: LIST, item: 0, row: 0, column: 2, text: String::new() },
+        Step::OpenWith { saved: many() },
+        rows(5000),
+        sort(1),
+        focus(SEARCH, 0),
+        typed("author 69"),
+        rows(71),
+        click(ADD, 0),
+        rows(5001),
+    ]
+}

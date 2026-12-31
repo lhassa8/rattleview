@@ -2,6 +2,13 @@
 
 ## Next
 
+- Tables can be sorted. Add `.sorted(column, down)` to make the column titles clickable, and handle `Event::SortBy`.
+- Double-clicking a table row, or pressing Return on it, sends `Event::OpenRow`.
+- `.selected(row)` lets the app say which table row is selected. Use it for any table that can be sorted or searched. Otherwise the same position stays selected, and it can hold a different item.
+- New checks for tables: `Step::SortBy`, `OpenRow`, `Selected` and `SortedBy`.
+- `rk example books` is a new example that uses all of this.
+- Fixed: if two apps had the same name and shared a `CARGO_TARGET_DIR`, `rk` could run or check the wrong one, and say that it passed. Each app folder now has its own build there.
+- The speed check for reloading a million rows failed at random. The first reloads after a pause are slower, 25 to 40 ms instead of 5.5, and the check mixed them in. It now reports them separately.
 - The README said that the tea timer in the video works fine until one second after it reaches 0:00. That was wrong: it started at 0:00, so it crashed a second after it opened. The copy in `docs/film/tea` now starts at 2:00, and the text is corrected.
 - There's [a tutorial](https://rattleview.com/rattle-mac-app/) that builds and proves that timer.
 

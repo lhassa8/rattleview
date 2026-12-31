@@ -1,6 +1,6 @@
 # Reference
 
-Everything an app can use, on one page. `rk reference` prints it. [The guide](GUIDE.md) builds one app step by step, and [`examples/`](../examples) has ten more to copy from. `rk example` lists them, and `rk example todo` prints one.
+Everything an app can use, on one page. `rk reference` prints it. [The guide](GUIDE.md) builds one app step by step, and [`examples/`](../examples) has eleven more to copy from. `rk example` lists them, and `rk example todo` prints one.
 
 ## An app
 
@@ -48,8 +48,8 @@ Text arguments are `&str` unless marked `String`.
 | `drawing(id, words, width, height, shapes)` | [custom graphics](#drawing) at exactly this size | `Press`, `Drag`, `Release`, `Key` |
 | `field(id, text, hint)` | one line to type in | `Edit`, `Submit` |
 | `editor(id, text)` | many lines to type in | `Edit` |
-| `table(id, titles, rows, version)` | rows that get their text from `cell`. `titles` is a `Vec<String>` | `Select` |
-| `movable_table(id, titles, rows, version)` | the same, with rows the user can drag | `Select`, `MoveRow` |
+| `table(id, titles, rows, version)` | rows that get their text from `cell`. `titles` is a `Vec<String>` | `Select`, `OpenRow` |
+| `movable_table(id, titles, rows, version)` | the same, with rows the user can drag | `Select`, `OpenRow`, `MoveRow` |
 | `outline(id, lines)` | lines that expand and collapse, made with `line(number, level, title)` | `Pick` |
 | `grip(id)` | a handle for dragging a row of views | `Move` |
 | `row(views)`, `column(views)` | a `Vec<View>`, side by side or stacked | |
@@ -57,6 +57,11 @@ Text arguments are `&str` unless marked `String`.
 | `space()` | empty space that fills the room available | |
 
 Two methods work on any view. `.of(item)` says which of several it is, using a `u32` above 0, and applies to everything inside the view too. `.called("Delete Milk")` sets its VoiceOver name.
+
+Two more are for tables:
+
+- `.sorted(column, down)` lets the user click the column titles, and draws an arrow on this column, pointing down if `down` is `true`. A click only sends `SortBy`. Your app sorts its rows and changes `version`.
+- `.selected(row)` takes an `Option<usize>` and keeps that row selected. Use it for any table whose rows can change order or be filtered, and store the selected item's own number instead of its row. Without it, the table keeps the same position selected, and after a search that could be a different item.
 
 - **`Font`:** `Body`, `Large`, `Title`, `Heading`, `Small`, `Code`.
 - **`Color`:** `Normal`, `Quiet`, `Faint` (for lines), `Accent`, `Paper` (a writing background), `Red`, `Orange`, `Yellow`, `Green`, `Teal`, `Blue`, `Purple`, `Pink`, `Brown`, `Gray`. These all adapt to light and dark mode. `Rgb { red, green, blue }`, with `u8` values, stays the same in both.
@@ -106,7 +111,9 @@ Two methods work on any view. `.of(item)` says which of several it is, using a `
 | `Select { id, item, row }` | a table's selected row: `Option<usize>` |
 | `Pick { id, item, line }` | an outline's selected line: `Option<u32>` |
 | `Move { id, item, to }` | a `grip` was dragged past another: the row of `item` takes the place of that of `to`. Sent during the drag |
-| `MoveRow { id, item, row, to }` | a table row was dragged: remove it from `row` and insert it at `to`. A `Select` for it follows |
+| `MoveRow { id, item, row, to }` | a table row was dragged: remove it from `row` and insert it at `to`. A `Select` for it follows, unless the table uses `.selected` |
+| `OpenRow { id, item, row }` | a table row was double-clicked, or Return was pressed with it selected |
+| `SortBy { id, item, column }` | a column title was clicked in a table that uses `.sorted`. It can be the column it's already sorted by |
 | `Tick { ms }` | the timer fired. `ms: u64` is the time that really passed, which can be hours if the Mac was asleep |
 | `Time { now }` | the current time, sent at launch, at the start of each minute, and before any other event in a new second |
 | `Restored { text }` | what `save` returned last time. It could contain anything |
@@ -182,6 +189,8 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Type { text }`, `Return` | types text, or presses Return, at the caret |
 | `Compose { texts }` | types the way an input method does |
 | `SelectRow { id, item, row }`, `PickLine { id, item, line }` | selects a row in a table, or a line in an outline |
+| `OpenRow { id, item, row }` | double-clicks a row in a table. A `Return` right after it goes to the table |
+| `SortBy { id, item, column }` | clicks a column title |
 | `Move { id, item, to }`, `MoveRow { id, item, row, to }` | drags a grip, or a table row |
 | `Answer { title }` | picks an answer in the dialog on screen |
 | `File { name }` | chooses this file in the open panel. Files the app saved during these checks are available, and so are its `pictures` |
@@ -206,6 +215,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Picture { words }` | a picture or symbol with this description is showing, and its file exists |
 | `Called { id, item, words }` | the control's VoiceOver name |
 | `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table's row count, or the text in one cell |
+| `Selected { id, item, row }`, `SortedBy { id, item, column, down }` | a table's selected row, as an `Option<usize>`, or where its arrow is |
 | `Gone { id, item }` | the view isn't there |
 | `Caret { id, item, after }` | the caret is in this control, after this many characters |
 | `Asks { window }`, `Windows { titles }` | which window has a dialog on it, or which windows are open |

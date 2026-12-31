@@ -214,7 +214,7 @@ To work on the kit itself, start the agent in this repository. The instructions 
 
 ## Examples
 
-There are ten, each between 90 and 510 lines, and all of them are proved. `rk run examples/todo` opens one. Copy whatever is useful.
+There are eleven, each between 90 and 520 lines, and all of them are proved. `rk run examples/todo` opens one. Copy whatever is useful.
 
 <img src="docs/media/examples.jpg" width="880" alt="Six example apps: to-do, diary, spending, counter, notes and countdown">
 
@@ -225,6 +225,7 @@ There are ten, each between 90 and 510 lines, and all of them are proved. `rk ru
 | [`counter`](examples/counter) | the smallest invariant |
 | [`todo`](examples/todo) | draggable rows, files, menus, dialogs |
 | [`spending`](examples/spending) | a table, and fields that only accept numbers. [The guide](docs/GUIDE.md) builds this one |
+| [`books`](examples/books) | a table to search and sort, where each row opens in its own window |
 | [`notes`](examples/notes) | an outline, a text editor, several windows |
 | [`countdown`](examples/countdown) | a timer that stays correct when the Mac sleeps |
 | [`diary`](examples/diary) | dates, and pictures the user picks or drops in |
@@ -238,7 +239,7 @@ There are ten, each between 90 and 510 lines, and all of them are proved. `rk ru
 | Works today | Not yet |
 |---|---|
 | text, buttons, checkboxes, sliders, pop-up menus, tabs, fields, text editors | sound, video |
-| tables with a million rows, outlines, lists with draggable rows | dragging things out of an app |
+| tables with a million rows that can be sorted, outlines, lists with draggable rows | dragging things out of an app |
 | custom drawing with mouse and keyboard input: charts, boards, games | automatic updates |
 | pictures, SF Symbols, clickable pictures | the App Store, Intel Macs |
 | multiple windows, menus with shortcuts, dialogs, opening and saving files | |
@@ -264,7 +265,7 @@ That means a proof covers your source, not the Mac binary, rustc, AppKit or the 
 
 **Do I have to know Rattle?** No. If you know some Rust, you can read every example.
 
-**Do I have to write proofs?** Not for the basics. None of the ten examples contains a handwritten proof. You write `#[total]`, plus any invariants you want, and the compiler usually finds the proof. When it can't, the message names the line and usually suggests a fix.
+**Do I have to write proofs?** Not for the basics. None of the eleven examples contains a handwritten proof. You write `#[total]`, plus any invariants you want, and the compiler usually finds the proof. When it can't, the message names the line and usually suggests a fix.
 
 **Is it still Rattle if rustc builds it?** The source is, and Rattle's own compiler has to accept it before we call it proved. The Mac program comes from rustc, which is why `rk compare` exists.
 

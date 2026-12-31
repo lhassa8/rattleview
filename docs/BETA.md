@@ -2,7 +2,7 @@
 
 Our bar for the beta: someone who has never seen this project can clone it, write a Mac app, prove it, and trust it with their own data every day. When something goes wrong, they're told what to do about it.
 
-This is 0.2.0, a beta. Every item checked off below passed on December 29, 2026, on an M2 running macOS 27.0.1. The kit's tests, the ten examples and their proofs passed again on December 30, after we added drawing, the menu bar, sliders, tabs, pop-up menus, the network and `rk live`, and once more on December 31 for 0.2.0. The second list covers what only a person can check.
+This is 0.2.0, a beta. Every item checked off below passed on December 29, 2026, on an M2 running macOS 27.0.1. The kit's tests, the ten examples and their proofs passed again on December 30, after we added drawing, the menu bar, sliders, tabs, pop-up menus, the network and `rk live`, and once more on December 31 for 0.2.0. An eleventh example, `books`, came later that day. The second list covers what only a person can check.
 
 ## Checklist
 
@@ -34,7 +34,7 @@ This is 0.2.0, a beta. Every item checked off below passed on December 29, 2026,
 **Proofs**
 - [x] On a Mac with nothing set up, the first proof finishes within 3 minutes. *21 seconds for `rk setup`, and 2 min 31 s for the proof.*
 - [x] The compiler that `rk setup` installs proves everything from scratch, with no network, in 8 GB. *20 minutes, 18 of them for Rattle's library. [Its answers match](PROOFS.md) those from our own build.*
-- [x] The kit and all ten examples are proved, fifteen broken copies are rejected, and the two builds agree on 100,000 events each.
+- [x] The kit and all eleven examples are proved, sixteen broken copies are rejected, and the two builds agree on 100,000 events each.
 
 **Trying it as a newcomer**
 - [x] An app that isn't one of the examples, written by following the guide, passes `check`, `shake`, `prove`, `compare` and `bundle`. *It was a bookshelf app of about 320 lines. A coding agent wrote it, so we still don't know how the guide works for a person. It showed that loops in an app with an invariant need some advice, which the guide and `rk prove` now give.*
@@ -79,7 +79,7 @@ They take about fifteen minutes on one Mac, plus a second Mac if you have one. `
 - Copies of chosen pictures are never deleted. The kit can't be certain that an app is done with one, and losing a picture is worse than wasting a megabyte.
 - About 1,000 rows of controls gets slow. Tables have no such limit. In an editor, each keystroke takes about 1 ms per 100 KB of text.
 - Only one dialog shows at a time.
-- One speed check fails occasionally. Reloading a table with a million rows takes about 5.6 ms, but on the evening of December 29, 2026, one reload in a hundred took 13 ms, which misses a 120 Hz frame. The version that had passed that afternoon then did the same, so the kit didn't cause it. We don't know what did.
+- After a pause, the first reload of a table with a million rows takes 25 to 40 ms, and the next few get faster until they take about 5.5 ms. So a single click on such a table can miss a frame or two. One speed check used to mix the two and failed at random. It now measures them separately.
 - Until 1.0, the kit may change in ways that require changes to your app. [CHANGELOG.md](../CHANGELOG.md) will say how.
 
 ## When something goes wrong

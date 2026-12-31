@@ -1,0 +1,252 @@
+//! A list of books to search and sort. Each book opens in a window of its own.
+
+#![total(derives)]
+
+pub mod checks;
+pub mod list;
+
+use crate::list::{Book, digits, read, shown, write};
+use rattleview::{App, Color, Event, Extra, Font, Item, Menu, Step, View, Window, button, column, extra, field, item, menu, row, space, styled, table, text};
+
+pub const SEARCH: u32 = 1;
+pub const LIST: u32 = 2;
+pub const ADD: u32 = 3;
+pub const DELETE: u32 = 4;
+pub const TITLE: u32 = 5;
+pub const AUTHOR: u32 = 6;
+pub const YEAR: u32 = 7;
+pub const DONE: u32 = 8;
+
+#[derive(Drop)]
+pub struct Books {
+    books: Vec<Book>,
+    /// Where the table's rows are in `books`. `refresh` finds them anew after each change.
+    shown: Vec<usize>,
+    /// Another number for each change of the rows, so that the table asks again.
+    version: u64,
+    search: String,
+    column: usize,
+    down: bool,
+    /// The selected book's key. Its row changes with each search and each click on a title.
+    chosen: Option<u32>,
+    /// The keys of those that have a window.
+    open: Vec<u32>,
+    /// The next book's key.
+    next: u32,
+    /// The table is sorted by one of its columns.
+    ghost known_column: { column ≤ 2 },
+}
+
+/// What `rk` runs.
+pub type Main = Books;
+
+impl Books {
+    /// Finds the table's rows. It's called when something changes, and not in `view`, which runs after every event.
+    #[total]
+    fn refresh(&mut self) {
+        self.shown = shown(&self.books, &self.search, self.column, self.down);
+        self.version = self.version.wrapping_add(1);
+    }
+
+    #[total]
+    fn book_at(&self, row: usize) -> Option<&Book> {
+        match self.shown.get(row) {
+            Some(place) => self.books.get(*place),
+            None => None,
+        }
+    }
+
+    #[total]
+    fn key_at(&self, row: usize) -> Option<u32> {
+        match self.book_at(row) {
+            Some(book) => Some(book.key),
+            None => None,
+        }
+    }
+
+    /// Where the selected book is now, if the search finds it.
+    #[total]
+    fn chosen_row(&self) -> Option<usize> {
+        let chosen = self.chosen?;
+        for (row, place) in self.shown.iter().enumerate() {
+            if let Some(book) = self.books.get(*place) {
+                if book.key == chosen {
+                    return Some(row);
+                }
+            }
+        }
+        None
+    }
+
+    #[total]
+    fn add(&mut self) {
+        // The last number is never used, so no two books get the same.
+        if self.next < u32::MAX {
+            let key = self.next;
+            self.next = key + 1;
+            self.books.push(Book { key, title: String::new(), author: String::new(), year: 0 });
+            self.chosen = Some(key);
+            self.open.push(key);
+            // Or the new one wouldn't show.
+            self.search = String::new();
+            self.refresh();
+        }
+    }
+
+    /// Deletes the selected book, if the user can see it.
+    #[total]
+    fn delete(&mut self) {
+        if self.chosen_row().is_none() {
+            return;
+        }
+        if let Some(key) = self.chosen {
+            self.books.retain(|book| book.key != key);
+            self.open.retain(|open| *open != key);
+            self.chosen = None;
+            self.refresh();
+        }
+    }
+
+    #[total]
+    fn edit(&mut self, key: u32, id: u32, text: String) {
+        for book in self.books.iter_mut() {
+            if book.key == key {
+                match id {
+                    TITLE => book.title = text.clone(),
+                    AUTHOR => book.author = text.clone(),
+                    YEAR => {
+                        // Anything else isn't taken, and the field goes back to what it had.
+                        if let Some(year) = digits(&text) {
+                            book.year = year;
+                        }
+                    }
+                    _ => {}
+                }
+            }
+        }
+        self.refresh();
+    }
+}
+
+impl App for Books {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Books".to_string(), width: 600, height: 440 }
+    }
+
+    #[total]
+    fn new() -> Books {
+        Books { books: Vec::new(), shown: Vec::new(), version: 0, search: String::new(), column: 0, down: false, chosen: None, open: Vec::new(), next: 1 }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Edit { id: SEARCH, text, .. } => {
+                self.search = text;
+                self.refresh();
+            }
+            Event::Edit { id, item, text } => self.edit(item, id, text),
+            Event::Select { id: LIST, row, .. } => {
+                self.chosen = match row {
+                    Some(row) => self.key_at(row),
+                    None => None,
+                };
+            }
+            // Another click on the same title turns the order around.
+            Event::SortBy { id: LIST, column, .. } if column <= 2 => {
+                self.down = column == self.column && !self.down;
+                self.column = column;
+                self.refresh();
+            }
+            Event::OpenRow { id: LIST, row, .. } => {
+                if let Some(key) = self.key_at(row) {
+                    if !self.open.contains(&key) {
+                        self.open.push(key);
+                    }
+                }
+            }
+            Event::Click { id: ADD, .. } => self.add(),
+            Event::Click { id: DELETE, .. } => self.delete(),
+            Event::Click { id: DONE, item } | Event::Submit { item, .. } => self.open.retain(|open| *open != item),
+            Event::Close { window } => self.open.retain(|open| *open != window),
+            Event::Restored { text } => {
+                let saved = read(&text);
+                self.column = saved.column.min(2);
+                self.down = saved.down;
+                self.next = saved.next;
+                self.books = saved.books;
+                self.chosen = None;
+                self.open = Vec::new();
+                self.refresh();
+            }
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let chosen = self.chosen_row();
+        let count = if self.shown.len() == self.books.len() {
+            format!("{} books", self.books.len())
+        } else {
+            format!("{} of {} books", self.shown.len(), self.books.len())
+        };
+        let titles = vec!["Title".to_string(), "Author".to_string(), "Year".to_string()];
+        column(vec![
+            field(SEARCH, &self.search, "Search titles and authors"),
+            table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).selected(chosen).called("Books"),
+            row(vec![styled(count, Font::Small, Color::Quiet), space(), button(DELETE, "Delete", chosen.is_some()), button(ADD, "Add", true)]),
+        ])
+    }
+
+    #[total]
+    fn windows(&self) -> Vec<Extra> {
+        let mut windows = Vec::new();
+        for key in self.open.iter() {
+            for book in self.books.iter() {
+                if book.key == *key {
+                    let title = if book.title.is_empty() { "New Book" } else { &book.title };
+                    let year = if book.year == 0 { String::new() } else { format!("{}", book.year) };
+                    let view = column(vec![
+                        text("Title".to_string()),
+                        field(TITLE, &book.title, "").called("Title"),
+                        text("Author".to_string()),
+                        field(AUTHOR, &book.author, "").called("Author"),
+                        text("Year".to_string()),
+                        field(YEAR, &year, "").called("Year"),
+                        row(vec![space(), button(DONE, "Done", true)]),
+                    ]);
+                    windows.push(extra(*key, title, 320, 220, view.of(*key)));
+                }
+            }
+        }
+        windows
+    }
+
+    #[total]
+    fn cell(&self, _table: u32, row: usize, column: usize) -> String {
+        match (self.book_at(row), column) {
+            (Some(book), 0) => book.title.clone(),
+            (Some(book), 1) => book.author.clone(),
+            (Some(book), 2) if book.year > 0 => format!("{}", book.year),
+            _ => String::new(),
+        }
+    }
+
+    #[total]
+    fn menus(&self) -> Vec<Menu> {
+        let items: Vec<Item> = vec![item(ADD, "New Book", "n", true), item(DELETE, "Delete Book", "", self.chosen_row().is_some())];
+        vec![menu("File", items)]
+    }
+
+    #[total]
+    fn save(&self) -> Option<String> {
+        Some(write(&self.books, self.column, self.down))
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        checks::steps()
+    }
+}

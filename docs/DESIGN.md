@@ -57,7 +57,7 @@ pub trait App: Drop {
 | `crates/rattleview/model` | **AnTT** | Proofs about that difference |
 | `crates/rattleview-mac` | Rust | The shell: windows, controls, menus, dialogs, and running an app's checks |
 | `crates/rk` | Rust | The command that creates, runs, checks and bundles apps |
-| `examples/` | **Rattle** | `counter`, `todo`, `notes`, `spending`, `countdown`, `diary`, `vale`, `sketch`, `water` and `weather`, plus `gate`, which measures speed and has a `main.rs` |
+| `examples/` | **Rattle** | `counter`, `todo`, `notes`, `spending`, `countdown`, `diary`, `vale`, `sketch`, `water`, `weather` and `books`, plus `gate`, which measures speed and has a `main.rs` |
 
 ### How the window follows the view
 
@@ -79,7 +79,7 @@ A view under a different `item` is a different control. That's how `notes` gives
 |---|---|
 | Applying the computed changes to the old view produces the new one, for any two lists of the same length (`changes_give_new`) | **Proved** in AnTT, with no holes. This is about the algorithm. |
 | When views appear, disappear or move, no old control is used twice, and each reused one has the right kind and key (`plan_is_sound`) | **Proved** in AnTT, again about the algorithm |
-| No function in `rattleview` or the ten examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
+| No function in `rattleview` or the eleven examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
 | `Counter` stays between 0 and 1000, whatever its saved file contains | **Proved** by the Rattle compiler. It rejects five broken copies: one with no limit, one with no limit on saved data, one that overflows, one with an endless loop, and one with a method that isn't `#[total]`. |
 | The selected row in `Spending` is always a row in its list | **Proved** by the Rattle compiler. It rejects a copy that forgets to clear the selection. |
 | `Json::read` accepts any text without panicking, and always finishes | **Proved** by the Rattle compiler |
@@ -143,7 +143,7 @@ Each phase ends with a check that either passes or fails.
 | The model's proof is accepted, and a broken algorithm is rejected | both | Both |
 | Opening a window with a million rows | 500 ms | about 175 ms |
 | Scrolling the table by a page | 8.3 ms | 6.5 to 7.4 ms |
-| Reloading a million rows | 8.3 ms | 5.8 ms |
+| Reloading a million rows, many times in a row | 8.3 ms | 5.8 ms. The first one after a pause takes 25 to 40 ms |
 | What the toolkit adds to changing 200 labels at once | 1 ms | 0 to 0.6 ms |
 
 **Known miss:** changing 200 labels at once takes 13 to 15 ms, which fits in a 60 Hz frame but not a 120 Hz one. Our original budget was 8.3 ms for the whole operation. AppKit alone takes that long for the same labels, so the budget now covers only our share, and the gate prints the miss each time. A screen like that should use a table or a drawing.
@@ -270,6 +270,14 @@ The automated check can't confirm that a promised file arrives, because AppKit o
 **Check:** `vale` passes its steps, is proved, and agrees in its two builds. A copy whose barn has no limit is rejected. **Passed.**
 
 Since then, two coding agents have each built an app of over 2,000 lines from these docs alone. [The changelog](../CHANGELOG.md) lists what we fixed as a result.
+
+### Sorting, and opening a row. Done December 31, 2026
+
+- The app sorts, not the table. A click on a title is an event like any other, so what the rows' order means is in proved code, and the shell only draws the arrow where the app says.
+- AppKit remembers a selection by position. After a sort or a search, that position can hold another item, and a Delete button would then delete the wrong one. With `.selected`, the app says which row it is after every event, as it already does for a field's text. Tables without it behave as before.
+- The shell puts the arrow and the selection back after each click, in case the app didn't accept it.
+
+**Check:** `books` sorts, searches, opens and deletes with a book selected, and does it with 5,000 books. Its steps click with synthetic mouse events. `rk shake` compares the arrow and the selection with the view.
 
 ## License and name
 

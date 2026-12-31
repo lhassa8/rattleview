@@ -55,8 +55,8 @@ pub struct Spending {
 | `toggle(id, title, on)`, a checkbox | `Toggle` |
 | `field(id, text, hint)`, one line | `Edit`, and `Submit` for Return |
 | `editor(id, text)`, many lines | `Edit` |
-| `table(id, titles, rows, version)`, which gets its text from `cell` | `Select` |
-| `movable_table(id, titles, rows, version)`, whose rows the user can drag | `Select`, `MoveRow` |
+| `table(id, titles, rows, version)`, which gets its text from `cell` | `Select`, `OpenRow` for a double click |
+| `movable_table(id, titles, rows, version)`, whose rows the user can drag | `Select`, `OpenRow`, `MoveRow` |
 | `outline(id, lines)`, lines that expand and collapse | `Pick` |
 | `grip(id)`, a handle for dragging a row | `Move` |
 | `row(views)`, `column(views)`, `scroll(id, view)`, `space()` | |
@@ -68,6 +68,14 @@ If a control's text doesn't explain it, give it a name for VoiceOver users: `but
 The fonts are `Body`, `Large`, `Title`, `Heading`, `Small` and `Code`. The usual colors are `Normal`, `Quiet`, `Accent`, `Red`, `Orange` and `Green`, and they all work in light and dark mode.
 
 A table asks for its text through `cell(table, row, column)`, so a million rows is fine. Change `version` whenever that text changes. Use a table for long lists, because about 1,000 rows of controls gets slow.
+
+Two methods help when a table can be sorted or searched. `.sorted(column, down)` makes the column titles clickable and shows the arrow, and `.selected(row)` keeps the right row selected. This is from `examples/books`:
+
+```rattle
+            table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).selected(chosen).called("Books"),
+```
+
+The app does the sorting itself when `Event::SortBy` arrives. It also remembers the selected book by its own number, not its row, so Delete never removes a different book because the order changed.
 
 ## Events
 

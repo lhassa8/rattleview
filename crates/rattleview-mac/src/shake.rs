@@ -11,7 +11,7 @@ use objc2_app_kit::{NSControlStateValueOn, NSTextField, NSUserInterfaceItemIdent
 use rattleview::{Dialog, Key, Point, Show, Step, Time, View};
 
 use crate::checks::Driver;
-use crate::views::{Native, place_in, popup_titles, tab_titles};
+use crate::views::{Native, arrow, place_in, popup_titles, tab_titles};
 
 /// SplitMix64: the same steps for the same seed.
 struct Random(u64);
@@ -197,6 +197,8 @@ impl Driver {
                     let (row, to) = (random.below(*rows), random.below(*rows));
                     if row == to { Step::SelectRow { id, item, row } } else { Step::MoveRow { id, item, row, to } }
                 }
+                Show::Table { titles, sorted: Some(_), .. } if !titles.is_empty() && random.below(3) == 0 => Step::SortBy { id, item, column: random.below(titles.len()) },
+                Show::Table { rows, .. } if *rows > 0 && random.below(3) == 0 => Step::OpenRow { id, item, row: random.below(*rows) },
                 Show::Table { rows, .. } if *rows > 0 => Step::SelectRow { id, item, row: random.below(*rows) },
                 Show::Outline { lines } if !lines.is_empty() => {
                     // One that is in no other always shows.
@@ -283,6 +285,14 @@ impl Driver {
                 (Native::Drawing(canvas), Show::Drawing { shapes, .. }) if canvas.shapes() != *shapes => format!("{:?}", canvas.shapes()),
                 (Native::Field(field, _), Show::Field { text, .. }) if field.stringValue().to_string() != *text => field.stringValue().to_string(),
                 (Native::Editor(editor, _), Show::Editor { text }) if editor.string().to_string() != *text => editor.string().to_string(),
+                (Native::Table(table, ..), Show::Table { rows, follows: true, selected, .. }) if usize::try_from(table.selectedRow()).ok() != selected.filter(|row| row < rows) => {
+                    format!("row {} as selected", table.selectedRow())
+                }
+                (Native::Table(table, ..), Show::Table { titles, sorted, .. })
+                    if arrow(table) != sorted.map(|by| (by.column, by.down)).filter(|(column, _)| *column < titles.len()) =>
+                {
+                    format!("the arrow at {:?}", arrow(table))
+                }
                 (Native::Table(table, ..), Show::Table { rows, .. }) => match self.table_differs(table, node.id, *rows) {
                     Some(wrong) => wrong,
                     None => continue,

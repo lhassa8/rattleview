@@ -1,0 +1,107 @@
+//! The books: which of them show, in what order, and how they're saved. No views here.
+
+#[derive(Clone, PartialEq, Drop)]
+pub struct Book {
+    /// Its own, for as long as the app runs.
+    pub key: u32,
+    pub title: String,
+    pub author: String,
+    /// 0 if it isn't known.
+    pub year: u32,
+}
+
+/// What a row is sorted by: the number first, then the text.
+#[derive(Drop)]
+struct Order {
+    number: u32,
+    text: String,
+    place: usize,
+}
+
+/// The places of the books that the search finds, in the order of a column.
+#[total]
+pub fn shown(books: &[Book], search: &str, column: usize, down: bool) -> Vec<usize> {
+    let wanted = search.trim().to_lowercase();
+    let mut orders: Vec<Order> = Vec::new();
+    for (place, book) in books.iter().enumerate() {
+        let title = book.title.to_lowercase();
+        let author = book.author.to_lowercase();
+        if wanted.is_empty() || title.contains(&*wanted) || author.contains(&*wanted) {
+            orders.push(match column {
+                0 => Order { number: 0, text: title, place },
+                1 => Order { number: 0, text: author, place },
+                _ => Order { number: book.year, text: title, place },
+            });
+        }
+    }
+    orders.sort_by(|a, b| a.number.cmp(&b.number).then(a.text.cmp(&b.text)));
+    if down {
+        orders.reverse();
+    }
+    let mut places: Vec<usize> = Vec::new();
+    for order in orders.iter() {
+        places.push(order.place);
+    }
+    places
+}
+
+/// A year of up to four digits, or 0 for no text.
+#[total]
+pub fn digits(text: &str) -> Option<u32> {
+    if text.is_empty() {
+        return Some(0);
+    }
+    match text.parse::<u32>() {
+        Ok(year) if year <= 9999 => Some(year),
+        _ => None,
+    }
+}
+
+#[derive(Drop)]
+pub struct Saved {
+    pub books: Vec<Book>,
+    pub column: usize,
+    pub down: bool,
+    /// A key that none of the books has.
+    pub next: u32,
+}
+
+/// A line for how they're sorted, and then one for each book, with tabs between its parts.
+#[total]
+pub fn write(books: &[Book], column: usize, down: bool) -> String {
+    let mut text = format!("sort\t{}\t{}\n", column, down);
+    for book in books.iter() {
+        text.push_str(&format!("{}\t{}\t{}\n", book.year, plain(&book.title), plain(&book.author)));
+    }
+    text
+}
+
+/// Without what would end a part or a line.
+#[total]
+fn plain(text: &str) -> String {
+    text.replace("\t", " ").replace("\n", " ").replace("\r", " ")
+}
+
+/// Reads any text, and leaves out the lines that make no sense.
+#[total]
+pub fn read(text: &str) -> Saved {
+    let mut books = Vec::new();
+    let mut column = 0;
+    let mut down = false;
+    let mut next: u32 = 1;
+    for line in text.lines() {
+        let parts: Vec<&str> = line.split("\t").collect();
+        if let (Some(first), Some(second), Some(third)) = (parts.get(0), parts.get(1), parts.get(2)) {
+            if *first == "sort" {
+                column = second.parse::<usize>().unwrap_or(0);
+                down = *third == "true";
+            } else if let Some(year) = digits(first) {
+                if next < u32::MAX {
+                    books.push(Book { key: next, title: second.to_string(), author: third.to_string(), year });
+                    next += 1;
+                }
+            }
+        }
+    }
+    Saved { books, column, down, next }
+}

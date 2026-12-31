@@ -30,6 +30,7 @@ mod shake;
 mod status;
 mod steps;
 mod store;
+mod tables;
 mod views;
 mod web;
 
@@ -148,7 +149,8 @@ pub(crate) fn send(event: Event) {
             let next = shell.waiting.borrow_mut().pop_front();
             let Some(event) = next else { break };
             let used = match &event {
-                Event::Edit { id, item, .. } | Event::Toggle { id, item, .. } | Event::Slide { id, item, .. } | Event::Choose { id, item, .. } => Some((*id, *item)),
+                Event::Edit { id, item, .. } | Event::Toggle { id, item, .. } | Event::Slide { id, item, .. } | Event::Choose { id, item, .. }
+                | Event::Select { id, item, .. } | Event::SortBy { id, item, .. } => Some((*id, *item)),
                 _ => None,
             };
             shell.tell_time(&event);

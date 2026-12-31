@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(25) {
+        match self.below(27) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -110,6 +110,8 @@ impl Random {
             21 => Event::Release { id, item, x: self.point(400), y: self.point(400) },
             23 => Event::Fetched { id, status: self.status(), text: self.text() },
             22 => Event::Key { id, item, key: self.key() },
+            24 => Event::OpenRow { id, item, row: self.place() },
+            25 => Event::SortBy { id, item, column: self.place() },
             _ => Event::Failed { id, message: self.text() },
         }
     }
@@ -214,6 +216,10 @@ impl Random {
             Show::Table { rows, movable: true, .. } if *rows > 0 && self.one_in(2) => {
                 Some(Event::MoveRow { id, item, row: self.below(*rows as u64) as usize, to: self.below(*rows as u64) as usize })
             }
+            Show::Table { titles, sorted: Some(_), .. } if !titles.is_empty() && self.one_in(3) => {
+                Some(Event::SortBy { id, item, column: self.below(titles.len() as u64) as usize })
+            }
+            Show::Table { rows, .. } if *rows > 0 && self.one_in(3) => Some(Event::OpenRow { id, item, row: self.below(*rows as u64) as usize }),
             Show::Table { rows, .. } if *rows > 0 => Some(Event::Select { id, item, row: Some(self.below(*rows as u64) as usize) }),
             Show::Outline { lines } if self.one_in(8) || lines.is_empty() => Some(Event::Pick { id, item, line: None }),
             Show::Outline { lines } => Some(Event::Pick { id, item, line: Some(lines[self.below(lines.len() as u64) as usize].line) }),
@@ -467,6 +473,14 @@ impl Out {
                 self.number(*row as u64);
                 self.number(*to as u64);
             }
+            Event::OpenRow { id, item, row } => {
+                self.both("open row", *id, *item);
+                self.number(*row as u64);
+            }
+            Event::SortBy { id, item, column } => {
+                self.both("sort by", *id, *item);
+                self.number(*column as u64);
+            }
             Event::Tick { ms } => {
                 self.word("tick");
                 self.number(*ms);
@@ -573,7 +587,7 @@ impl Out {
                 self.word("editor");
                 self.text(text);
             }
-            Show::Table { titles, rows, version, movable } => {
+            Show::Table { titles, rows, version, movable, sorted, follows, selected } => {
                 self.word("table");
                 for title in titles.iter() {
                     self.text(title);
@@ -581,6 +595,14 @@ impl Out {
                 self.number(*rows as u64);
                 self.number(*version);
                 self.yes(*movable);
+                if let Some(sorted) = sorted {
+                    self.number(sorted.column as u64);
+                    self.yes(sorted.down);
+                }
+                self.yes(*follows);
+                if let Some(row) = selected {
+                    self.number(*row as u64);
+                }
             }
             Show::Outline { lines } => {
                 self.word("outline");
@@ -971,6 +993,25 @@ impl Out {
             Step::SelectRow { id, item, row } => {
                 self.both("row", *id, *item);
                 self.number(*row as u64);
+            }
+            Step::OpenRow { id, item, row } => {
+                self.both("open row", *id, *item);
+                self.number(*row as u64);
+            }
+            Step::SortBy { id, item, column } => {
+                self.both("sort by", *id, *item);
+                self.number(*column as u64);
+            }
+            Step::Selected { id, item, row } => {
+                self.both("selected", *id, *item);
+                if let Some(row) = row {
+                    self.number(*row as u64);
+                }
+            }
+            Step::SortedBy { id, item, column, down } => {
+                self.both("sorted by", *id, *item);
+                self.number(*column as u64);
+                self.yes(*down);
             }
             Step::PickLine { id, item, line } => {
                 self.both("line", *id, *item);

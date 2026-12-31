@@ -69,6 +69,9 @@ fi
 if [[ " ${apps[*]} " = *" weather "* ]]; then
   start refused weather any_heat 'overflow_sub' 's/let range = most.saturating_sub(least)/let range = most - least/'
 fi
+if [[ " ${apps[*]} " = *" books "* ]]; then
+  start refused books no_such_column 'invariant_of' 's/self.column = saved.column.min(2);/self.column = saved.column;/'
+fi
 for it in "${jobs[@]}"; do wait "$it" || bad=1; done
 rm -rf "$LOGS"
 echo "most memory at once: $(($(cat /sys/fs/cgroup/memory.peak 2> /dev/null || echo 0) / 1048576)) MB"

@@ -46,13 +46,23 @@ pub enum Show {
     /// Text of many lines.
     Editor { text: String },
     /// A table asks the app for each cell it shows. It asks again when
-    /// `rows` or `version` changes. If it's `movable`, the user can drag its rows.
-    Table { titles: Vec<String>, rows: usize, version: u64, movable: bool },
+    /// `rows` or `version` changes. If it's `movable`, the user can drag its rows. If it's `sorted`,
+    /// the user can click its titles. If it `follows` the app, the selected row is `selected`, and
+    /// otherwise it's the user's.
+    Table { titles: Vec<String>, rows: usize, version: u64, movable: bool, sorted: Option<Sorted>, follows: bool, selected: Option<usize> },
     /// What the app draws, as large as said. The user can only use it if it has an `id`. What
     /// `words` say is for those who can't see it.
     Drawing { words: String, width: u32, height: u32, shapes: Vec<Shape> },
     /// Lines that open and close.
     Outline { lines: Vec<Line> },
+}
+
+/// The column that a table's rows are in the order of.
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+pub struct Sorted {
+    pub column: usize,
+    /// From the last to the first.
+    pub down: bool,
 }
 
 /// Sizes and weights that go together, as on the rest of the Mac.
@@ -155,6 +165,33 @@ impl View {
                 node.called = words.to_string();
             }
             is_first = false;
+        }
+        View { nodes }
+    }
+
+    /// Lets the user click a table's titles, each an `Event::SortBy`, and puts an arrow on this
+    /// column's: up, or `down` if the rows go from the last to the first. The app sorts the rows.
+    #[total]
+    pub fn sorted(self, column: usize, down: bool) -> View {
+        let View { mut nodes } = self;
+        for node in nodes.iter_mut() {
+            if let Show::Table { sorted, .. } = &mut node.show {
+                *sorted = Some(Sorted { column, down });
+            }
+        }
+        View { nodes }
+    }
+
+    /// Selects this row of a table, or none, each time the app shows its views. Without it, the
+    /// table keeps the same place selected, though another row may be there after sorting or a search.
+    #[total]
+    pub fn selected(self, row: Option<usize>) -> View {
+        let View { mut nodes } = self;
+        for node in nodes.iter_mut() {
+            if let Show::Table { follows, selected, .. } = &mut node.show {
+                *follows = true;
+                *selected = row;
+            }
         }
         View { nodes }
     }
@@ -277,13 +314,13 @@ pub fn editor(id: u32, text: &str) -> View {
 
 #[total]
 pub fn table(id: u32, titles: Vec<String>, rows: usize, version: u64) -> View {
-    View::leaf(id, Show::Table { titles, rows, version, movable: false })
+    View::leaf(id, Show::Table { titles, rows, version, movable: false, sorted: None, follows: false, selected: None })
 }
 
 /// A table whose rows the user can drag to another place, which is an `Event::MoveRow`.
 #[total]
 pub fn movable_table(id: u32, titles: Vec<String>, rows: usize, version: u64) -> View {
-    View::leaf(id, Show::Table { titles, rows, version, movable: true })
+    View::leaf(id, Show::Table { titles, rows, version, movable: true, sorted: None, follows: false, selected: None })
 }
 
 #[total]

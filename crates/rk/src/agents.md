@@ -2,7 +2,7 @@
 
 This folder is a native Mac app written in Rattle with [RattleView](https://github.com/lhassa8/rattleview). Rattle is Rust plus contracts that a compiler proves. If you know Rust, you know most of it.
 
-**Read `rk reference` before you write any code.** It prints the whole API. Don't guess names from other UI kits. `rk guide` is a longer walkthrough of one app. `rk example` lists ten proved apps, and `rk example todo` prints the source of one. Read the one closest to yours.
+**Read `rk reference` before you write any code.** It prints the whole API. Don't guess names from other UI kits. `rk guide` is a longer walkthrough of one app. `rk example` lists eleven proved apps, and `rk example todo` prints the source of one. Read the one closest to yours.
 
 ## Files
 
@@ -47,6 +47,7 @@ Codex runs commands in a sandbox by default, and Claude Code can.
 - Test with as much data as a user might have. In `checks`, build a saved text with a few thousand items and open it with `Step::OpenWith`. Steps that take a second or more are marked SLOW. Try a corrupted text as well.
 - `view` runs after every event. Don't sort or total thousands of items there. Do it in `update` when the data changes, and store the result.
 - For large saves, use `Json` and `quoted`, or lines of text with `split('\t')`.
+- If a table can be sorted or searched, give it `.selected(row)` and remember the selected item by its own number. A row number means another item once the order changes. `rk example books` shows this, with columns to sort by and rows to open.
 - Prove early, and again after each big change. Fixing one file is easier than fixing ten.
 
 ## What can be proved

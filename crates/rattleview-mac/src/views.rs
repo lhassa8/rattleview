@@ -10,8 +10,8 @@ use objc2_app_kit::{
     NSOutlineView, NSPopUpButton, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSSlider, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
-use objc2_foundation::{NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSString};
-use rattleview::{Color, Event, Font, Node, Show, Size};
+use objc2_foundation::{NSArray, NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSSortDescriptor, NSString};
+use rattleview::{Color, Event, Font, Node, Show, Size, Sorted};
 use std::cell::Cell;
 use std::rc::Rc;
 
@@ -19,6 +19,7 @@ use crate::canvas::Canvas;
 use crate::outline::{OutlineTarget, outline};
 use crate::drags::{self, Editor, Grip, Info};
 use crate::pane::Pane;
+use crate::tables::Table;
 use crate::{send, shell};
 
 /// The control that shows a node.
@@ -115,6 +116,8 @@ pub(crate) struct TargetIvars {
     /// Whether the user can drag a table's rows, and the one that they drag.
     movable: Cell<bool>,
     dragged: Cell<Option<usize>>,
+    /// Whether the app says which row is selected.
+    follows: Cell<bool>,
 }
 
 define_class!(
@@ -158,6 +161,14 @@ define_class!(
         #[unsafe(method(tab:))]
         fn tab(&self, sender: &NSSegmentedControl) {
             self.chose(sender.selectedSegment());
+        }
+
+        /// A table's double click, which can also be on its titles or below its rows.
+        #[unsafe(method(openRow:))]
+        fn open_row(&self, sender: &NSTableView) {
+            if let Ok(row) = usize::try_from(sender.clickedRow()) {
+                send(Event::OpenRow { id: self.ivars().id, item: self.ivars().item, row });
+            }
         }
 
         /// The menu bar's own item, for an app that lives there.
@@ -210,6 +221,14 @@ define_class!(
             self.ivars().rows.get() as NSInteger
         }
 
+        /// AppKit does this for a click on a title. Which way the arrow points is up to the app.
+        #[unsafe(method(tableView:sortDescriptorsDidChange:))]
+        fn sorts(&self, table: &NSTableView, _before: &NSArray<NSSortDescriptor>) {
+            if let Some((column, _)) = arrow(table).filter(|_| !self.ivars().quiet.get()) {
+                send(Event::SortBy { id: self.ivars().id, item: self.ivars().item, column });
+            }
+        }
+
         #[unsafe(method_id(tableView:pasteboardWriterForRow:))]
         fn drag_row(&self, _table: &NSTableView, row: NSInteger) -> Option<Retained<ProtocolObject<dyn NSPasteboardWriting>>> {
             let row = usize::try_from(row).ok().filter(|_| self.ivars().movable.get());
@@ -255,7 +274,7 @@ define_class!(
 
 impl Target {
     pub(crate) fn new(id: u32, item: u32, rows: usize, mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None) });
+        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None), follows: Cell::new(false) });
         // SAFETY: NSObject's init.
         unsafe { msg_send![super(this), init] }
     }
@@ -282,7 +301,7 @@ impl Target {
     fn move_row(&self, table: &NSTableView, row: usize, to: usize) {
         let (id, item) = (self.ivars().id, self.ivars().item);
         send(Event::MoveRow { id, item, row, to });
-        if to < self.ivars().rows.get() {
+        if !self.ivars().follows.get() && to < self.ivars().rows.get() {
             self.ivars().quiet.set(true);
             table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(to), false);
             self.ivars().quiet.set(false);
@@ -337,7 +356,38 @@ impl Target {
         }));
     }
 
-    /// Brings the table up to date, keeping the selected row if it's still there.
+    /// Has the table's titles, its arrow and its selected row be as the app says. The user's click may have
+    /// changed them, and the app needn't agree.
+    fn hold(&self, table: &NSTableView, sorted: Option<Sorted>, follows: bool, selected: Option<usize>) {
+        self.ivars().follows.set(follows);
+        let was_quiet = self.ivars().quiet.replace(true);
+        let order = |column: usize, down: bool| NSSortDescriptor::sortDescriptorWithKey_ascending(Some(&NSString::from_str(&column.to_string())), !down);
+        for (at, column) in table.tableColumns().iter().enumerate() {
+            if column.sortDescriptorPrototype().is_some() != sorted.is_some() {
+                let own = column.identifier().to_string().parse().unwrap_or(at);
+                column.setSortDescriptorPrototype(sorted.map(|_| order(own, false)).as_deref());
+            }
+        }
+        let wanted = sorted.map(|by| (by.column, by.down)).filter(|(column, _)| (*column as isize) < table.numberOfColumns());
+        if arrow(table) != wanted {
+            let orders: Vec<_> = wanted.map(|(column, down)| order(column, down)).into_iter().collect();
+            table.setSortDescriptors(&NSArray::from_retained_slice(&orders));
+        }
+        let selected = selected.filter(|row| *row < self.ivars().rows.get());
+        if follows && usize::try_from(table.selectedRow()).ok() != selected {
+            match selected {
+                Some(row) => {
+                    table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
+                    table.scrollRowToVisible(row as NSInteger);
+                }
+                // SAFETY: no sender.
+                None => unsafe { table.deselectAll(None) },
+            }
+        }
+        self.ivars().quiet.set(was_quiet);
+    }
+
+    /// Brings the table up to date. Its selected row stays, unless it's gone or the app says which one it is.
     fn reload(&self, table: &NSTableView, rows: usize, movable: bool) {
         self.ivars().movable.set(movable);
         // The rows may be others now, so a drag that began before moves none.
@@ -353,7 +403,7 @@ impl Target {
             table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(selected as usize), false);
         }
         self.ivars().quiet.set(false);
-        if table.selectedRow() != selected {
+        if table.selectedRow() != selected && !self.ivars().follows.get() {
             send(Event::Select { id: self.ivars().id, item: self.ivars().item, row: usize::try_from(table.selectedRow()).ok() });
         }
     }
@@ -512,9 +562,22 @@ impl Native {
                     keep_caret(Some(editor), || editor.setString(&NSString::from_str(text)));
                 }
             }
-            (Native::Table(table, target, _), Show::Table { rows, movable, .. }) => target.reload(table, *rows, *movable),
+            (Native::Table(table, target, _), Show::Table { rows, movable, sorted, follows, selected, .. }) => {
+                target.ivars().follows.set(*follows);
+                target.reload(table, *rows, *movable);
+                target.hold(table, *sorted, *follows, *selected);
+            }
             (Native::Outline(outline, target, _), Show::Outline { lines }) => target.show(outline, lines),
             _ => unreachable!("a view's kind changed"),
+        }
+    }
+
+    /// Has the control show what the app says, and not what the user did.
+    pub(crate) fn correct(&self, node: &Node) {
+        match (self, &node.show) {
+            // Its cells are as they were.
+            (Native::Table(table, target, _), Show::Table { sorted, follows, selected, .. }) => target.hold(table, *sorted, *follows, *selected),
+            _ => self.show(node),
         }
     }
 
@@ -734,9 +797,10 @@ impl Native {
                 keep(&editor, &target);
                 Native::Editor(editor, scroll)
             }
-            Show::Table { titles, rows, movable, .. } => {
+            Show::Table { titles, rows, movable, sorted, follows, selected, .. } => {
                 let (table, target, scroll) = table(id, item, titles, *rows, mtm);
                 target.ivars().movable.set(*movable);
+                target.hold(&table, *sorted, *follows, *selected);
                 Native::Table(table, target, scroll)
             }
             Show::Outline { lines } => {
@@ -779,8 +843,14 @@ pub(crate) fn keep(object: &AnyObject, target: &AnyObject) {
     }
 }
 
+/// The app's own number of the column that has a table's arrow, and whether that points down.
+pub(crate) fn arrow(table: &NSTableView) -> Option<(usize, bool)> {
+    let first = table.sortDescriptors().firstObject()?;
+    Some((first.key()?.to_string().parse().ok()?, !first.ascending()))
+}
+
 fn table(id: u32, item: u32, titles: &[String], rows: usize, mtm: MainThreadMarker) -> (Retained<NSTableView>, Retained<Target>, Retained<NSScrollView>) {
-    let table = NSTableView::new(mtm);
+    let table = Retained::into_super(Table::new(id, item, mtm));
     for (index, title) in titles.iter().enumerate() {
         let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &NSString::from_str(&index.to_string()));
         column.setTitle(&NSString::from_str(title));
@@ -799,6 +869,8 @@ fn table(id: u32, item: u32, titles: &[String], rows: usize, mtm: MainThreadMark
     unsafe {
         table.setDelegate(Some(ProtocolObject::from_ref(&*target)));
         table.setDataSource(Some(ProtocolObject::from_ref(&*target)));
+        table.setTarget(Some(&target));
+        table.setDoubleAction(Some(sel!(openRow:)));
     }
     keep(&table, &target);
 

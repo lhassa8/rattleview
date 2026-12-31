@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::path::{Path, PathBuf};
 
 use objc2::MainThreadOnly;
-use objc2_app_kit::{NSAccessibility, NSControl, NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding, NSTextInputClient, NSTextView};
+use objc2_app_kit::{NSAccessibility, NSControl, NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding, NSTableView, NSTextInputClient, NSTextView};
 use objc2_foundation::{NSIndexSet, NSNotFound, NSPoint, NSRange, NSRect, NSString};
 use rattleview::{Event, Show, Step};
 
@@ -37,6 +37,12 @@ impl Driver {
         pane.unwrap_or_else(|| self.shell.main.clone()).window.firstResponder().and_then(|r| r.downcast::<NSTextView>().ok())
     }
 
+    /// The table that has the keys, if one does.
+    fn table_in_use(&self) -> Option<objc2::rc::Retained<NSTableView>> {
+        let pane = self.typing_in.borrow().clone().filter(|pane| self.shell.panes().iter().any(|p| Rc::ptr_eq(p, pane)))?;
+        pane.window.firstResponder()?.downcast::<NSTableView>().ok()
+    }
+
     /// A control's place in the window.
     fn frame(&self, id: u32, item: u32) -> Option<NSRect> {
         let view = self.shell.native(id, item)?.outer()?;
@@ -55,7 +61,8 @@ impl Driver {
         let native = |id: &u32, item: &u32| self.shell.native(*id, *item);
         let done = |done: bool, why: &str| (done, if done { String::new() } else { why.to_string() });
         if let Step::Click { id, item } | Step::Focus { id, item } | Step::SelectRow { id, item, .. } | Step::PickLine { id, item, .. }
-            | Step::Slide { id, item, .. } | Step::PickChoice { id, item, .. } | Step::Draw { id, item, .. } | Step::Press { id, item, .. } = step
+            | Step::Slide { id, item, .. } | Step::PickChoice { id, item, .. } | Step::Draw { id, item, .. } | Step::Press { id, item, .. }
+            | Step::OpenRow { id, item, .. } | Step::SortBy { id, item, .. } = step
             && let Some(pane) = self.shell.pane_of(*id, *item)
         {
             // As a click has it. The app may not be in front during checks, and then AppKit doesn't say.
@@ -121,6 +128,21 @@ impl Driver {
                     }
                 }
                 done(view.is_some(), "no field or editor has the caret")
+            }
+            Step::Return if self.table_in_use().is_some() => {
+                done(self.table_in_use().is_some_and(|table| crate::tables::press_return(&table)), "the table doesn't take keys")
+            }
+            Step::OpenRow { id, item, row } => {
+                let (Some(Native::Table(table, ..)), Some(pane)) = (native(id, item), self.shell.pane_of(*id, *item)) else { return done(false, "no such table") };
+                self.typing_in.replace(Some(pane));
+                done(crate::tables::open_row(&table, *row), "no such row")
+            }
+            Step::SortBy { id, item, column } => {
+                let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
+                if table.tableColumns().iter().any(|column| column.sortDescriptorPrototype().is_none()) {
+                    return done(false, "its titles can't be clicked: give the table `.sorted(column, down)`");
+                }
+                done(crate::tables::click_title(&table, *column), "no such column")
             }
             Step::Return => {
                 let view = self.caret();
@@ -387,6 +409,16 @@ impl Driver {
                     _ => None,
                 };
                 (now == Some(*rows as isize), format!("{now:?}"))
+            }
+            Step::Selected { id, item, row } => {
+                let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
+                let now = usize::try_from(table.selectedRow()).ok();
+                (now == *row, format!("{now:?}"))
+            }
+            Step::SortedBy { id, item, column, down } => {
+                let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
+                let now = crate::views::arrow(&table);
+                (now == Some((*column, *down)), format!("{now:?}"))
             }
             Step::Cell { id, item, row, column, text } => {
                 let shown = match native(id, item) {

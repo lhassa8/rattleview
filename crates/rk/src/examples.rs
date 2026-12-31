@@ -14,6 +14,7 @@ const EXAMPLES: &[Example] = &[
     example!("countdown", "a timer", "lib.rt"),
     example!("todo", "three files, opening and saving, dropping files, moving rows, old saved data", "lib.rt", "file.rt", "checks.rt"),
     example!("spending", "tables whose rows move, sums of money, two files", "lib.rt", "money.rt"),
+    example!("books", "a table to search and sort, whose rows open in windows, in three files", "lib.rt", "list.rt", "checks.rt"),
     example!("notes", "an outline beside a text editor, and more windows", "lib.rt"),
     example!("diary", "days and pictures", "lib.rt"),
     example!("sketch", "a drawing that takes the mouse and the keys, undo, sliders", "lib.rt"),

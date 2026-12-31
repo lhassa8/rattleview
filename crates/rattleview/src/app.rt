@@ -66,6 +66,10 @@ pub enum Event {
     /// The user dropped a `movable_table`'s row elsewhere in it. Taken out and put in again, it is
     /// at `to`. That row is then the selected one, and a `Select` for it comes next.
     MoveRow { id: u32, item: u32, row: usize, to: usize },
+    /// The user double-clicked a table's row, or pressed Return with it selected.
+    OpenRow { id: u32, item: u32, row: usize },
+    /// The user clicked the title of a `sorted` table's column, which can be the one it's sorted by.
+    SortBy { id: u32, item: u32, column: usize },
 }
 
 #[derive(Clone, PartialEq, Debug, Drop)]

@@ -18,9 +18,13 @@ pub enum Step {
     /// Types as an input method does, as for Japanese: it shows each of these where the caret is,
     /// in place of the one before, and the last is what stays.
     Compose { texts: Vec<String> },
-    /// Return, where the caret is.
+    /// Return, where the caret is, or in the table that `OpenRow` clicked.
     Return,
     SelectRow { id: u32, item: u32, row: usize },
+    /// Double-clicks a table's row, with the mouse's own events. A `Return` after it goes to the table.
+    OpenRow { id: u32, item: u32, row: usize },
+    /// Clicks the title of a table's column, with the mouse's own events. The table has to be `sorted`.
+    SortBy { id: u32, item: u32, column: usize },
     PickLine { id: u32, item: u32, line: u32 },
     /// Puts a slider's knob at a value.
     Slide { id: u32, item: u32, value: u32 },
@@ -98,6 +102,10 @@ pub enum Step {
     Caret { id: u32, item: u32, after: usize },
     /// A table's or an outline's number of rows, as AppKit has it.
     Rows { id: u32, item: u32, rows: usize },
+    /// The table's selected row, or none.
+    Selected { id: u32, item: u32, row: Option<usize> },
+    /// The column that has the arrow, and whether it points down.
+    SortedBy { id: u32, item: u32, column: usize, down: bool },
     /// What a table shows in a row's column.
     Cell { id: u32, item: u32, row: usize, column: usize, text: String },
     /// The first view is above the other, in the same window.

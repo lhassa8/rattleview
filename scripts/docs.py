@@ -25,7 +25,7 @@ exported = re.findall(r"^pub use crate::(app|check|draw|json|time|view|web)::(?:
 for module, several, one in exported:
     text = (kit / f"{module}.rt").read_text()
     for name in (several or one).split(", "):
-        if name in ("Node", "Show", "Shape", "Line", "Item"):        # What the functions make. An app has no need of their names.
+        if name in ("Node", "Show", "Shape", "Line", "Item", "Sorted"):        # What the functions make. An app has no need of their names.
             continue
         need(name, module)
         enum = re.search(rf"^pub enum {name} \{{\n(.*?)^\}}", text, re.M | re.S)
