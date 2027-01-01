@@ -426,6 +426,18 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `books` has a narrow year and a narrow column of boxes, and `Step::Wide` measures them. `scripts/checks/cells` changes a width while it runs, and the column beside it stays as it was.
 
+### A toolbar. Done January 1, 2027
+
+- A Mac app with more than a handful of commands has a toolbar, and an app without one has to spend a row of its window on buttons. It was the plainest thing missing next to the Mac's own apps.
+- It is one more answer of the app, as its menus are: `toolbar(window)` gives the buttons for that window now, and the shell makes the real toolbar agree. Whether a button can be clicked is part of the answer, so the shell turns off AppKit's own asking around.
+- A click is `Event::Click` with the button's `id`, which is what a menu item sends. Most toolbar buttons have a menu item that does the same, and the app then handles both in one place.
+- A button is a symbol with a name. The name is the tooltip and what VoiceOver says, and it shows in place of a symbol that is missing. There are no pictures of the app's own, no menus under a button, and no search field in the toolbar yet.
+- AppKit knows a button by a name, which here is its `id`. The second button with an `id` that the toolbar has already is left out. Buttons that stay are changed in place, so one that is under the mouse doesn't flicker when its neighbor is disabled.
+- Users can't customize it. What they moved would have to be kept and matched with what the app says next, and few people do it.
+- Every toolbar has a name that no other one of the run has. AppKit takes toolbars with the same name for one, so a button that was taken from one window's toolbar went from another window's too, and the app stopped when that one had fewer buttons. `rk shake` found this within a few hundred steps. For the same reason a window keeps its one toolbar while it shows none, and puts it back on later.
+
+**Check:** `scripts/checks/tools` has buttons that come and go, a button that changes its name, one without a symbol, one with an `id` used twice, no toolbar at all, and a second window with a toolbar of its own. `books` prints from its toolbar. `rk shake` clicks toolbar buttons at random and compares each window's toolbar with what the app says. With one name for all toolbars, the app stops in the steps that change a toolbar while a second window is open.
+
 ### Columns as the user left them. Done January 1, 2027
 
 - A user who drags a table's columns into an order and to widths that suit their data expects to find them so tomorrow. It's the same wish as for a window's frame, and the shell grants it the same way: in a file of its own, `columns.txt`, next to the app's data. Apps do nothing for it.

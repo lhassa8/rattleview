@@ -1,0 +1,165 @@
+//! Toolbars: buttons that come and go, that can't be clicked for a while, that change what they're called, and a
+//! second window with a toolbar of its own. This is here for `scripts/gate.sh`, and it isn't proved.
+
+#![total(derives)]
+
+use rattleview::{App, Event, Extra, Step, Tool, View, Window, button, column, extra, text, tool, tool_space};
+
+const ADD: u32 = 1;
+const DELETE: u32 = 2;
+const MORE: u32 = 3;
+const NONE: u32 = 4;
+const OPEN: u32 = 5;
+const CLOSE: u32 = 6;
+const NAMED: u32 = 7;
+const SECOND: u32 = 9;
+
+#[derive(Drop)]
+pub struct Tools {
+    count: u32,
+    /// Whether the toolbar has its longer set of buttons, or none at all.
+    more: bool,
+    none: bool,
+    open: bool,
+    heard: String,
+}
+
+pub type Main = Tools;
+
+#[total]
+fn shows(text: &str) -> Step {
+    Step::Shows { text: text.to_string() }
+}
+
+#[total]
+fn tools(window: &str, titles: &[&str]) -> Step {
+    let mut all = Vec::new();
+    for title in titles.iter() {
+        all.push(title.to_string());
+    }
+    Step::Tools { window: window.to_string(), titles: all }
+}
+
+impl App for Tools {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Tools".to_string(), width: 420, height: 160 }
+    }
+
+    #[total]
+    fn new() -> Tools {
+        Tools { count: 0, more: false, none: false, open: false, heard: "nothing".to_string() }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Click { id: ADD, .. } => {
+                self.count = self.count.saturating_add(1);
+                self.heard = "added".to_string();
+            }
+            Event::Click { id: DELETE, .. } => {
+                self.count = self.count.saturating_sub(1);
+                self.heard = "deleted".to_string();
+            }
+            Event::Click { id: MORE, .. } => self.more = !self.more,
+            Event::Click { id: NONE, .. } => self.none = !self.none,
+            Event::Click { id: OPEN, .. } => self.open = true,
+            Event::Click { id: CLOSE, .. } | Event::Close { window: SECOND } => self.open = false,
+            Event::Click { id: NAMED, .. } => self.heard = "named".to_string(),
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        column(vec![
+            text(format!("{} things, and heard {}", self.count, self.heard)),
+            button(MORE, "More", true),
+            button(NONE, "None", true),
+        ])
+    }
+
+    #[total]
+    fn windows(&self) -> Vec<Extra> {
+        if self.open { vec![extra(SECOND, "Second", 300, 120, text("The second window".to_string()))] } else { Vec::new() }
+    }
+
+    #[total]
+    fn toolbar(&self, window: Option<u32>) -> Vec<Tool> {
+        match window {
+            Some(_) => vec![tool(CLOSE, "Close It", "xmark", true)],
+            None if self.none => Vec::new(),
+            None => {
+                // What can't be deleted is nothing. The button says how many there are, once there are several.
+                let delete = tool(DELETE, if self.count > 1 { "Delete One" } else { "Delete" }, "trash", self.count > 0);
+                let mut all = vec![tool(ADD, "Add", "plus", true), delete];
+                if self.more {
+                    all.push(tool_space());
+                    // A button without a symbol shows its title. One with a symbol that Apple doesn't have does too.
+                    all.push(tool(NAMED, "Named", "", true));
+                    all.push(tool(OPEN, "Open", "no.such.symbol.anywhere", !self.open));
+                    // An id that another button has already: AppKit knows a button by it, so this one isn't there.
+                    all.push(tool(ADD, "Add Again", "plus.circle", true));
+                }
+                all
+            }
+        }
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        vec![
+            // Only what can be clicked counts as there.
+            tools("Tools", &["Add"]),
+            Step::Tool { id: ADD },
+            shows("1 things, and heard added"),
+            tools("Tools", &["Add", "Delete"]),
+            // The same button, with other words.
+            Step::Tool { id: ADD },
+            tools("Tools", &["Add", "Delete One"]),
+            Step::Tool { id: DELETE },
+            Step::Tool { id: DELETE },
+            shows("0 things, and heard deleted"),
+            tools("Tools", &["Add"]),
+            // More buttons, after room that takes up the rest. The one with the same id as another isn't one.
+            Step::Click { id: MORE, item: 0 },
+            tools("Tools", &["Add", "Named", "Open"]),
+            Step::Tool { id: NAMED },
+            shows("0 things, and heard named"),
+            // A second window has a toolbar of its own, and the first one's button for it can't be clicked meanwhile.
+            Step::Tool { id: OPEN },
+            Step::Windows { titles: vec!["Tools".to_string(), "Second".to_string()] },
+            tools("Second", &["Close It"]),
+            tools("Tools", &["Add", "Named"]),
+            Step::Tool { id: CLOSE },
+            Step::Windows { titles: vec!["Tools".to_string()] },
+            tools("Tools", &["Add", "Named", "Open"]),
+            // No toolbar at all, and then the short one again.
+            Step::Click { id: NONE, item: 0 },
+            tools("Tools", &[]),
+            Step::Click { id: MORE, item: 0 },
+            Step::Click { id: NONE, item: 0 },
+            tools("Tools", &["Add"]),
+            // Other buttons again, in a toolbar that was gone for a while, and in a window that was closed.
+            Step::Click { id: MORE, item: 0 },
+            tools("Tools", &["Add", "Named", "Open"]),
+            Step::Tool { id: OPEN },
+            tools("Second", &["Close It"]),
+            // Each window's toolbar is its own: buttons that go from one leave the other alone.
+            Step::Click { id: MORE, item: 0 },
+            tools("Tools", &["Add"]),
+            tools("Second", &["Close It"]),
+            Step::Click { id: MORE, item: 0 },
+            tools("Tools", &["Add", "Named"]),
+            Step::Tool { id: CLOSE },
+            Step::Click { id: MORE, item: 0 },
+            tools("Tools", &["Add"]),
+            Step::Tool { id: ADD },
+            // It's there again in the next run, as what the app says then.
+            Step::Reopen,
+            tools("Tools", &["Add"]),
+            shows("0 things, and heard nothing"),
+        ]
+    }
+}

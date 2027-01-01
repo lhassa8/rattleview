@@ -149,6 +149,11 @@ impl Driver {
         if let Some(title) = random.pick(&offered).filter(|_| chooses) {
             return Step::Choose { title: title.clone() };
         }
+        // A button of a toolbar, in any window.
+        let tools: Vec<u32> = self.shell.panes().iter().flat_map(|pane| pane.bar.real()).filter(|(_, _, enabled)| *enabled).map(|(id, ..)| id).collect();
+        if let Some(id) = random.pick(&tools).filter(|_| random.below(12) == 0) {
+            return Step::Tool { id: *id };
+        }
         match random.below(40) {
             0 => return Step::Reopen,
             1 => {
@@ -321,6 +326,11 @@ impl Driver {
             }
             if let Some(wrong) = self.view_differs(&pane.natives.borrow(), &pane.shown.borrow(), view) {
                 return Some(wrong);
+            }
+            // Its toolbar's buttons, from the left: which they are, what they're called, and which can be clicked.
+            let wanted: Vec<(u32, String, bool)> = crate::toolbar::buttons(&self.shell.toolbar(id)).into_iter().filter(|tool| !tool.title.is_empty() || !tool.symbol.is_empty()).map(|tool| (tool.id, tool.title, tool.enabled)).collect();
+            if pane.bar.real() != wanted {
+                return Some(format!("the toolbar of window {id:?} has {:?}, and should have {wanted:?}", pane.bar.real()));
             }
         }
         None

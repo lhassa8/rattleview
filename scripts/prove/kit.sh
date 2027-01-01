@@ -85,6 +85,7 @@ if [[ " ${apps[*]} " = *" books "* ]]; then
   start refused books partial_opens '`Books::opens` lets it run forever or panic' '/fn opens/{x;s/.*//;x;}; /#\[total\]/{N;/fn opens/s/ *#\[total\]\n//;}'
   start refused books no_such_column 'invariant_of' 's/self.column = saved.column.min(3);/self.column = saved.column;/'
   start refused books partial_mark '`Books::mark` lets it run forever or panic' '/fn mark(/{x;s/.*//;x;}; /#\[total\]/{N;/fn mark(/s/ *#\[total\]\n//;}'
+  start refused books partial_toolbar '`Books::toolbar` lets it run forever or panic' '/fn toolbar(/{x;s/.*//;x;}; /#\[total\]/{N;/fn toolbar(/s/ *#\[total\]\n//;}'
 fi
 for it in "${jobs[@]}"; do wait "$it" || bad=1; done
 rm -rf "$LOGS"

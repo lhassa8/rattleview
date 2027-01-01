@@ -23,6 +23,7 @@ Import everything on this page from `rattleview` by name. `src/lib.rt` starts wi
 | `fn status(&self) -> Option<Status>` | its item at the right of the menu bar: see [Menus](#menus-the-menu-bar-and-windows) | nothing |
 | `fn dialog(&self) -> Option<Dialog>` | the dialog to show, until this returns `None` | none |
 | `fn fetches(&self) -> Vec<Fetch>` | the requests the app is waiting on: see [The network](#the-network) | no requests |
+| `fn toolbar(&self, window: Option<u32>) -> Vec<Tool>` | the buttons in a window's toolbar, beside its title. `None` is the first window | no toolbar |
 | `fn drops(&self, window: Option<u32>) -> Drops` | what can be dropped on a window. `None` is the first one | `Drops::Nothing` |
 | `fn copies(&self, id: u32, item: u32) -> Option<String>` | the text that a click on this button or menu item copies to the clipboard | nothing is copied |
 | `fn opens(&self, id: u32, item: u32) -> Option<String>` | the address that a click on it opens in the browser. It has to start with `https://`, `http://` or `mailto:` | nothing opens |
@@ -224,6 +225,7 @@ For files dropped on a window, `drops` returns `Drops::Nothing`, `Drops::Text { 
 ## Menus, the menu bar and windows
 
 - `menu(title, items)`, `item(id, title, key, enabled)`, `separator()`. `key` is the ⌘ shortcut: `"n"` for ⌘N, `"N"` for ⇧⌘N, or `""` for none.
+- `tool(id, title, symbol, enabled)` makes a `Tool`, a button for a window's toolbar, and `tool_space()` makes the flexible room that pushes the buttons after it to the far end. A click sends `Click` with the button's `id`, as a menu item does, so one handler serves both. The button shows its SF Symbol, and `title` is its tooltip and VoiceOver name. With `""` for the symbol it shows the title instead. Give each button of a toolbar its own `id`. Return the buttons from `toolbar` every time, with `enabled` as it is now. Return an empty `Vec` for a window without a toolbar.
 - `status(symbol, title, words, items)` makes a `Status` for the right side of the menu bar: an SF Symbol, a short title (either of these can be `""`), a VoiceOver name, and a menu of `item`s that send `Click`. The kit adds Open and Quit. The app then lives in the menu bar: it isn't in the Dock, it starts without a window, and closing its window doesn't quit it. To show it in the Dock too, use `Status { symbol, title, words, items, dock: true }`.
 - `extra(id, title, width, height, view)` makes a window for `windows`. No two windows can have a control with the same `id` and `item`.
 
@@ -259,6 +261,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `OpenRow { id, item, row }` | double-clicks a row in a table, beside any text that is `.editable`. A `Return` right after it goes to the table |
 | `SortBy { id, item, column }` | clicks a column title |
 | `Mark { id, item, row, column }` | clicks the checkbox in a table cell |
+| `Tool { id }` | clicks the toolbar button with that `id`, in whichever window has it |
 | `DragColumn { id, item, column, points }`, `MoveColumn { id, item, column, to }` | makes a table column that wide, or moves it to place `to` from the left, as the user does with the column's title. `column` is always your app's number for the column, wherever it is on screen |
 | `EditCell { id, item, row, column }` | double-clicks a cell of an `.editable` column. Its text is then selected, so `Type` replaces it, `Return` sends it to the app, and `Escape` leaves the cell as it was |
 | `Move { id, item, to }`, `MoveRow { id, item, row, to }` | drags a grip, or a table row |
@@ -287,6 +290,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Pages { pages }` | the dialog on screen is a `Pdf` or `Print` whose pages, made into a real PDF, are this many and of the paper's size |
 | `Prints { page, x, y, color }` | a page of that dialog, counting from 1, has this color at this point |
 | `Status { title }` | the app's text in the menu bar |
+| `Tools { window, titles }` | the toolbar buttons that can be clicked now, from the left, in the window with that title. A disabled button isn't listed |
 | `Picture { words }` | a picture or symbol with this description is showing, and its file exists |
 | `Called { id, item, words }` | the control's VoiceOver name |
 | `Tip { id, item, words }` | the words from `.tip`, or `""` if the control has none |

@@ -104,7 +104,7 @@ impl Driver {
         if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::Escape | Step::SelectRow { .. } | Step::SelectRows { .. } | Step::OpenRow { .. }
             | Step::SortBy { .. } | Step::RightClick { .. } | Step::PickLine { .. } | Step::Slide { .. } | Step::PickChoice { .. } | Step::Draw { .. }
             | Step::Press { .. } | Step::Close { .. } | Step::Answer { .. } | Step::File { .. } | Step::Print | Step::Drop { .. } | Step::DropWeb { .. } | Step::Move { .. }
-            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } | Step::PickDay { .. } | Step::Mark { .. } | Step::EditCell { .. } | Step::DragColumn { .. } | Step::MoveColumn { .. } = step
+            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } | Step::PickDay { .. } | Step::Mark { .. } | Step::EditCell { .. } | Step::DragColumn { .. } | Step::MoveColumn { .. } | Step::Tool { .. } = step
         {
             self.offered.take();
         }
@@ -560,6 +560,12 @@ impl Driver {
                 Some(Dialog::Pdf { .. } | Dialog::Print { .. }) => done(false, "pages count from 1"),
                 _ => done(false, "no question with pages"),
             },
+            Step::Tools { window, titles } => {
+                let pane = self.shell.panes().into_iter().find(|pane| pane.window.title().to_string() == *window);
+                let Some(pane) = pane else { return (false, "no such window".into()) };
+                let now: Vec<String> = pane.bar.real().into_iter().filter(|(_, _, enabled)| *enabled).map(|(_, title, _)| title).collect();
+                (now == *titles, format!("{now:?}"))
+            }
             Step::Status { title } => {
                 let now = self.shell.bar.title(self.shell.main.window.mtm());
                 (now.as_ref() == Some(title), format!("{now:?}"))
@@ -613,6 +619,15 @@ impl Driver {
                 let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
                 let now = crate::views::arrow(&table);
                 (now == Some((*column, *down)), format!("{now:?}"))
+            }
+            Step::Tool { id } => {
+                let mtm = self.shell.main.window.mtm();
+                let pane = self.shell.panes().into_iter().find(|pane| pane.bar.real().iter().any(|(other, _, enabled)| other == id && *enabled));
+                if let Some(pane) = &pane {
+                    // As a click has it.
+                    self.shell.used.set(pane.id);
+                }
+                done(pane.is_some_and(|pane| pane.bar.click(*id, mtm)), "no such button in a toolbar that can be clicked")
             }
             Step::DragColumn { id, item, column, points } => {
                 let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };

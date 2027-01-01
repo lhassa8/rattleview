@@ -13,7 +13,7 @@ use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint};
-use rattleview::{App, Dialog, Drops, Event, Extra, Fetch, Mark, Menu, Sound, Status, Time, View};
+use rattleview::{App, Dialog, Drops, Event, Extra, Fetch, Mark, Menu, Sound, Status, Time, Tool, View};
 
 mod canvas;
 mod cells;
@@ -38,6 +38,7 @@ mod status;
 mod steps;
 mod store;
 mod tables;
+mod toolbar;
 mod views;
 mod web;
 #[cfg(test)]
@@ -59,6 +60,7 @@ trait Core {
     fn save(&self) -> Option<String>;
     fn windows(&self) -> Vec<Extra>;
     fn drops(&self, window: Option<u32>) -> Drops;
+    fn toolbar(&self, window: Option<u32>) -> Vec<Tool>;
     fn timer(&self) -> Option<u32>;
     fn copies(&self, id: u32, item: u32) -> Option<String>;
     fn opens(&self, id: u32, item: u32) -> Option<String>;
@@ -110,6 +112,10 @@ impl<A: App> Core for A {
 
     fn drops(&self, window: Option<u32>) -> Drops {
         App::drops(self, window)
+    }
+
+    fn toolbar(&self, window: Option<u32>) -> Vec<Tool> {
+        App::toolbar(self, window)
     }
 
     fn timer(&self) -> Option<u32> {
@@ -222,7 +228,8 @@ impl Shell {
     /// Brings the windows up to date. No borrow of the app is held while
     /// AppKit runs, since a table asks for its cells whenever it likes.
     fn show(&self) {
-        let view = self.core.borrow().view();
+        let (view, tools) = (self.core.borrow().view(), self.core.borrow().toolbar(None));
+        self.main.bar.show(&self.main.window, &tools);
         self.main.show(view);
         self.show_extras();
         self.show_menus();
@@ -250,13 +257,17 @@ impl Shell {
         }
         for Extra { id, window, view } in wanted {
             let there = self.extras.borrow().iter().find(|p| p.id == Some(id)).cloned();
+            let tools = self.core.borrow().toolbar(Some(id));
             if let Some(pane) = there {
                 pane.set_title(&window.title);
+                pane.bar.show(&pane.window, &tools);
                 pane.show(view);
                 continue;
             }
             let pane = Rc::new(Pane::new(Some(id), &window, self.made.clone(), self.main.window.mtm()));
             self.extras.borrow_mut().push(pane.clone());
+            // Before the window is put where it was: a toolbar makes it higher.
+            pane.bar.show(&pane.window, &tools);
             pane.show(view);
             if !self.frames.put(Some(id), &pane.window, self.main.window.mtm()) {
                 // Below the title of the one before, as the Mac's own apps do.
@@ -348,6 +359,10 @@ impl Shell {
 
     pub(crate) fn drops(&self, window: Option<u32>) -> Drops {
         self.core.borrow().drops(window)
+    }
+
+    pub(crate) fn toolbar(&self, window: Option<u32>) -> Vec<Tool> {
+        self.core.borrow().toolbar(window)
     }
 
     fn save(&self) {

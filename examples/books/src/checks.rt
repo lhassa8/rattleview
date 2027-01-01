@@ -1,6 +1,6 @@
 //! What `rk check` does to the app.
 
-use crate::{ADD, AUTHOR, DELETE, DONE, LIST, LOOK_UP, READ, READ_COLUMN, SEARCH, TITLE, YEAR};
+use crate::{ADD, AUTHOR, DELETE, DONE, LIST, LOOK_UP, PRINT, READ, READ_COLUMN, SEARCH, TITLE, YEAR};
 use rattleview::{Color, Mark, Step};
 
 const FEW: &str = "sort\t0\tfalse\n1897\tDracula\tBram Stoker\n1813\tPride and Prejudice\tJane Austen\n1815\tEmma\tJane Austen\n1851\tMoby-Dick\tHerman Melville\n";
@@ -102,8 +102,11 @@ pub fn steps() -> Vec<Step> {
         shows("0 books"),
         Step::Called { id: LIST, item: 0, words: "Books".to_string() },
         Step::Enabled { id: DELETE, item: 0, enabled: false },
+        // Nothing to print yet, so the toolbar's buttons can't be clicked.
+        Step::Tools { window: "Books".to_string(), titles: Vec::new() },
         Step::OpenWith { saved: FEW.to_string() },
         shows("4 books"),
+        Step::Tools { window: "Books".to_string(), titles: vec!["Save as PDF".to_string(), "Print".to_string()] },
         sorted(0, false),
         row_is(0, "Dracula"),
         row_is(3, "Pride and Prejudice"),
@@ -278,7 +281,8 @@ pub fn steps() -> Vec<Step> {
         // thirteen books of three lines to a page, so 27 of them take three pages, and not one.
         Step::OpenWith { saved: long() },
         rows(27),
-        Step::Choose { title: "Print…".to_string() },
+        // From the toolbar this time.
+        Step::Tool { id: PRINT },
         Step::Pages { pages: 3 },
         Step::Prints { page: 3, x: 300, y: 108, color: Color::Faint },
         Step::Prints { page: 3, x: 300, y: 400, color: Color::Paper },

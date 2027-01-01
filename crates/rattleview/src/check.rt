@@ -46,6 +46,8 @@ pub enum Step {
     SortBy { id: u32, item: u32, column: usize },
     /// Clicks the checkbox in a table's cell.
     Mark { id: u32, item: u32, row: usize, column: usize },
+    /// Clicks the button with this `id` in a window's toolbar.
+    Tool { id: u32 },
     /// Makes a table's column this many points wide, as the user does by dragging the edge of its title.
     DragColumn { id: u32, item: u32, column: usize, points: u32 },
     /// Moves a table's column to another place among the columns, counted from 0 at the left, as the user does
@@ -131,6 +133,9 @@ pub enum Step {
     Pages { pages: usize },
     /// A page of that question, counted from 1, really has this color at this point.
     Prints { page: usize, x: i32, y: i32, color: Color },
+    /// The toolbar of the window with this title has buttons with these titles that can be clicked, from the left,
+    /// and no others that can. A window without a toolbar has none.
+    Tools { window: String, titles: Vec<String> },
     /// The menu bar shows this beside the app's symbol.
     Status { title: String },
     /// A button can be clicked, or not.

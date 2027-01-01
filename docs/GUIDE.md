@@ -166,6 +166,16 @@ The `words` argument describes the picture for VoiceOver and for `Step::Picture`
 
 Apart from files dropped on a window, this is the only way an app can read or write files.
 
+### A toolbar
+
+`toolbar` returns the buttons that sit beside a window's title. Each is an SF Symbol with a name, and a click sends the same `Click` as a menu item with that `id`, so the toolbar needs no events of its own. `examples/books` has two:
+
+```rattle
+            None => vec![tool(PDF, "Save as PDF", "arrow.down.doc", !self.shown.is_empty()), tool(PRINT, "Print", "printer", !self.shown.is_empty())],
+```
+
+`None` is the app's first window, and the other windows are asked by their `id`. Keep everything that is in the toolbar in a menu too: the menu bar is where people look for a command and its shortcut, and the toolbar is for the few they use all the time.
+
 ### Text of any length on a page
 
 `words` draws one line, however long the text is. `wrap(text, font, width)` breaks a text into lines that fit a width, and `line_height(font)` says how far down the next line goes. This is how `examples/books` puts a title or an author into its column:

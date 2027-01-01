@@ -6,7 +6,7 @@
 //! library's way to show a string matters.
 
 use myapp::Main;
-use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Mark, Menu, Node, Paper, Point, Shape, Shortcut, Show, Size, Sound, Status, Step, Time, View, apply, date, day_of, difference, iso, line_height, measure, place, wrap};
+use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Mark, Menu, Node, Paper, Point, Shape, Shortcut, Show, Size, Sound, Status, Step, Time, Tool, View, apply, date, day_of, difference, iso, line_height, measure, place, wrap};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;
@@ -293,6 +293,15 @@ impl Random {
     fn event(&mut self, app: &Main, view: &View, windows: &[Extra]) -> Event {
         if self.one_in(8) {
             return self.any();
+        }
+        // A button of a toolbar that can be clicked, in any window.
+        let mut tools = app.toolbar(None);
+        for extra in windows.iter() {
+            tools.extend(app.toolbar(Some(extra.id)));
+        }
+        tools.retain(|tool| tool.enabled && !(tool.title.is_empty() && tool.symbol.is_empty()));
+        if !tools.is_empty() && self.one_in(8) {
+            return Event::Click { id: tools[self.below(tools.len() as u64) as usize].id, item: 0 };
         }
         let fetches = app.fetches();
         if !fetches.is_empty() && self.one_in(3) {
@@ -855,6 +864,20 @@ impl Out {
         self.end();
     }
 
+    fn tools(&mut self, window: Option<u32>, tools: &[Tool]) {
+        self.word("toolbar");
+        if let Some(window) = window {
+            self.number(window as u64);
+        }
+        for tool in tools.iter() {
+            self.number(tool.id as u64);
+            self.text(&tool.title);
+            self.text(&tool.symbol);
+            self.yes(tool.enabled);
+        }
+        self.end();
+    }
+
     fn menus(&mut self, menus: &[Menu]) {
         self.word("menus");
         for menu in menus.iter() {
@@ -1317,6 +1340,17 @@ impl Out {
                 self.number(*column as u64);
                 self.number(*points as u64);
             }
+            Step::Tool { id } => {
+                self.word("tool");
+                self.number(*id as u64);
+            }
+            Step::Tools { window, titles } => {
+                self.word("tools");
+                self.text(window);
+                for title in titles.iter() {
+                    self.text(title);
+                }
+            }
             Step::DragColumn { id, item, column, points } => {
                 self.both("drag column", *id, *item);
                 self.number(*column as u64);
@@ -1424,6 +1458,10 @@ fn main() {
         windows = open;
         out.menus(&app.menus());
         out.status(&app.status());
+        out.tools(None, &app.toolbar(None));
+        for extra in windows.iter() {
+            out.tools(Some(extra.id), &app.toolbar(Some(extra.id)));
+        }
         out.fetches(&app.fetches());
         out.dialog(&app.dialog());
         for (name, what) in [("undoes", app.undoes()), ("redoes", app.redoes())] {

@@ -33,6 +33,8 @@ pub(crate) struct Pane {
     sizes: RefCell<Vec<Size>>,
     /// Counts the controls that are made, in all windows.
     made: Rc<Cell<usize>>,
+    /// The window's toolbar.
+    pub(crate) bar: crate::toolbar::Bar,
 }
 
 struct About {
@@ -120,7 +122,7 @@ impl Pane {
         let delegate: Retained<Delegate> = unsafe { msg_send![super(Delegate::alloc(mtm).set_ivars(About { id, typing: OnceCell::new() })), init] };
         window.setDelegate(Some(ProtocolObject::from_ref(&*delegate)));
         keep(&window, &delegate);
-        let pane = Pane { id, window, content, first: frame.size, shown: RefCell::new(rattleview::column(vec![])), natives: RefCell::default(), sizes: RefCell::default(), made };
+        let pane = Pane { id, window, content, first: frame.size, shown: RefCell::new(rattleview::column(vec![])), natives: RefCell::default(), sizes: RefCell::default(), made, bar: crate::toolbar::Bar::new(mtm) };
         pane.clear();
         pane
     }

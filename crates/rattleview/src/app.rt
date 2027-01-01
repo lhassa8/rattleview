@@ -129,6 +129,18 @@ pub struct Item {
     pub enabled: bool,
 }
 
+/// A button in a window's toolbar, which is beside the window's title. A click on it is an `Event::Click` with its
+/// `id`, as for a menu's item. Each button of a toolbar needs an `id` of its own.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Tool {
+    pub id: u32,
+    /// What the button does, in a word or two: for VoiceOver, and for whoever lets the mouse rest on it.
+    pub title: String,
+    /// One of Apple's SF Symbols, which is what the button shows. With none, it shows its title.
+    pub symbol: String,
+    pub enabled: bool,
+}
+
 /// What an app shows in the menu bar's right end. A click opens a menu of `items`, and those of the
 /// kit's own that open the first window and quit.
 #[derive(Clone, PartialEq, Debug, Drop)]
@@ -214,6 +226,13 @@ pub trait App: Drop {
     #[total]
     fn status(&self) -> Option<Status> {
         None
+    }
+
+    /// The buttons in the toolbar of one of `App::windows`, or of the first window, which is `None`. A window
+    /// with none has no toolbar.
+    #[total]
+    fn toolbar(&self, _window: Option<u32>) -> Vec<Tool> {
+        Vec::new()
     }
 
     /// The question to show now. It stays until it's answered or this is
@@ -311,6 +330,18 @@ pub fn item(id: u32, title: &str, key: &str, enabled: bool) -> Item {
 #[total]
 pub fn status(symbol: &str, title: &str, words: &str, items: Vec<Item>) -> Status {
     Status { symbol: symbol.to_string(), title: title.to_string(), words: words.to_string(), items, dock: false }
+}
+
+/// A toolbar's button with a symbol, such as "plus" or "trash".
+#[total]
+pub fn tool(id: u32, title: &str, symbol: &str, enabled: bool) -> Tool {
+    Tool { id, title: title.to_string(), symbol: symbol.to_string(), enabled }
+}
+
+/// Room between a toolbar's buttons, as much as there is: those after it are at the window's far end.
+#[total]
+pub fn tool_space() -> Tool {
+    Tool { id: 0, title: String::new(), symbol: String::new(), enabled: false }
 }
 
 #[total]

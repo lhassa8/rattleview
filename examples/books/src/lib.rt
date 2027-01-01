@@ -9,7 +9,7 @@ pub mod pages;
 
 use crate::list::{Book, digits, read, shown, write};
 use crate::pages::pages;
-use rattleview::{App, Color, Dialog, Event, Extra, Font, Item, Mark, Menu, Step, View, Window, button, column, encoded, extra, field, item, menu, row, search_field, separator, space, styled, table, text, toggle};
+use rattleview::{App, Color, Dialog, Event, Extra, Font, Item, Mark, Menu, Step, Tool, View, Window, button, column, encoded, extra, field, item, menu, row, search_field, separator, space, styled, table, text, toggle, tool};
 
 pub const SEARCH: u32 = 1;
 pub const LIST: u32 = 2;
@@ -357,6 +357,15 @@ impl App for Books {
             item(PRINT, "Print…", "p", true),
         ];
         vec![menu("File", items)]
+    }
+
+    /// The list's own window has buttons for what goes out of the app. A book's window has none.
+    #[total]
+    fn toolbar(&self, window: Option<u32>) -> Vec<Tool> {
+        match window {
+            Some(_) => Vec::new(),
+            None => vec![tool(PDF, "Save as PDF", "arrow.down.doc", !self.shown.is_empty()), tool(PRINT, "Print", "printer", !self.shown.is_empty())],
+        }
     }
 
     /// The books that the table shows, in its order, on paper.
