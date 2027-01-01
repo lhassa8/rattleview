@@ -19,6 +19,7 @@ mod canvas;
 mod cells;
 pub mod checks;
 mod clock;
+mod columns;
 mod dates;
 mod dialogs;
 mod drags;
@@ -144,6 +145,7 @@ pub(crate) struct Shell {
     store: store::Store,
     clock: clock::Clock,
     pub(crate) frames: frames::Frames,
+    pub(crate) columns: columns::Columns,
     /// The time that the app knows.
     time: Cell<Time>,
     pub(crate) pictures: pictures::Pictures,
@@ -352,6 +354,7 @@ impl Shell {
         let text = self.core.borrow().save();
         self.store.save(text);
         self.frames.save();
+        self.columns.save();
     }
 
     /// Quits the app, as far as it can tell, and opens it again.
@@ -376,6 +379,7 @@ impl Shell {
         // The window is still there, so this is noted as if the user did it, until what was saved is read.
         self.main.center();
         self.frames.load();
+        self.columns.load();
         self.put_main();
         self.show();
         self.draining.set(false);
@@ -384,6 +388,7 @@ impl Shell {
     /// For checks: opens the app again as it is the very first time.
     pub(crate) fn forget(&self) {
         self.store.forget();
+        self.columns.forget();
         self.time.set(checks::START);
         self.reopen();
     }
@@ -480,12 +485,14 @@ fn open<A: App + 'static>(store: store::Store, clock: clock::Clock, pictures: &s
     let made = Rc::new(Cell::new(0));
     let pictures = pictures::Pictures::new(pictures, store.pictures());
     let frames = frames::Frames::at(store.windows());
+    let columns = columns::Columns::at(store.columns());
     let shell = Rc::new(Shell {
         core: RefCell::new(core),
         make,
         store,
         clock,
         frames,
+        columns,
         time: Cell::new(time),
         pictures,
         main: Rc::new(Pane::new(None, &A::window(), made.clone(), mtm)),

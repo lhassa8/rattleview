@@ -240,19 +240,33 @@ impl Driver {
                     some.dedup();
                     Step::SelectRows { id, item, rows: some }
                 }
+                // The edge of a column's title, or the title itself.
+                Show::Table { titles, .. } if !titles.is_empty() && random.below(10) == 0 => {
+                    let column = random.below(titles.len());
+                    if random.below(2) == 0 { Step::DragColumn { id, item, column, points: 12 + random.below(400) as u32 } } else { Step::MoveColumn { id, item, column, to: random.below(titles.len()) } }
+                }
                 Show::Table { rows, titles, .. } if *rows > 0 && random.below(4) == 0 && !self.checkboxes(&native, id, titles.len()).is_empty() => {
                     let boxes = self.checkboxes(&native, id, titles.len());
                     let Some((row, column)) = random.pick(&boxes) else { continue };
                     Step::Mark { id, item, row: *row, column: *column }
                 }
                 Show::Table { rows, titles, editable, .. } if *rows > 0 && random.below(4) == 0 && editable.iter().take(titles.len()).any(|can| *can) => {
-                    let columns: Vec<usize> = editable.iter().take(titles.len()).enumerate().filter(|(_, can)| **can).map(|(column, _)| column).collect();
+                    // Where the user left the column wide enough for some of its text to show, and to click on.
+                    let columns: Vec<usize> = editable.iter().take(titles.len()).enumerate().filter(|(column, can)| **can && roomy(&native, *column)).map(|(column, _)| column).collect();
                     let Some(column) = random.pick(&columns) else { continue };
                     Step::EditCell { id, item, row: random.below(*rows), column: *column }
                 }
                 Show::Table { titles, sorted: Some(_), .. } if !titles.is_empty() && random.below(3) == 0 => Step::SortBy { id, item, column: random.below(titles.len()) },
                 // A double click opens a row where it isn't for a cell's text.
                 Show::Table { rows, titles, editable, .. } if *rows > 0 && random.below(3) == 0 && editable.iter().filter(|can| **can).count() < titles.len() => {
+                    // Beside text that can be changed, the click is on the first column without such text.
+                    let beside = match &native {
+                        Some(Native::Table(table, target, _)) if editable.iter().any(|can| *can) => target.first_edited(table, false).and_then(|place| table.tableColumns().iter().nth(place as usize)),
+                        _ => None,
+                    };
+                    if beside.is_some_and(|column| column.width() < ROOMY) {
+                        continue;
+                    }
                     Step::OpenRow { id, item, row: random.below(*rows) }
                 }
                 Show::Table { rows, .. } if *rows > 0 => Step::SelectRow { id, item, row: random.below(*rows) },
@@ -432,6 +446,15 @@ impl Driver {
         }
         None
     }
+}
+
+/// A column this many points wide shows some of its cells' text, also after a checkbox.
+const ROOMY: f64 = 40.0;
+
+/// Whether the table's column with this number of the app's is that wide now.
+fn roomy(native: &Option<Native>, column: usize) -> bool {
+    let Some(Native::Table(table, ..)) = native else { return false };
+    table.tableColumns().iter().any(|native| native.identifier().to_string() == column.to_string() && native.width() >= ROOMY)
 }
 
 /// What a right click on the control offers, if that isn't what the app says: each item's title, and whether it can

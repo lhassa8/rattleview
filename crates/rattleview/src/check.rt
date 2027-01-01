@@ -46,6 +46,11 @@ pub enum Step {
     SortBy { id: u32, item: u32, column: usize },
     /// Clicks the checkbox in a table's cell.
     Mark { id: u32, item: u32, row: usize, column: usize },
+    /// Makes a table's column this many points wide, as the user does by dragging the edge of its title.
+    DragColumn { id: u32, item: u32, column: usize, points: u32 },
+    /// Moves a table's column to another place among the columns, counted from 0 at the left, as the user does
+    /// by dragging its title.
+    MoveColumn { id: u32, item: u32, column: usize, to: usize },
     /// Double-clicks a table's cell whose column is `editable`. Its text is then selected, so `Type` replaces it,
     /// `Return` sends it to the app and `Escape` leaves the cell as it was.
     EditCell { id: u32, item: u32, row: usize, column: usize },
@@ -164,6 +169,8 @@ pub enum Step {
     SortedBy { id: u32, item: u32, column: usize, down: bool },
     /// A table's column is this many points wide on the screen, give or take one.
     Wide { id: u32, item: u32, column: usize, points: u32 },
+    /// A table's columns from the left, as they are on the screen, each by the number that the app has for it.
+    Columns { id: u32, item: u32, order: Vec<usize> },
     /// What a table shows in a row's column.
     Cell { id: u32, item: u32, row: usize, column: usize, text: String },
     /// What a table really shows in that cell before its text: a checkbox that is on or off, a symbol, a picture,

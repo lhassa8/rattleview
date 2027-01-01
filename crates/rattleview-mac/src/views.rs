@@ -17,6 +17,7 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::canvas::Canvas;
+use crate::columns::Column;
 use crate::cells::{self, Marked};
 use crate::outline::{OutlineTarget, outline};
 use crate::drags::{self, Editor, Grip, Info};
@@ -136,6 +137,8 @@ pub(crate) struct TargetIvars {
     version: Cell<u64>,
     /// Set while a cell tells the app what the user typed in it.
     telling: Cell<bool>,
+    /// Set while the shell gives a table's columns their widths and places, which then aren't the user's doing.
+    placing: Cell<bool>,
     /// What can be taken back of the typing in an editor.
     typed: OnceCell<Retained<NSUndoManager>>,
 }
@@ -355,6 +358,16 @@ define_class!(
             column.and_then(|column| self.cell_view(table, column, row))
         }
 
+        #[unsafe(method(tableViewColumnDidResize:))]
+        fn column_resized(&self, notification: &NSNotification) {
+            self.columns_changed(notification);
+        }
+
+        #[unsafe(method(tableViewColumnDidMove:))]
+        fn column_moved(&self, notification: &NSNotification) {
+            self.columns_changed(notification);
+        }
+
         #[unsafe(method(tableViewSelectionDidChange:))]
         fn selection_did_change(&self, notification: &NSNotification) {
             if self.ivars().quiet.get() {
@@ -369,7 +382,7 @@ define_class!(
 
 impl Target {
     pub(crate) fn new(id: u32, item: u32, rows: usize, mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None), follows: Cell::new(false), several: Cell::new(false), widths: RefCell::default(), editable: RefCell::default(), version: Cell::new(0), telling: Cell::new(false), typed: OnceCell::new() });
+        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None), follows: Cell::new(false), several: Cell::new(false), widths: RefCell::default(), editable: RefCell::default(), version: Cell::new(0), telling: Cell::new(false), placing: Cell::new(false), typed: OnceCell::new() });
         // SAFETY: NSObject's init.
         unsafe { msg_send![super(this), init] }
     }
@@ -554,9 +567,11 @@ impl Target {
     }
 
     /// Gives each column the width that the app says, if that's another than it said before: a column that the user
-    /// dragged since stays as it is.
-    fn widen(&self, table: &NSTableView, widths: &[u32]) {
+    /// dragged since stays as it is. Whether any changed.
+    fn widen(&self, table: &NSTableView, widths: &[u32]) -> bool {
         let before = self.ivars().widths.replace(widths.to_vec());
+        let was_placing = self.ivars().placing.replace(true);
+        let mut changed = false;
         for column in table.tableColumns().iter() {
             let Ok(own) = column.identifier().to_string().parse::<usize>() else { continue };
             let (was, is) = (before.get(own).copied().unwrap_or(0), widths.get(own).copied().unwrap_or(0));
@@ -565,8 +580,60 @@ impl Target {
                 // AppKit keeps a column at least as wide as its least width, which is 10 points unless one is narrower.
                 column.setMinWidth(column.minWidth().min(width));
                 column.setWidth(width);
+                changed = true;
             }
         }
+        self.ivars().placing.set(was_placing);
+        changed
+    }
+
+    /// The user dragged the edge of a column's title, or the title to another place. AppKit says the same when a
+    /// window's new size gives the first column more or less room.
+    fn columns_changed(&self, notification: &NSNotification) {
+        if self.ivars().placing.get() {
+            return;
+        }
+        if let Some(table) = notification.object().and_then(|o| o.downcast::<NSTableView>().ok()) {
+            self.note_columns(&table);
+        }
+    }
+
+    /// Takes note of how wide the table's columns are and where, for the next run.
+    fn note_columns(&self, table: &NSTableView) {
+        let Some(shell) = shell() else { return };
+        let said = self.ivars().widths.borrow().clone();
+        let columns = table.tableColumns();
+        let columns = columns.iter().filter_map(|column| {
+            let own = column.identifier().to_string().parse::<usize>().ok()?;
+            Some(Column { own, width: column.width(), said: said.get(own).copied().unwrap_or(0) })
+        });
+        shell.columns.note((self.ivars().id, self.ivars().item), columns.collect());
+        crate::store::save_soon(&shell);
+    }
+
+    /// Puts a new table's columns where the user left them in an earlier run, and makes them as wide. A column
+    /// that the app gives another width than it did then is as wide as the app says.
+    fn put_columns(&self, table: &NSTableView) {
+        let known = shell().and_then(|shell| shell.columns.of((self.ivars().id, self.ivars().item), table.tableColumns().len()));
+        let Some(known) = known else { return };
+        let said = self.ivars().widths.borrow().clone();
+        let was_placing = self.ivars().placing.replace(true);
+        for (to, column) in known.iter().enumerate() {
+            let from = table.columnWithIdentifier(&NSString::from_str(&column.own.to_string()));
+            let Ok(to) = NSInteger::try_from(to) else { continue };
+            if from < 0 {
+                continue;
+            }
+            if from != to {
+                table.moveColumn_toColumn(from, to);
+            }
+            if said.get(column.own).copied().unwrap_or(0) == column.said {
+                let native = table.tableColumns().objectAtIndex(to as usize);
+                native.setMinWidth(native.minWidth().min(column.width));
+                native.setWidth(column.width);
+            }
+        }
+        self.ivars().placing.set(was_placing);
     }
 
     /// Has the table's titles, its arrow and its selected rows be as the app says. The user's click may have
@@ -866,7 +933,10 @@ impl Native {
                 target.ivars().editable.replace(editable.clone());
                 let others = target.ivars().version.replace(*version) != *version || target.ivars().rows.get() != *rows;
                 target.drop_typing(table, others);
-                target.widen(table, widths);
+                if target.widen(table, widths) {
+                    // What the user left is no longer all of it.
+                    target.note_columns(table);
+                }
                 target.reload(table, *rows, *movable);
                 target.hold(table, *sorted, *several && !*movable, *follows, selected);
             }
@@ -1190,6 +1260,7 @@ impl Native {
                 target.ivars().editable.replace(editable.clone());
                 target.ivars().version.set(*version);
                 target.widen(&table, widths);
+                target.put_columns(&table);
                 target.ivars().movable.set(*movable);
                 target.hold(&table, *sorted, *several && !*movable, *follows, selected);
                 Native::Table(table, target, scroll)

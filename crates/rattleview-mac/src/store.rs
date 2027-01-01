@@ -88,6 +88,11 @@ impl Store {
         Some(self.file.as_ref()?.with_file_name("windows.txt"))
     }
 
+    /// Where to keep how the user left the columns of tables.
+    pub(crate) fn columns(&self) -> Option<PathBuf> {
+        Some(self.file.as_ref()?.with_file_name("columns.txt"))
+    }
+
     /// What an earlier run saved.
     pub(crate) fn restore(&self) -> Option<String> {
         let file = self.file.as_ref()?;

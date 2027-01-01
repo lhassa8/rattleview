@@ -2,6 +2,7 @@
 
 ## Next
 
+- Tables remember how the user left their columns: the widths they dragged and the order they put them in are there again in the next run. Your app does nothing for it. A width that your app changes still wins over an older one of the user's. In checks, `Step::DragColumn` and `MoveColumn` do what the user does, and `Step::Columns` checks the order.
 - Text that wraps in a drawing or on a page. `wrap(text, font, width)` breaks a text into lines that fit, `measure(text, font)` says how wide a line is, and `line_height(font)` how far apart lines go. They are plain arithmetic on the widths of the Mac's fonts, so your code knows how many lines a text takes and can decide where a page ends. `rk example books` prints long titles on as many lines as they need.
 - Text in a table's cells that the user can change in place. Add `.editable(column)` to a table and handle the new `Event::EditCell`, which arrives with the new text when the user presses Return or Tab or clicks elsewhere. A double click on the cell starts it, or Return for the selected row, as in the Finder. `rk example spending` renames entries and changes amounts this way. In checks, `Step::EditCell` double-clicks a cell. In a table with such a column, Return no longer sends `OpenRow`. `Show::Table` has a new field for it, `editable`.
 

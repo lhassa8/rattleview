@@ -1317,6 +1317,22 @@ impl Out {
                 self.number(*column as u64);
                 self.number(*points as u64);
             }
+            Step::DragColumn { id, item, column, points } => {
+                self.both("drag column", *id, *item);
+                self.number(*column as u64);
+                self.number(*points as u64);
+            }
+            Step::MoveColumn { id, item, column, to } => {
+                self.both("move column", *id, *item);
+                self.number(*column as u64);
+                self.number(*to as u64);
+            }
+            Step::Columns { id, item, order } => {
+                self.both("columns", *id, *item);
+                for column in order.iter() {
+                    self.number(*column as u64);
+                }
+            }
             Step::Mark { id, item, row, column } => {
                 self.both("mark", *id, *item);
                 self.number(*row as u64);

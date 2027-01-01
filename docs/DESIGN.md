@@ -422,9 +422,19 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 - Every column was 160 points wide, and a fourth one no longer fit in a window of 600. A column of checkboxes made that plain, but any table of numbers had the same trouble.
 - `.wide(column, points)` is all there is. The first column still takes the room that is left, so an app names only the columns that should be narrow, or wide.
 - The user can drag a column's edge, and that stays. The shell sets a width only when the app gives another one than it gave before, so a view that says the same thing again and again doesn't undo the drag.
-- The widths aren't saved between runs, and neither is the order of columns that the user moved.
+- The widths weren't saved between runs at first, and neither was the order of columns that the user moved. They are now: see below.
 
 **Check:** `books` has a narrow year and a narrow column of boxes, and `Step::Wide` measures them. `scripts/checks/cells` changes a width while it runs, and the column beside it stays as it was.
+
+### Columns as the user left them. Done January 1, 2027
+
+- A user who drags a table's columns into an order and to widths that suit their data expects to find them so tomorrow. It's the same wish as for a window's frame, and the shell grants it the same way: in a file of its own, `columns.txt`, next to the app's data. Apps do nothing for it.
+- A table is known by its `id` and `item`, as its events are. If it has another number of columns than it had, what was kept is for another table and isn't used.
+- The rule for widths during a run holds across runs too: a column that the user dragged stays so until the app gives it another width than before. So each width is kept with what the app said of that column at the time, and the app's width wins when it says something else now. An app whose new version has other widths isn't stuck with the old ones.
+- AppKit reports a column's new width the same way whether the user dragged it or a window's new size gave the first column more room, so both are noted. That costs a line in a file.
+- In checks, `DragColumn` and `MoveColumn` set the width and the place directly, which is what a drag ends in. They don't go through the header's own tracking of the mouse.
+
+**Check:** `scripts/checks/cells` drags a column, moves another to the front, reopens and finds both, and its cells still show their own column's text. A width that the app changes in the next run wins. `rk shake` drags and moves columns at random in every app with a table, which found that a check's double click has to aim at a cell's text: in a column dragged narrow, the middle of the cell is its checkbox. With the columns not put back, or the app's new width not winning, the steps fail.
 
 ### Text that the user changes in a cell. Done January 1, 2027
 

@@ -359,7 +359,7 @@ The red button sends `Event::Close`, and the window stays open until you leave i
 
 Events don't say which window they came from, so no two windows can have a control with the same `id` and `item`. Dialogs appear on the window the user is working in.
 
-Windows remember their size and position between runs. The kit goes by the window's `id`, so always use the same one for the same content.
+Windows remember their size and position between runs, and tables remember the widths and the order of their columns. The kit goes by the window's `id` and the table's, so always use the same one for the same content.
 
 ## Saving data
 

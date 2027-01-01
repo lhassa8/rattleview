@@ -79,7 +79,7 @@ Six more are for tables:
 - `.selected(row)` takes an `Option<usize>` and keeps that row selected. Use it for any table whose rows can change order or be filtered, and store the selected item's own number instead of its row. Without it, the table keeps the same position selected, and after a search that could be a different item.
 - `.several()` lets the user select more than one row: with ⌘ or ⇧ and a click, with ⇧ and an arrow key, or with Edit > Select All. The table then sends `SelectRows` with all of them after each change, and never `Select`. Return opens a row only while exactly one is selected. A `movable_table` ignores it.
 - `.selected_rows(rows)` is `.selected` for such a table. It takes a `Vec<usize>` and keeps exactly those rows selected.
-- `.wide(column, points)` sets a column's width, which is 160 points otherwise. Use it for a narrow column of numbers or checkboxes, so that more columns fit. The first column takes whatever room is left, and the user can still drag any column's edge.
+- `.wide(column, points)` sets a column's width, which is 160 points otherwise. Use it for a narrow column of numbers or checkboxes, so that more columns fit. The first column takes whatever room is left, and the user can still drag any column's edge, or drag a title to reorder the columns. The kit remembers both for the next run, by the table's `id`. A width that the user set gives way when your app names a different width for that column than it did at the time.
 - `.editable(column)` lets the user change the text in that column's cells. A double click on a cell starts it, and so does Return, for the first such cell of the selected row, or a click on the text of a row that is already selected. Return, Tab or a click elsewhere then sends `EditCell` with the new text, and Escape leaves the cell alone. Store the text and change `version`. The cell shows what `cell` says afterward, so an app that stores nothing, or something else, has the last word. A double click anywhere else on the row still sends `OpenRow`, but Return no longer does. If `rows` or `version` changes while the user is typing in a cell, the typing is dropped: the row under it may be a different one by then.
 
 A table cell can show something before its text. Whenever the table asks for `cell`, it also asks for `mark`, which returns one of these:
@@ -259,6 +259,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `OpenRow { id, item, row }` | double-clicks a row in a table, beside any text that is `.editable`. A `Return` right after it goes to the table |
 | `SortBy { id, item, column }` | clicks a column title |
 | `Mark { id, item, row, column }` | clicks the checkbox in a table cell |
+| `DragColumn { id, item, column, points }`, `MoveColumn { id, item, column, to }` | makes a table column that wide, or moves it to place `to` from the left, as the user does with the column's title. `column` is always your app's number for the column, wherever it is on screen |
 | `EditCell { id, item, row, column }` | double-clicks a cell of an `.editable` column. Its text is then selected, so `Type` replaces it, `Return` sends it to the app, and `Escape` leaves the cell as it was |
 | `Move { id, item, to }`, `MoveRow { id, item, row, to }` | drags a grip, or a table row |
 | `Answer { title }` | picks an answer in the dialog on screen |
@@ -291,6 +292,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Tip { id, item, words }` | the words from `.tip`, or `""` if the control has none |
 | `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table's row count, or the text in one cell |
 | `Wide { id, item, column, points }` | the width a table's column has on screen, to within a point |
+| `Columns { id, item, order }` | the table's columns from left to right, by your app's numbers for them |
 | `Marked { id, item, row, column, mark }` | what a cell shows before its text: `Mark::Check { on }` for its checkbox, a symbol or a picture with its `words` and the symbol's color, or `Mark::None` |
 | `Selected { id, item, row }`, `SortedBy { id, item, column, down }` | a table's selected row, as an `Option<usize>`, or where its arrow is |
 | `SelectedRows { id, item, rows }` | all of a table's selected rows, from the first to the last |

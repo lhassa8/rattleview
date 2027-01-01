@@ -260,17 +260,22 @@ pub(crate) fn open_row(table: &NSTableView, row: usize) -> bool {
     row_of(table, row).is_some_and(|part| double_click(table, part))
 }
 
-/// For checks: double-clicks the cell of a row at this place among the columns, as the user has them.
+/// For checks: double-clicks the text in the cell of a row at this place among the columns, as the user has them.
+/// False if there is no such cell, or if none of its text shows: a column can be too narrow for more than its
+/// checkbox, which takes its own clicks.
 pub(crate) fn open_cell(table: &NSTableView, row: usize, place: isize) -> bool {
     if row_of(table, row).is_none() || place < 0 || place >= table.numberOfColumns() {
         return false;
     }
     table.scrollColumnToVisible(place);
-    // As much of the cell as shows, for a column that is wider than the window.
     let (cell, shows) = (table.frameOfCellAtColumn_row(place, row as isize), table.visibleRect());
-    let left = cell.origin.x.max(shows.origin.x);
-    let right = (cell.origin.x + cell.size.width).min(shows.origin.x + shows.size.width);
-    double_click(table, NSRect::new(NSPoint::new(left, cell.origin.y), NSSize::new((right - left).max(0.0), cell.size.height)))
+    // Where the text is in the cell, after what is before it.
+    let label = table.viewAtColumn_row_makeIfNecessary(place, row as isize, true).and_then(|view| crate::cells::label_of(&view));
+    let text = label.map_or(cell, |label| label.convertRect_toView(label.bounds(), Some(table)));
+    // As much of it as shows, for a column that is wider than the window or narrower than its cells.
+    let left = text.origin.x.max(cell.origin.x).max(shows.origin.x);
+    let right = (text.origin.x + text.size.width).min(cell.origin.x + cell.size.width).min(shows.origin.x + shows.size.width);
+    right - left >= 2.0 && double_click(table, NSRect::new(NSPoint::new(left, cell.origin.y), NSSize::new(right - left, cell.size.height)))
 }
 
 fn double_click(table: &NSTableView, part: NSRect) -> bool {

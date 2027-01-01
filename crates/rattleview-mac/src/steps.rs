@@ -104,7 +104,7 @@ impl Driver {
         if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::Escape | Step::SelectRow { .. } | Step::SelectRows { .. } | Step::OpenRow { .. }
             | Step::SortBy { .. } | Step::RightClick { .. } | Step::PickLine { .. } | Step::Slide { .. } | Step::PickChoice { .. } | Step::Draw { .. }
             | Step::Press { .. } | Step::Close { .. } | Step::Answer { .. } | Step::File { .. } | Step::Print | Step::Drop { .. } | Step::DropWeb { .. } | Step::Move { .. }
-            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } | Step::PickDay { .. } | Step::Mark { .. } | Step::EditCell { .. } = step
+            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } | Step::PickDay { .. } | Step::Mark { .. } | Step::EditCell { .. } | Step::DragColumn { .. } | Step::MoveColumn { .. } = step
         {
             self.offered.take();
         }
@@ -226,7 +226,7 @@ impl Driver {
                 // A double click on text that the user can change is for the text, so this one is beside it.
                 match (target.first_edited(&table, true), target.first_edited(&table, false)) {
                     (None, _) => done(crate::tables::open_row(&table, *row), "no such row"),
-                    (Some(_), Some(place)) => done(crate::tables::open_cell(&table, *row, place), "no such row"),
+                    (Some(_), Some(place)) => done(crate::tables::open_cell(&table, *row, place), "no such row, or the column beside the text is too narrow to click in"),
                     (Some(_), None) => done(false, "every column of this table is `editable`, so a double click is for a cell's text"),
                 }
             }
@@ -252,7 +252,7 @@ impl Driver {
                 let place = table.columnWithIdentifier(&NSString::from_str(&column.to_string()));
                 self.typing_in.replace(Some(pane));
                 if !crate::tables::open_cell(&table, *row, place) {
-                    return done(false, "no such cell");
+                    return done(false, "no such cell, or its column is too narrow to show any of its text");
                 }
                 done(self.caret().is_some(), "the text in this column's cells can't be changed: give the table `.editable(column)`")
             }
@@ -613,6 +613,31 @@ impl Driver {
                 let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
                 let now = crate::views::arrow(&table);
                 (now == Some((*column, *down)), format!("{now:?}"))
+            }
+            Step::DragColumn { id, item, column, points } => {
+                let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
+                let native = table.tableColumns().iter().find(|native| native.identifier().to_string() == column.to_string());
+                if let Some(native) = &native {
+                    let width = f64::from(*points).clamp(1.0, 10_000.0);
+                    native.setMinWidth(native.minWidth().min(width));
+                    // AppKit says that a column is as wide as this in the same way, whoever made it so.
+                    native.setWidth(width);
+                }
+                done(native.is_some(), "no such column")
+            }
+            Step::MoveColumn { id, item, column, to } => {
+                let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
+                let from = table.columnWithIdentifier(&NSString::from_str(&column.to_string()));
+                let there = from >= 0 && (*to as isize) < table.numberOfColumns();
+                if there && from != *to as isize {
+                    table.moveColumn_toColumn(from, *to as isize);
+                }
+                done(there, "no such column, or no such place")
+            }
+            Step::Columns { id, item, order } => {
+                let Some(Native::Table(table, ..)) = native(id, item) else { return (false, "no such table".into()) };
+                let now: Vec<usize> = table.tableColumns().iter().filter_map(|native| native.identifier().to_string().parse().ok()).collect();
+                (now == *order, format!("{now:?}"))
             }
             Step::Wide { id, item, column, points } => {
                 let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };

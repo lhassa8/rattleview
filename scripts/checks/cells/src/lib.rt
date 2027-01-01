@@ -179,6 +179,38 @@ impl App for Cells {
             // A double click on a row's text still opens the row.
             Step::OpenRow { id: LIST, item: 0, row: 4 },
             shows("opened 4"),
+            // How the user leaves the columns is how they are in the next run: as wide, and in the same order.
+            Step::Columns { id: LIST, item: 0, order: vec![0, 1, 2] },
+            Step::DragColumn { id: LIST, item: 0, column: 2, points: 120 },
+            // The first column takes the room that is left, whichever it is, so this one goes second.
+            Step::MoveColumn { id: LIST, item: 0, column: 2, to: 1 },
+            Step::Columns { id: LIST, item: 0, order: vec![0, 2, 1] },
+            Step::Wide { id: LIST, item: 0, column: 2, points: 120 },
+            // Each cell is still its own column's.
+            name(0, "Count"),
+            Step::Cell { id: LIST, item: 0, row: 0, column: 2, text: "Cover 0".to_string() },
+            check(0, true),
+            Step::Reopen,
+            Step::Columns { id: LIST, item: 0, order: vec![0, 2, 1] },
+            Step::Wide { id: LIST, item: 0, column: 2, points: 120 },
+            Step::Wide { id: LIST, item: 0, column: 1, points: 90 },
+            name(0, "Write"),
+            cover(0, true),
+            // A column that the user made wider stays so, as long as the app says of it what it said then.
+            Step::DragColumn { id: LIST, item: 0, column: 1, points: 100 },
+            Step::Reopen,
+            Step::Wide { id: LIST, item: 0, column: 1, points: 100 },
+            // The app says 40 now, and the user makes that 55. In the next run the app says 90 again, which is news.
+            Step::Click { id: SWAP, item: 0 },
+            Step::Wide { id: LIST, item: 0, column: 1, points: 40 },
+            Step::DragColumn { id: LIST, item: 0, column: 1, points: 55 },
+            Step::Wide { id: LIST, item: 0, column: 1, points: 55 },
+            Step::Reopen,
+            Step::Wide { id: LIST, item: 0, column: 1, points: 90 },
+            Step::Wide { id: LIST, item: 0, column: 2, points: 120 },
+            Step::Columns { id: LIST, item: 0, order: vec![0, 2, 1] },
+            Step::MoveColumn { id: LIST, item: 0, column: 1, to: 0 },
+            Step::Columns { id: LIST, item: 0, order: vec![1, 0, 2] },
         ]
     }
 }
