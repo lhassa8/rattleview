@@ -72,7 +72,7 @@ impl Driver {
         if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::SelectRow { .. } | Step::OpenRow { .. }
             | Step::SortBy { .. } | Step::RightClick { .. } | Step::PickLine { .. } | Step::Slide { .. } | Step::PickChoice { .. } | Step::Draw { .. }
             | Step::Press { .. } | Step::Close { .. } | Step::Answer { .. } | Step::File { .. } | Step::Drop { .. } | Step::DropWeb { .. } | Step::Move { .. }
-            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } = step
+            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo = step
         {
             self.offered.take();
         }
@@ -117,6 +117,11 @@ impl Driver {
             Step::Visited { url } => {
                 let now = crate::links::opened();
                 (now.as_ref() == Some(url), format!("{now:?}"))
+            }
+            Step::Undo | Step::Redo => done(menus::choose_back(*step == Step::Redo, self.shell.main.window.mtm()), "it can't be chosen in the Edit menu now"),
+            Step::Undoes { what } | Step::Redoes { what } => {
+                let now = menus::offers_back(matches!(step, Step::Redoes { .. }), self.shell.main.window.mtm());
+                (now == *what, format!("{now:?}"))
             }
             Step::Choose { title } if self.offered.borrow().is_some() => {
                 let menu = self.offered.take();

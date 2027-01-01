@@ -246,6 +246,7 @@ There are eleven, each between 90 and 560 lines, and all of them are proved. `rk
 | menu bar apps | |
 | HTTPS requests, and a proved JSON reader | |
 | copying text, opening web pages in the browser | |
+| undo and redo, for typing and for what your app does | |
 | dropping files and pictures on a window | |
 | timers, dates and times | |
 | saved data, with backups of the last ten days it changed | |

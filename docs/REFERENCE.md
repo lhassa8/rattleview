@@ -25,6 +25,8 @@ Import everything on this page from `rattleview` by name. `src/lib.rt` starts wi
 | `fn drops(&self, window: Option<u32>) -> Drops` | what can be dropped on a window. `None` is the first one | `Drops::Nothing` |
 | `fn copies(&self, id: u32, item: u32) -> Option<String>` | the text that a click on this button or menu item copies to the clipboard | nothing is copied |
 | `fn opens(&self, id: u32, item: u32) -> Option<String>` | the address that a click on it opens in the browser. It has to start with `https://`, `http://` or `mailto:` | nothing opens |
+| `fn undoes(&self) -> Option<String>` | what Edit > Undo takes back now, such as `"Delete"`, shown as "Undo Delete". `None` disables it | nothing to undo |
+| `fn redoes(&self) -> Option<String>` | the same for Edit > Redo | nothing to redo |
 | `fn timer(&self) -> Option<u32>` | milliseconds between ticks | no timer |
 | `fn save(&self) -> Option<String>` | the text to keep for the next run | nothing is saved |
 | `fn checks() -> Vec<Step>` | the steps `rk check` runs | `rk check` fails |
@@ -118,6 +120,7 @@ Two more are for tables:
 | `MoveRow { id, item, row, to }` | a table row was dragged: remove it from `row` and insert it at `to`. A `Select` for it follows, unless the table uses `.selected` |
 | `OpenRow { id, item, row }` | a table row was double-clicked, or Return was pressed with it selected |
 | `SortBy { id, item, column }` | a column title was clicked in a table that uses `.sorted`. It can be the column it's already sorted by |
+| `Undo`, `Redo` | Edit > Undo or ⌘Z, and Edit > Redo or ⇧⌘Z, while `undoes` or `redoes` returns something. While the user can take back typing in a field or editor, ⌘Z does that instead, and the app gets the `Edit` |
 | `Tick { ms }` | the timer fired. `ms: u64` is the time that really passed, which can be hours if the Mac was asleep |
 | `Time { now }` | the current time, sent at launch, at the start of each minute, and before any other event in a new second |
 | `Restored { text }` | what `save` returned last time. It could contain anything |
@@ -204,6 +207,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Tick { ms }` | lets time pass. The timer doesn't run on its own in checks |
 | `Time { now }` | sets the time. Checks start at 9:00 a.m. on January 1, 2026 |
 | `Close { window }` | clicks the red button on one of `windows` |
+| `Undo`, `Redo` | chooses Edit > Undo or Edit > Redo, which has to be enabled |
 | `Reopen` | quits the app and reopens it with what it saved |
 | `OpenWith { saved }` | opens the app as if it had saved this text, to test data that's old, corrupted or very large |
 
@@ -222,6 +226,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table's row count, or the text in one cell |
 | `Selected { id, item, row }`, `SortedBy { id, item, column, down }` | a table's selected row, as an `Option<usize>`, or where its arrow is |
 | `Offers { titles }` | the menu that a `RightClick` opened has exactly these items enabled, including Copy |
+| `Undoes { what }`, `Redoes { what }` | what Edit > Undo or Redo would act on now: `Some(name)` as `undoes` gives it, `Some("Typing")` while typing can be taken back, or `None` if it's disabled |
 | `Copied { text }` | the app copied this since the last `Copied` step. Checks never touch the user's clipboard |
 | `Visited { url }` | the app opened this address since the last `Visited` step. Checks don't really open it |
 | `Gone { id, item }` | the view isn't there |

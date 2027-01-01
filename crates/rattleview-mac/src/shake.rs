@@ -165,6 +165,9 @@ impl Driver {
             10..15 if self.types() => return Step::Type { text: random.text() },
             15..17 if self.types() => return Step::Return,
             17 if self.types() => return Step::Compose { texts: vec!["n".into(), "に".into(), "日".into()] },
+            // The Edit menu's own: the user's typing, or what the app can take back.
+            18..20 if crate::menus::offers_back(false, self.shell.main.window.mtm()).is_some() => return Step::Undo,
+            20 if crate::menus::offers_back(true, self.shell.main.window.mtm()).is_some() => return Step::Redo,
             _ => {}
         }
         let panes = self.shell.panes();

@@ -1,5 +1,11 @@
 # Changelog
 
+## Next
+
+- Undo and redo for what your app does. Write `undoes` and `redoes` to say what Edit > Undo and Redo would act on, and handle `Event::Undo` and `Event::Redo`. `rk example todo` takes back deletions this way. In checks, use `Step::Undo`, `Redo`, `Undoes` and `Redoes`.
+- Fixed: ⌘Z in a field or an editor changed the text on screen but didn't tell the app, so what you had taken back returned with the next event.
+- The Edit menu has a line between Redo and Cut, as on the rest of the Mac.
+
 ## 0.2.1, December 31, 2026
 
 - Fixed, and worth proving your app again for: on a Mac where `rk library` hadn't run yet, `rk prove` said PROVED for an app in which a method of `App` had no `#[total]`. That method could still panic or run forever. The step that checks this did fail, but the script went on and reported success. Versions 0.1.0 and 0.2.0 have this. Proofs after `rk library`, proofs with `OPEN_RATTLE`, and the kit's own `scripts/prove.sh` weren't affected.

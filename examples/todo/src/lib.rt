@@ -20,6 +20,9 @@ pub const GRIP: u32 = 11;
 const DROPPED: u32 = 12;
 pub const MARK: u32 = 13;
 
+/// How many changes Edit > Undo can take back.
+const MOST_CHANGES: usize = 50;
+
 #[derive(Clone, PartialEq, Drop)]
 pub struct Task {
     /// Its own for as long as the app runs, and not 0.
@@ -37,12 +40,22 @@ enum Asking {
     Trouble { message: String },
 }
 
+/// The list as it was before a change, and what the Edit menu calls that change.
+#[derive(Clone, PartialEq, Drop)]
+struct Change {
+    what: String,
+    tasks: Vec<Task>,
+}
+
 #[derive(Drop)]
 pub struct Todo {
     tasks: Vec<Task>,
     draft: String,
     last_key: u32,
     asking: Asking,
+    /// What Edit > Undo can take back, the last change last, and what Edit > Redo can do again.
+    undos: Vec<Change>,
+    redos: Vec<Change>,
 }
 
 /// What `rk` runs.
@@ -57,6 +70,16 @@ impl Todo {
         }
         self.last_key += 1;
         Some(self.last_key)
+    }
+
+    /// Keeps the list as it is, before a change by this name, for Edit > Undo.
+    #[total]
+    fn keep(&mut self, what: &str) {
+        if self.undos.len() >= MOST_CHANGES {
+            self.undos.remove(0);
+        }
+        self.undos.push(Change { what: what.to_string(), tasks: self.tasks.clone() });
+        self.redos.clear();
     }
 
     #[total]
@@ -83,7 +106,10 @@ impl Todo {
             CLEAR => self.asking = Asking::Clear,
             OPEN => self.asking = Asking::Open,
             SAVE => self.asking = Asking::Save,
-            DELETE => self.tasks.retain(|task| task.key != item),
+            DELETE => {
+                self.keep("Delete");
+                self.tasks.retain(|task| task.key != item);
+            }
             MARK => {
                 for task in self.tasks.iter_mut() {
                     if task.key == item {
@@ -146,7 +172,7 @@ impl App for Todo {
 
     #[total]
     fn new() -> Todo {
-        Todo { tasks: Vec::new(), draft: String::new(), last_key: 0, asking: Asking::Nothing }
+        Todo { tasks: Vec::new(), draft: String::new(), last_key: 0, asking: Asking::Nothing, undos: Vec::new(), redos: Vec::new() }
     }
 
     #[total]
@@ -172,10 +198,26 @@ impl App for Todo {
             Event::Answer { id: CLEAR, choice } => {
                 self.asking = Asking::Nothing;
                 if choice == 0 {
+                    self.keep("Clear Done");
                     self.tasks.retain(|task| !task.done);
                 }
             }
             Event::Move { id: GRIP, item, to } => self.move_to(item, to),
+            // The list goes back to what it was, and what it is now is kept for the other way.
+            Event::Undo => {
+                if let Some(change) = self.undos.pop() {
+                    let Change { what, tasks } = change;
+                    self.redos.push(Change { what, tasks: self.tasks.clone() });
+                    self.tasks = tasks;
+                }
+            }
+            Event::Redo => {
+                if let Some(change) = self.redos.pop() {
+                    let Change { what, tasks } = change;
+                    self.undos.push(Change { what, tasks: self.tasks.clone() });
+                    self.tasks = tasks;
+                }
+            }
             // A file that is dropped adds to the list, and one that is opened is the list.
             Event::Opened { id: DROPPED, text, .. } => self.add_all(&text),
             Event::Opened { text, .. } => {
@@ -231,7 +273,7 @@ impl App for Todo {
             Asking::Clear => Some(Dialog::Ask {
                 id: CLEAR,
                 title: "Delete the to-dos that are done?".to_string(),
-                message: format!("There are {}. You can’t undo this.", self.done()),
+                message: format!("There are {}.", self.done()),
                 choices: vec!["Delete".to_string(), "Cancel".to_string()],
             }),
             Asking::Open => Some(Dialog::Open { id: OPEN }),
@@ -248,6 +290,22 @@ impl App for Todo {
     #[total]
     fn drops(&self, _window: Option<u32>) -> Drops {
         Drops::Text { id: DROPPED }
+    }
+
+    #[total]
+    fn undoes(&self) -> Option<String> {
+        match self.undos.last() {
+            Some(change) => Some(change.what.clone()),
+            None => None,
+        }
+    }
+
+    #[total]
+    fn redoes(&self) -> Option<String> {
+        match self.redos.last() {
+            Some(change) => Some(change.what.clone()),
+            None => None,
+        }
     }
 
     #[total]

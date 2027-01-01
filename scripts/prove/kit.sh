@@ -65,6 +65,7 @@ if [[ " ${apps[*]} " = *" diary "* ]]; then
   start refused diary first_day 'overflow_sub' 's/self.shown().saturating_sub(1)/self.shown() - 1/'
 fi
 if [[ " ${apps[*]} " = *" todo "* ]]; then
+  start refused todo partial_undoes '`Todo::undoes` lets it run forever or panic' '/fn undoes/{x;s/.*//;x;}; /#\[total\]/{N;/fn undoes/s/ *#\[total\]\n//;}'
   start refused todo wrong_place 'remove-task-allowed' 's/if from < self.tasks.len() {/if from <= self.tasks.len() {/; s/let to = to.min(self.tasks.len());/let to = to + 1;/'
 fi
 if [[ " ${apps[*]} " = *" water "* ]]; then

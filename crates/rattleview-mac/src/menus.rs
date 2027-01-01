@@ -2,10 +2,10 @@
 
 use objc2::rc::Retained;
 use objc2::runtime::Sel;
-use objc2::{MainThreadMarker, MainThreadOnly, sel};
-use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem};
-use objc2_foundation::{NSProcessInfo, NSString};
-use rattleview::{Item, Menu};
+use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2_app_kit::{NSApplication, NSEventModifierFlags, NSMenu, NSMenuItem, NSTextView};
+use objc2_foundation::{NSObject, NSObjectProtocol, NSProcessInfo, NSString, NSUndoManager};
+use rattleview::{Event, Item, Menu};
 
 use crate::views::{Target, keep};
 
@@ -42,7 +42,18 @@ pub(crate) fn show(menus: &[Menu], mtm: MainThreadMarker) {
     ]);
     let is_file = |menu: &&Menu| menu.title == "File";
     menus.iter().filter(is_file).for_each(|m| add(&bar, &own(m, mtm), mtm));
-    standard("Edit", &[("Undo", sel!(undo:), "z"), ("Redo", sel!(redo:), "Z"), ("Cut", sel!(cut:), "x"), ("Copy", sel!(copy:), "c"), ("Paste", sel!(paste:), "v"), ("Select All", sel!(selectAll:), "a")]);
+    let edit = standard("Edit", &[
+        ("Undo", sel!(takeBack:), "z"), ("Redo", sel!(doAgain:), "Z"), line,
+        ("Cut", sel!(cut:), "x"), ("Copy", sel!(copy:), "c"), ("Paste", sel!(paste:), "v"), ("Select All", sel!(selectAll:), "a"),
+    ]);
+    // These two are the kit's own: the user's typing first, and then what the app can take back.
+    // SAFETY: NSObject's init.
+    let undoer: Retained<Undoer> = unsafe { msg_send![Undoer::alloc(mtm), init] };
+    for item in edit.itemArray().iter().take(2) {
+        // SAFETY: `Undoer` has both actions, and lives as long as the item (`keep`).
+        unsafe { item.setTarget(Some(&undoer)) };
+        keep(&item, &undoer);
+    }
     menus.iter().filter(|m| !is_file(m)).for_each(|m| add(&bar, &own(m, mtm), mtm));
     let window = standard("Window", &[
         ("Close", sel!(performClose:), "w"), ("Minimize", sel!(performMiniaturize:), "m"), ("Zoom", sel!(performZoom:), ""), ("Enter Full Screen", sel!(toggleFullScreen:), "f"), line,
@@ -66,6 +77,110 @@ fn own(menu: &Menu, mtm: MainThreadMarker) -> Retained<NSMenu> {
     native.setAutoenablesItems(false);
     fill(&native, &menu.items, 0, mtm);
     native
+}
+
+/// What Edit > Undo would do now, or Redo.
+enum Back {
+    /// Take back what the user typed, in the field or the editor that they are in.
+    Typing(Retained<NSUndoManager>, Retained<NSTextView>),
+    /// Something of the app's, by this name.
+    App(String),
+    Nothing,
+}
+
+fn back(again: bool) -> Back {
+    let Some(shell) = crate::shell() else { return Back::Nothing };
+    // A question wants its answer first.
+    if shell.dialogs.now().is_some() {
+        return Back::Nothing;
+    }
+    let panes = shell.panes();
+    let window = panes.iter().find(|pane| pane.id == shell.used.get()).map_or_else(|| shell.main.window.clone(), |pane| pane.window.clone());
+    let typing = window.firstResponder().and_then(|first| first.downcast::<NSTextView>().ok()).and_then(|view| Some((view.undoManager()?, view)));
+    match typing.filter(|(typing, _)| if again { typing.canRedo() } else { typing.canUndo() }) {
+        Some((typing, view)) => Back::Typing(typing, view),
+        None => shell.undoes(again).map_or(Back::Nothing, Back::App),
+    }
+}
+
+define_class!(
+    /// What Edit > Undo and Edit > Redo call.
+    // SAFETY: NSObject has no rules for subclasses, and this has no Drop.
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "RattleViewUndoer"]
+    struct Undoer;
+
+    unsafe impl NSObjectProtocol for Undoer {}
+
+    impl Undoer {
+        #[unsafe(method(takeBack:))]
+        fn take_back(&self, _sender: &NSMenuItem) {
+            go_back(false);
+        }
+
+        #[unsafe(method(doAgain:))]
+        fn do_again(&self, _sender: &NSMenuItem) {
+            go_back(true);
+        }
+
+        /// AppKit asks before it shows the menu, and before it takes ⌘Z for it.
+        #[unsafe(method(validateMenuItem:))]
+        fn validate(&self, item: &NSMenuItem) -> bool {
+            let again = item.action() == Some(sel!(doAgain:));
+            let (verb, now) = (if again { "Redo" } else { "Undo" }, back(again));
+            let title = match &now {
+                Back::Typing(..) => format!("{verb} Typing"),
+                Back::App(what) if !what.is_empty() => format!("{verb} {what}"),
+                _ => verb.to_string(),
+            };
+            item.setTitle(&NSString::from_str(&title));
+            !matches!(now, Back::Nothing)
+        }
+    }
+);
+
+fn go_back(again: bool) {
+    match back(again) {
+        Back::Typing(typing, view) => {
+            if again { typing.redo() } else { typing.undo() }
+            // AppKit changes the text and tells nobody. Without this, the app would keep what was typed, and put it
+            // back with the next thing that happens.
+            view.didChangeText();
+        }
+        Back::App(_) => crate::send(if again { Event::Redo } else { Event::Undo }),
+        Back::Nothing => {}
+    }
+}
+
+/// Edit > Undo, or Redo: its menu, its place there and the item, brought up to date as before the user sees it.
+fn edit_item(again: bool, mtm: MainThreadMarker) -> Option<(Retained<NSMenu>, usize, Retained<NSMenuItem>)> {
+    let action = if again { sel!(doAgain:) } else { sel!(takeBack:) };
+    let bar = NSApplication::sharedApplication(mtm).mainMenu()?;
+    for menu in bar.itemArray().iter().filter_map(|item| item.submenu()) {
+        menu.update();
+        if let Some((at, item)) = menu.itemArray().iter().enumerate().find(|(_, item)| item.action() == Some(action)) {
+            return Some((menu, at, item));
+        }
+    }
+    None
+}
+
+/// For checks: what Edit > Undo takes back now, or Redo does again, by the item's own title. None if it can't be chosen.
+pub(crate) fn offers_back(again: bool, mtm: MainThreadMarker) -> Option<String> {
+    let (_, _, item) = edit_item(again, mtm)?;
+    let title = item.title().to_string();
+    let what = title.strip_prefix(if again { "Redo" } else { "Undo" }).unwrap_or(&title).trim_start().to_string();
+    item.isEnabled().then_some(what)
+}
+
+/// For checks: chooses Edit > Undo, or Redo. Whether it could be chosen.
+pub(crate) fn choose_back(again: bool, mtm: MainThreadMarker) -> bool {
+    let Some((menu, at, item)) = edit_item(again, mtm) else { return false };
+    if item.isEnabled() {
+        menu.performActionForItemAtIndex(at as isize);
+    }
+    item.isEnabled()
 }
 
 /// Adds the app's own items, whose clicks are of this one of its many like it, or 0.

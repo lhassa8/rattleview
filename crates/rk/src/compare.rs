@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(27) {
+        match self.below(29) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -112,6 +112,8 @@ impl Random {
             22 => Event::Key { id, item, key: self.key() },
             24 => Event::OpenRow { id, item, row: self.place() },
             25 => Event::SortBy { id, item, column: self.place() },
+            26 => Event::Undo,
+            27 => Event::Redo,
             _ => Event::Failed { id, message: self.text() },
         }
     }
@@ -280,6 +282,15 @@ impl Random {
                 Drops::Nothing => {}
                 Drops::Text { id } => return self.answer(&Dialog::Open { id }),
                 Drops::Picture { id } => return self.answer(&Dialog::Picture { id }),
+            }
+        }
+        // As often as not, what a user would take back or do again, they do.
+        if self.one_in(12) {
+            if app.undoes().is_some() && self.one_in(2) {
+                return Event::Undo;
+            }
+            if app.redoes().is_some() {
+                return Event::Redo;
             }
         }
         if self.one_in(8) {
@@ -465,6 +476,8 @@ impl Out {
                 self.text(text);
             }
             Event::Close { window } => self.both("close", *window, 0),
+            Event::Undo => self.word("undo"),
+            Event::Redo => self.word("redo"),
             Event::Time { now } => self.time(now),
             Event::Pictured { id, name } => {
                 self.both("pictured", *id, 0);
@@ -987,6 +1000,20 @@ impl Out {
                 self.both("", *other, *other_item);
             }
             Step::Reopen => self.word("reopen"),
+            Step::Undo => self.word("undo"),
+            Step::Redo => self.word("redo"),
+            Step::Undoes { what } => {
+                self.word("undoes");
+                if let Some(what) = what {
+                    self.text(what);
+                }
+            }
+            Step::Redoes { what } => {
+                self.word("redoes");
+                if let Some(what) = what {
+                    self.text(what);
+                }
+            }
             Step::OpenWith { saved } => {
                 self.word("open with");
                 self.text(saved);
@@ -1168,6 +1195,13 @@ fn main() {
         out.status(&app.status());
         out.fetches(&app.fetches());
         out.dialog(&app.dialog());
+        for (name, what) in [("undoes", app.undoes()), ("redoes", app.redoes())] {
+            out.word(name);
+            if let Some(what) = what {
+                out.text(&what);
+            }
+            out.end();
+        }
         out.drops(app.drops(None));
         for extra in windows.iter() {
             out.drops(app.drops(Some(extra.id)));

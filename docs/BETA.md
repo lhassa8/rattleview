@@ -34,7 +34,7 @@ This is 0.2.1, a beta. Every item checked off below passed on December 29, 2026,
 **Proofs**
 - [x] On a Mac with nothing set up, the first proof finishes within 3 minutes. *21 seconds for `rk setup`, and 2 min 31 s for the proof.*
 - [x] The compiler that `rk setup` installs proves everything from scratch, with no network, in 8 GB. *20 minutes, 18 of them for Rattle's library. [Its answers match](PROOFS.md) those from our own build.*
-- [x] The kit and all eleven examples are proved, 23 broken copies are rejected, and the two builds agree on 100,000 events each.
+- [x] The kit and all eleven examples are proved, 24 broken copies are rejected, and the two builds agree on 100,000 events each.
 
 **Trying it as a newcomer**
 - [x] An app that isn't one of the examples, written by following the guide, passes `check`, `shake`, `prove`, `compare` and `bundle`. *It was a bookshelf app of about 320 lines. A coding agent wrote it, so we still don't know how the guide works for a person. It showed that loops in an app with an invariant need some advice, which the guide and `rk prove` now give.*

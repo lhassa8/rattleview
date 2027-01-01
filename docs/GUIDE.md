@@ -137,6 +137,33 @@ An app can put text on the clipboard, or open a web page in the user's browser, 
 
 After that it returns the text. `opens` works the same way and returns an address. `examples/books` uses it to look up a book, with `encoded` for the title. An address can start with `https://`, `http://` or `mailto:`, and the kit refuses anything else. Neither can happen without a click, so an app can't change the clipboard on its own.
 
+## Undo and redo
+
+The Edit menu's Undo and Redo work for typing in fields and editors without any code. To let them take back what your app does, say what there is to undo, and handle the two events. `examples/todo` keeps the list as it was before each deletion:
+
+```rattle
+    fn undoes(&self) -> Option<String> {
+        match self.undos.last() {
+            Some(change) => Some(change.what.clone()),
+            None => None,
+        }
+    }
+```
+
+The menu shows that name, as in "Undo Delete", and is disabled when `undoes` returns `None`. Choosing it, or pressing ⌘Z, sends `Event::Undo`:
+
+```rattle
+            Event::Undo => {
+                if let Some(change) = self.undos.pop() {
+                    let Change { what, tasks } = change;
+                    self.redos.push(Change { what, tasks: self.tasks.clone() });
+                    self.tasks = tasks;
+                }
+            }
+```
+
+`redoes` and `Event::Redo` are the same in the other direction. Keeping whole copies is the simplest way and is fine for a list like this one. Limit how many you keep, and clear the redo list when the user makes a new change. While the user can take back typing in the field they're in, ⌘Z does that first, as in any Mac app.
+
 ## Dragging
 
 ### Files

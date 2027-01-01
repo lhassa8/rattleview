@@ -90,6 +90,15 @@ pub fn steps() -> Vec<Step> {
         choose("Clear Done…"),
         Step::Answer { title: "Delete".to_string() },
         Step::Gone { id: TITLE, item: 2 },
+        // ⌘Z brings it back, and ⇧⌘Z takes it away again.
+        Step::Undoes { what: Some("Clear Done".to_string()) },
+        Step::Redoes { what: None },
+        Step::Undo,
+        title(2, "Bread, rye 漢🎉!"),
+        Step::Undoes { what: Some("Delete".to_string()) },
+        Step::Redoes { what: Some("Clear Done".to_string()) },
+        Step::Redo,
+        Step::Gone { id: TITLE, item: 2 },
 
         // The file still has both, with new keys.
         choose("Open…"),

@@ -24,6 +24,10 @@ pub enum Step {
     SelectRow { id: u32, item: u32, row: usize },
     /// Double-clicks a table's row, with the mouse's own events. A `Return` after it goes to the table.
     OpenRow { id: u32, item: u32, row: usize },
+    /// Chooses Edit > Undo, as ⌘Z does. It has to be there to choose.
+    Undo,
+    /// Chooses Edit > Redo, as ⇧⌘Z does.
+    Redo,
     /// Right-clicks a view, and with a `row` that row of a table, or of an outline as it shows now. The menu stays
     /// open until `Choose`, or until a step does something else.
     RightClick { id: u32, item: u32, row: Option<usize> },
@@ -113,6 +117,11 @@ pub enum Step {
     Copied { text: String },
     /// The app opened this address, since the last `Visited`. Checks don't really open it.
     Visited { url: String },
+    /// What Edit > Undo takes back now, as `App::undoes` names it, or `None` if it can't be chosen. It's "Typing"
+    /// while the user's typing in a field or an editor can be taken back.
+    Undoes { what: Option<String> },
+    /// The same for Edit > Redo.
+    Redoes { what: Option<String> },
     /// The table's selected row, or none.
     Selected { id: u32, item: u32, row: Option<usize> },
     /// The column that has the arrow, and whether it points down.

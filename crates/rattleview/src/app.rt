@@ -70,6 +70,10 @@ pub enum Event {
     OpenRow { id: u32, item: u32, row: usize },
     /// The user clicked the title of a `sorted` table's column, which can be the one it's sorted by.
     SortBy { id: u32, item: u32, column: usize },
+    /// Edit > Undo, or ⌘Z, while `App::undoes` says that there is something to take back.
+    Undo,
+    /// Edit > Redo, or ⇧⌘Z, while `App::redoes` says that there is something to do again.
+    Redo,
 }
 
 #[derive(Clone, PartialEq, Debug, Drop)]
@@ -224,6 +228,20 @@ pub trait App: Drop {
     /// when `copies` is.
     #[total]
     fn opens(&self, _id: u32, _item: u32) -> Option<String> {
+        None
+    }
+
+    /// What Edit > Undo takes back now, such as "Delete Milk", which the menu then shows as "Undo Delete Milk". `None`
+    /// if there is nothing, and then it can't be chosen. Choosing it, or ⌘Z, is an `Event::Undo`. While the user is in
+    /// a field or an editor and has typed there, ⌘Z takes back their typing first, as it does everywhere on the Mac.
+    #[total]
+    fn undoes(&self) -> Option<String> {
+        None
+    }
+
+    /// The same for Edit > Redo and ⇧⌘Z, which is an `Event::Redo`.
+    #[total]
+    fn redoes(&self) -> Option<String> {
         None
     }
 

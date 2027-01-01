@@ -299,6 +299,14 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `spending` copies its list and `books` opens a page in their steps. Neither the user's clipboard nor browser is used for that.
 
+### Undo and redo. Done December 31, 2026
+
+- Both trial apps had to invent undo, and one gave its own menu item ⌘Z, which fights with Edit > Undo. So the Edit menu's two items are the kit's now.
+- They ask the window's undo manager first, if the user is in a field or an editor and has typed. Otherwise they ask the app (`undoes`, `redoes`) and send `Event::Undo` or `Event::Redo`. The app keeps its own history, in whatever form suits its data, and its proofs cover it.
+- AppKit changes a field's text on undo without telling its delegate. The app kept what was typed and put it back with the next event. The shell now reports the change itself. `rk shake` found this the first time it tried ⌘Z.
+
+**Check:** `todo` takes back a deletion and does it again in its steps, and `rk shake` chooses Undo and Redo at random, in text and out of it.
+
 ## License and name
 
 The license is Apache 2.0, the same as Rattle's. It doesn't cover the video or its music (see `NOTICE`). No code from Rattle or Ferrokit is copied here.

@@ -53,6 +53,8 @@ trait Core {
     fn timer(&self) -> Option<u32>;
     fn copies(&self, id: u32, item: u32) -> Option<String>;
     fn opens(&self, id: u32, item: u32) -> Option<String>;
+    fn undoes(&self) -> Option<String>;
+    fn redoes(&self) -> Option<String>;
 }
 
 impl<A: App> Core for A {
@@ -106,6 +108,14 @@ impl<A: App> Core for A {
 
     fn opens(&self, id: u32, item: u32) -> Option<String> {
         App::opens(self, id, item)
+    }
+
+    fn undoes(&self) -> Option<String> {
+        App::undoes(self)
+    }
+
+    fn redoes(&self) -> Option<String> {
+        App::redoes(self)
     }
 }
 
@@ -307,6 +317,12 @@ impl Shell {
     /// Whether these are checks, and nobody uses the app.
     pub(crate) fn is_checking(&self) -> bool {
         self.clock.is_stopped()
+    }
+
+    /// What the app says that Edit > Undo takes back now, or that Redo does again.
+    pub(crate) fn undoes(&self, again: bool) -> Option<String> {
+        let core = self.core.borrow();
+        if again { core.redoes() } else { core.undoes() }
     }
 
     pub(crate) fn drops(&self, window: Option<u32>) -> Drops {
