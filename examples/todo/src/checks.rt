@@ -169,5 +169,11 @@ pub fn steps() -> Vec<Step> {
         Step::On { id: DONE, item: 2, on: true },
         shows("1 left"),
         Step::Gone { id: TITLE, item: 3 },
+        // A list that is longer than the window: a file can be dropped on a row that has to be scrolled to.
+        Step::OpenWith { saved: "1\n2\n3\n4\n5\n6\n7\n8\n9\n10\n11\n12\n13\n14\n15\n16\n17\n18\n19\n20\n21\n22\n23\n24\n25\n26\n27\n28\n29\n30\n".to_string() },
+        title(30, "30"),
+        Step::Drop { id: TITLE, item: 30, name: "list.txt".to_string() },
+        title(32, "Bread, rye 漢🎉!"),
+        shows("31 left"),
     ]
 }

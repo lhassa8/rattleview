@@ -248,7 +248,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Answer { title }` | picks an answer in the dialog on screen |
 | `File { name }` | chooses this file in the open panel. Files the app saved during these checks are available, and so are its `pictures` |
 | `Print` | answers `Dialog::Print` as if the user printed. Checks never show the print dialog, and nothing reaches a printer |
-| `Drop { id, item, name }`, `DropWeb { id, item, name }` | drops a file on a view, or a picture from a web page |
+| `Drop { id, item, name }`, `DropWeb { id, item, name }` | drops a file on a view, or a picture from a web page, after scrolling to the view |
 | `Fetched { id, status, text }`, `Unreachable { id }` | simulates a server's answer, or no answer. Checks never use the network |
 | `Tick { ms }` | lets time pass. The timer doesn't run on its own in checks |
 | `Time { now }` | sets the time. Checks start at 9:00 a.m. on January 1, 2026 |

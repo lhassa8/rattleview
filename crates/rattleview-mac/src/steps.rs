@@ -63,8 +63,14 @@ impl Driver {
         Some(view.convertRect_toView(view.alignmentRectForFrame(view.bounds()), None))
     }
 
-    /// A control's window, and the control's middle in its content.
+    /// A control's window, and the control's middle in its content. Scrolls to the control first, as
+    /// somebody would who is about to drop a file on it: a point that is scrolled away belongs to another view.
     fn middle(&self, id: u32, item: u32) -> Option<(Rc<crate::pane::Pane>, NSPoint)> {
+        let view = self.shell.native(id, item)?.outer()?;
+        if view.visibleRect().size != view.bounds().size {
+            view.scrollRectToVisible(view.bounds());
+            crate::checks::draw(&self.shell);
+        }
         let (pane, frame) = self.shell.pane_of(id, item).zip(self.frame(id, item))?;
         let middle = NSPoint::new(frame.origin.x + frame.size.width / 2.0, frame.origin.y + frame.size.height / 2.0);
         let at = pane.content.convertPoint_fromView(middle, None);

@@ -17,6 +17,7 @@
 - `Show` has new kinds: `Split`, `Spinner`, `Progress` and `DatePicker`. `Show::Button` has a new field, `key`. `Show::Table` has two new fields, `several` and `widths`, and its `selected` is a `Vec<usize>` now. This only matters to code that reads a `View`'s nodes, which apps normally don't.
 - Undo and redo for what your app does. Write `undoes` and `redoes` to say what Edit > Undo and Redo would act on, and handle `Event::Undo` and `Event::Redo`. `rk example todo` takes back deletions this way. In checks, use `Step::Undo`, `Redo`, `Undoes` and `Redoes`.
 - Fixed: ⌘Z in a field or an editor changed the text on screen but didn't tell the app, so what you had taken back returned with the next event.
+- Fixed in checks: `Step::Drop` and `DropWeb` failed with “the window doesn’t take it” on a view that was scrolled out of sight, and `rk shake` could stop there in an app with a long list that takes files. They scroll to the view first now.
 - The Edit menu has a line between Redo and Cut, as on the rest of the Mac.
 - A byte order mark before a server's answer is dropped. Some servers send one, and `Json::read` then refused the answer.
 - A `Fetch` with an empty address fails with "The address is empty."
