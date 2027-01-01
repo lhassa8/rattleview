@@ -23,7 +23,7 @@ fn drawn(text: &str, font: Font) -> NSSize {
 
 /// The characters that the kit has tables for, as `place_of` in lines.rt and `scripts/widths.swift` have them.
 fn known() -> Vec<char> {
-    let ranges = [0x20..=0x7E, 0xA0..=0x17F, 0x384..=0x3CE, 0x400..=0x45F, 0x2010..=0x2044];
+    let ranges = [0x20..=0x7E, 0xA0..=0x24F, 0x384..=0x3CE, 0x400..=0x45F, 0x1E00..=0x1EFF, 0x2010..=0x2044];
     let single = [0x20AC, 0x2122, 0x2190, 0x2191, 0x2192, 0x2193, 0x2212, 0x2713];
     ranges.into_iter().flatten().chain(single).filter_map(char::from_u32).collect()
 }
@@ -55,8 +55,9 @@ fn no_text_is_drawn_wider_than_it_is_measured() {
         "\"Quotes\" ‘single’ “double” — dash – en … ellipsis",
         "T.V. W.A. P. F, r. y, 'Tis LT AT VA",
         "Invoice 2027-0042: consulting, 12.5 hours at $140.00",
+        "Tiếng Việt: tôi đọc sách mỗi ngày, và viết nhật ký.",
     ];
-    let other = ["日本語のテキスト、漢字かな。", "中文文本，标点符号。", "한국어 텍스트", "🎉 party 👨‍👩‍👧 family 🇺🇸 ☀️ ✅", "e\u{301}cole nai\u{308}ve", "Tiếng Việt", "עברית", "العربية", "ไทย"];
+    let other = ["日本語のテキスト、漢字かな。", "中文文本，标点符号。", "한국어 텍스트", "🎉 party 👨‍👩‍👧 family 🇺🇸 ☀️ ✅", "e\u{301}cole nai\u{308}ve", "עברית", "العربية", "ไทย"];
     for font in FONTS {
         for text in latin {
             let (is, said) = (drawn(text, font).width, f64::from(fine_width(text, font)) / 1024.0);

@@ -125,7 +125,7 @@ A line of `words` is drawn as it is, however long. Three functions let an app fi
 
 - `wrap` breaks at spaces and keeps the text's own line breaks. Several spaces count as one. A word wider than a whole line continues on the next. An empty text has no lines.
 - `words` never draws a text wider than `measure` says, so a line that `wrap` made fits. The Mac moves some pairs of letters closer together, so most text comes out a little narrower, by a point or two in a line.
-- The widths are exact for Latin, Greek and Cyrillic letters, digits and common signs, as macOS 27 draws them. Other writing and emoji are counted cautiously: Chinese, Japanese and Korean as wide as they're high, emoji half again as wide, so their lines break a little early. A few rare signs are wider than counted.
+- The widths are exact for Latin letters with any of their marks (Vietnamese included), Greek and Cyrillic letters, digits and common signs, as macOS 27 draws them. Other writing and emoji are counted cautiously: Chinese, Japanese and Korean as wide as they're high, emoji half again as wide, so their lines break a little early. A few rare signs are wider than counted.
 - The number of lines is known to your code, so it can decide where a box or a page ends.
 
 - With an `id` above 0, a drawing takes mouse and keyboard input. Clicking it or tabbing to it gives it the keyboard. With 0, it's display only.

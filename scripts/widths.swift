@@ -17,9 +17,10 @@ let fonts: [(String, NSFont)] = [
 // The same characters, in the same order, as `place_of` in lines.rt.
 var codes: [UInt32] = []
 codes += Array(0x20...0x7E)
-codes += Array(0xA0...0x17F)
+codes += Array(0xA0...0x24F)
 codes += Array(0x384...0x3CE)
 codes += Array(0x400...0x45F)
+codes += Array(0x1E00...0x1EFF)
 codes += Array(0x2010...0x2044)
 codes += [0x20AC, 0x2122, 0x2190, 0x2191, 0x2192, 0x2193, 0x2212, 0x2713]
 

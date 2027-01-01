@@ -395,14 +395,14 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 - `words` draws one line. An invoice has descriptions of any length, and a list on paper has long titles. `books` cut them short at 44 letters, which is the kind of thing both trial apps did.
 - The shell could wrap text in a box, but then only the shell would know how many lines it made, and the app couldn't say where the next row or the next page begins. Where a page ends is the app's decision, in code that can be proved. So the lines have to be broken there.
-- The kit therefore knows how wide the Mac's fonts are. `lines.rt` has a table for each of the six fonts: every Latin, Greek and Cyrillic character, the digits and the common signs, in 1024ths of a point. `measure` adds them up, and `wrap` breaks lines with that sum. It's arithmetic, and it's proved like the rest.
+- The kit therefore knows how wide the Mac's fonts are. `lines.rt` has a table for each of the six fonts: the Latin letters with all their marks, as Vietnamese has them too, the Greek and Cyrillic ones, the digits and the common signs, in 1024ths of a point. `measure` adds them up, and `wrap` breaks lines with that sum. It's arithmetic, and it's proved like the rest.
 - The sum is never less than what AppKit draws. AppKit moves some pairs of letters together (AV, To) and none apart, so a line that is measured to fit does fit, and is usually a point or two short of what it could be.
 - Characters without a table are guessed on the safe side: as wide as the font is high for Chinese, Japanese and Korean, half again for emoji, a tenth more than the height for the rest. Their lines break early, which is the smaller harm. A few rare signs are wider than the guess.
 - The tables are what macOS 27 draws. `scripts/widths.swift` makes them, and a test of the shell compares every entry with AppKit, so another version of macOS with other fonts is found by `cargo test` and not by a user.
 - `line_height` gives an `i32`, since what an app does with it is add it to a `y`.
 - Lines break at spaces alone. Nothing is hyphenated, and a word wider than the line is cut where the line ends.
 
-**Check:** the kit's tests wrap 3,000 random texts and find no line too wide and no letter lost. The shell's tests hold all 3,306 table entries against AppKit, and draw wrapped lines of ten sentences in every font at four widths. `rk compare` has both builds wrap random text after every event. `books` prints titles of several lines.
+**Check:** the kit's tests wrap 3,000 random texts and find no line too wide and no letter lost. The shell's tests hold all 6,090 table entries against AppKit, and draw wrapped lines of eleven sentences in every font at four widths. `rk compare` has both builds wrap random text after every event. `books` prints titles of several lines.
 
 ### Cells with a checkbox, a symbol or a picture. Done January 1, 2027
 
