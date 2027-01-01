@@ -48,6 +48,7 @@ Text arguments are `&str` unless marked `String`.
 | `button(id, title, enabled)` | a button | `Click` |
 | `toggle(id, title, on)` | a checkbox | `Toggle` |
 | `slider(id, value, least, most)` | a slider over whole numbers, all `u32` | `Slide` |
+| `date_picker(id, day)` | a date the user can change. `day` is a `u32` counting days from January 1, 1970, like `Time::day` | `PickDay` |
 | `spinner()` | a small wheel that turns for as long as it's shown, for waits of unknown length | |
 | `progress(done, of)` | a bar filled as far as `done` is of `of`, both `u32`. More than `of` fills it, and an `of` of 0 leaves it empty | |
 | `popup(id, titles, chosen)` | a pop-up menu. `titles` is a `Vec<String>`, and `chosen` is a `usize` starting at 0 | `Choose` |
@@ -115,6 +116,7 @@ Four more are for tables:
 | `Click { id, item }` | a button, picture button or menu item was clicked |
 | `Toggle { id, item, on }` | a checkbox was clicked |
 | `Slide { id, item, value }` | a slider's value (`u32`), sent each time it changes |
+| `PickDay { id, item, day }` | the user chose another day in a `date_picker` |
 | `Divide { id, item, at }` | the user is dragging a `split`'s divider and wants the first part `at` points wide, or high. Sent at each step of the drag. Store it and pass it back to `split` |
 | `Choose { id, item, choice }` | the choice in a pop-up menu or tabs: a `usize` starting at 0 |
 | `Press { id, item, x, y }` | the mouse was pressed at this point in a drawing (`i32`) |
@@ -202,6 +204,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `RightClick { id, item, row }` | right-clicks a view. `row` is `Some(row)` for a table or an outline, counted from the top, and `None` for other views |
 | `Slide { id, item, value }`, `PickChoice { id, item, choice }` | moves a slider; chooses from a pop-up menu or tabs |
 | `Divide { id, item, at }` | drags a `split`'s divider until its first part would be `at` points |
+| `PickDay { id, item, day }` | sets a `date_picker` to this day |
 | `Draw { id, item, points }` | presses the mouse at the first `Point`, drags through the others, and releases |
 | `Press { id, item, key }` | presses a `Key` in a drawing |
 | `Focus { id, item }` | puts the caret at the end of a field or editor |
@@ -241,6 +244,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Selected { id, item, row }`, `SortedBy { id, item, column, down }` | a table's selected row, as an `Option<usize>`, or where its arrow is |
 | `SelectedRows { id, item, rows }` | all of a table's selected rows, from the first to the last |
 | `Divided { id, item, at }` | the width, or height, that a `split`'s first part has on screen |
+| `Day { id, item, day }` | the day a `date_picker` shows |
 | `Offers { titles }` | the menu that a `RightClick` opened has exactly these items enabled, including Copy |
 | `Undoes { what }`, `Redoes { what }` | what Edit > Undo or Redo would act on now: `Some(name)` as `undoes` gives it, `Some("Typing")` while typing can be taken back, or `None` if it's disabled |
 | `Copied { text }` | the app copied this since the last `Copied` step. Checks never touch the user's clipboard |

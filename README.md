@@ -238,7 +238,7 @@ There are eleven, each between 90 and 560 lines, and all of them are proved. `rk
 
 | Works today | Not yet |
 |---|---|
-| text, buttons, checkboxes, sliders, pop-up menus, tabs, fields, text editors, spinners, progress bars | video, music |
+| text, buttons, checkboxes, sliders, pop-up menus, tabs, fields, text editors, date pickers, spinners, progress bars | video, music |
 | tables with a million rows, sorting and several selected rows at once, outlines, lists with draggable rows | dragging things out of an app |
 | custom drawing with mouse and keyboard input: charts, boards, games | automatic updates |
 | pictures, SF Symbols, clickable pictures | the App Store, Intel Macs |

@@ -29,6 +29,8 @@ pub enum Step {
     SelectRows { id: u32, item: u32, rows: Vec<usize> },
     /// Double-clicks a table's row, with the mouse's own events. A `Return` after it goes to the table.
     OpenRow { id: u32, item: u32, row: usize },
+    /// Sets a `date_picker` to this day, as the user does with its arrows.
+    PickDay { id: u32, item: u32, day: u32 },
     /// Drags a `split`'s divider to where its first part is `at` points wide, or high.
     Divide { id: u32, item: u32, at: u32 },
     /// Chooses Edit > Undo, as ⌘Z does. It has to be there to choose.
@@ -139,6 +141,8 @@ pub enum Step {
     Selected { id: u32, item: u32, row: Option<usize> },
     /// All of the table's selected rows, from the first to the last.
     SelectedRows { id: u32, item: u32, rows: Vec<usize> },
+    /// The day that a `date_picker` shows.
+    Day { id: u32, item: u32, day: u32 },
     /// A `split`'s first part is so many points wide, or high, on the screen.
     Divided { id: u32, item: u32, at: u32 },
     /// The column that has the arrow, and whether it points down.

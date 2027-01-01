@@ -7,7 +7,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_clas
 use objc2_app_kit::{
     NSAccessibility, NSDragOperation, NSDraggingInfo, NSPasteboardWriting, NSTableViewDropOperation,
     NSBorderType, NSButton, NSButtonCell, NSCellImagePosition, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenu, NSMenuItem,
-    NSControlSize, NSOutlineView, NSPopUpButton, NSProgressIndicator, NSProgressIndicatorStyle, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSSlider, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
+    NSControlSize, NSDatePicker, NSDatePickerElementFlags, NSDatePickerStyle, NSOutlineView, NSPopUpButton, NSProgressIndicator, NSProgressIndicatorStyle, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSSlider, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSSortDescriptor, NSString, NSUndoManager};
@@ -20,6 +20,7 @@ use crate::canvas::Canvas;
 use crate::outline::{OutlineTarget, outline};
 use crate::drags::{self, Editor, Grip, Info};
 use crate::pane::Pane;
+use crate::dates;
 use crate::split::Divider;
 use crate::tables::{self, Table};
 use crate::{send, shell};
@@ -43,6 +44,7 @@ pub(crate) enum Native {
     Slider(Retained<NSSlider>),
     /// A spinner, or a bar.
     Progress(Retained<NSProgressIndicator>),
+    DatePicker(Retained<NSDatePicker>),
     Popup(Retained<NSPopUpButton>),
     Tabs(Retained<NSSegmentedControl>),
     Drawing(Retained<Canvas>),
@@ -161,6 +163,11 @@ define_class!(
             if self.ivars().rows.replace(value as usize) != value as usize {
                 send(Event::Slide { id: self.ivars().id, item: self.ivars().item, value });
             }
+        }
+
+        #[unsafe(method(pickDay:))]
+        fn pick_day(&self, sender: &NSDatePicker) {
+            send(Event::PickDay { id: self.ivars().id, item: self.ivars().item, day: dates::day_of(&sender.dateValue()) });
         }
 
         #[unsafe(method(pop:))]
@@ -602,6 +609,11 @@ impl Native {
                 button.setTitle(&NSString::from_str(title));
                 button.setState(state(*on));
             }
+            (Native::DatePicker(picker), Show::DatePicker { day }) => {
+                if dates::day_of(&picker.dateValue()) != (*day).min(dates::LAST) {
+                    picker.setDateValue(&dates::noon(*day));
+                }
+            }
             (Native::Progress(_), Show::Spinner) => {}
             (Native::Progress(bar), Show::Progress { done, of }) => {
                 // Not from one value to the other by and by: the app says how far it is.
@@ -686,6 +698,7 @@ impl Native {
             Native::Button(v) | Native::Toggle(v) => v,
             Native::Slider(v) => v,
             Native::Progress(v) => v,
+            Native::DatePicker(v) => v,
             Native::Popup(v) => v,
             Native::Tabs(v) => v,
             Native::Drawing(v) => v,
@@ -753,6 +766,7 @@ impl Native {
             Native::Grip(v) => v.intrinsicContentSize(),
             Native::Slider(v) => v.intrinsicContentSize(),
             Native::Progress(v) => v.intrinsicContentSize(),
+            Native::DatePicker(v) => v.intrinsicContentSize(),
             Native::Popup(v) => v.intrinsicContentSize(),
             Native::Tabs(v) => v.intrinsicContentSize(),
             // A symbol's. A picture's is in its node.
@@ -847,6 +861,24 @@ impl Native {
                 let button = button(title, true);
                 button.setState(state(*on));
                 Native::Toggle(button)
+            }
+            Show::DatePicker { .. } => {
+                let target = Target::new(id, item, 0, mtm);
+                let picker = NSDatePicker::new(mtm);
+                picker.setDatePickerStyle(NSDatePickerStyle::TextFieldAndStepper);
+                picker.setDatePickerElements(NSDatePickerElementFlags::YearMonthDay);
+                // The kit's days begin in 1970, and its dates have four digits for the year.
+                picker.setMinDate(Some(&dates::noon(0)));
+                picker.setMaxDate(Some(&dates::noon(dates::LAST)));
+                // SAFETY: `Target` has the action, and lives as long as the picker (`keep`).
+                unsafe {
+                    picker.setTarget(Some(&target));
+                    picker.setAction(Some(sel!(pickDay:)));
+                }
+                keep(&picker, &target);
+                let native = Native::DatePicker(picker);
+                native.show(node);
+                native
             }
             Show::Spinner => {
                 let spinner = NSProgressIndicator::new(mtm);

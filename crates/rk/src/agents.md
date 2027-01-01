@@ -50,6 +50,7 @@ Codex runs commands in a sandbox by default, and Claude Code can.
 - `view` runs after every event. Don't sort or total thousands of items there. Do it in `update` when the data changes, and store the result.
 - For large saves, use `Json` and `quoted`, or lines of text with `split('\t')`.
 - If a table can be sorted or searched, give it `.selected(row)` and remember the selected item by its own number. A row number means another item once the order changes. `rk example books` shows this, with columns to sort by and rows to open. If one action should apply to many rows, add `.several()` and handle `Event::SelectRows` instead of `Select`.
+- For a date, use `date_picker(id, day)` with a day number, as in `Time::day`, and not a text field. `date(day)` and `day_of(year, month, day)` convert.
 - To make a sound, return `Sound::Alert` or `sound("Glass")` from `sound` for as long as something rings. It plays once.
 - For a sidebar or a list beside what it selects, use `split(id, at, first, second)`, so the user can set the width. Keep `at` in your app and save it. `rk example notes` does this.
 - In a window that is a form, give its main button `.on_return()` and its Cancel `.on_escape()`. Return in a field is still `Event::Submit`, so handle that like the click.

@@ -18,6 +18,7 @@ use rattleview::{App, Dialog, Drops, Event, Extra, Fetch, Menu, Sound, Status, T
 mod canvas;
 pub mod checks;
 mod clock;
+mod dates;
 mod dialogs;
 mod drags;
 mod frames;
@@ -178,7 +179,7 @@ pub(crate) fn send(event: Event) {
             let Some(event) = next else { break };
             let used = match &event {
                 Event::Edit { id, item, .. } | Event::Toggle { id, item, .. } | Event::Slide { id, item, .. } | Event::Choose { id, item, .. }
-                | Event::Select { id, item, .. } | Event::SelectRows { id, item, .. } | Event::SortBy { id, item, .. } => Some((*id, *item)),
+                | Event::Select { id, item, .. } | Event::SelectRows { id, item, .. } | Event::SortBy { id, item, .. } | Event::PickDay { id, item, .. } => Some((*id, *item)),
                 _ => None,
             };
             shell.tell_time(&event);

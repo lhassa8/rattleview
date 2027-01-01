@@ -275,6 +275,14 @@ Time stands still in checks. `Step::Tick { ms }` moves it forward.
 
 `now.day` is a day count, so tomorrow is `now.day + 1`. `date(day)` converts it to a year, month, day and weekday, `day_of(year, month, day)` goes the other way, and `iso(day)` formats it like 2026-01-01.
 
+To let the user choose a day, show a `date_picker` with a day count. `diary` has one beside its buttons:
+
+```rattle
+            Event::PickDay { id: GO_TO, day, .. } => self.turn_to(day),
+```
+
+`turn_to` goes to today for any later day, and the picker then shows today too, because it always shows what the app says.
+
 In checks, it's 9:00 a.m. on January 1, 2026 until `Step::Time` says otherwise.
 
 ## More windows

@@ -180,7 +180,7 @@ impl Pane {
     /// Has a control show what the app says, and not what the user did.
     pub(crate) fn correct(&self, id: u32, item: u32) {
         let Some(native) = self.native(id, item) else { return };
-        let node = self.shown.borrow().nodes().iter().find(|n| n.id == id && n.item == item && matches!(n.show, Show::Field { .. } | Show::Editor { .. } | Show::Toggle { .. } | Show::Slider { .. } | Show::Popup { .. } | Show::Tabs { .. } | Show::Table { .. })).cloned();
+        let node = self.shown.borrow().nodes().iter().find(|n| n.id == id && n.item == item && matches!(n.show, Show::Field { .. } | Show::Editor { .. } | Show::Toggle { .. } | Show::Slider { .. } | Show::Popup { .. } | Show::Tabs { .. } | Show::Table { .. } | Show::DatePicker { .. })).cloned();
         if let Some(node) = node {
             native.correct(&node);
         }

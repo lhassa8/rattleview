@@ -1,8 +1,8 @@
 //! A diary: a page for each day, with a picture and a star.
 
 use rattleview::{
-    App, Color, Dialog, Drops, Event, Font, Step, Time, View, Window, button, column, date, day_of, editor, iso, month_name, picture, row, space, styled, symbol,
-    toggle, weekday_name,
+    App, Color, Dialog, Drops, Event, Font, Step, Time, View, Window, button, column, date, date_picker, day_of, editor, iso, month_name, picture, row, space, styled,
+    symbol, toggle, weekday_name,
 };
 
 const BACK: u32 = 1;
@@ -12,6 +12,7 @@ const STAR: u32 = 4;
 const PICTURE: u32 = 5;
 const TEXT: u32 = 6;
 const DROPPED: u32 = 7;
+const GO_TO: u32 = 8;
 
 #[derive(Clone, PartialEq, Drop)]
 struct Page {
@@ -159,6 +160,8 @@ impl App for Diary {
             Event::Click { id: BACK, .. } => self.turn_to(self.shown().saturating_sub(1)),
             Event::Click { id: ON, .. } => self.turn_to(self.shown().saturating_add(1)),
             Event::Click { id: TODAY, .. } => self.day = None,
+            // A day that hasn't come yet is today, and the picker then shows that again.
+            Event::PickDay { id: GO_TO, day, .. } => self.turn_to(day),
             // Each control is of its day, so that what comes late still goes to the right page.
             Event::Edit { id: TEXT, item, text } => {
                 let mut page = self.page(item);
@@ -215,7 +218,7 @@ impl App for Diary {
                 column(vec![image, row(vec![button(PICTURE, "Choose a Picture…", true).of(day)]), toggle(STAR, "A day to remember", page.star).of(day), space()]),
                 editor(TEXT, &page.text).called("What happened").of(day),
             ]),
-            row(vec![button(BACK, "Day Before", day > 0), button(ON, "Day After", !is_today), space(), button(TODAY, "Today", !is_today)]),
+            row(vec![button(BACK, "Day Before", day > 0), button(ON, "Day After", !is_today), space(), date_picker(GO_TO, day).called("Go to a day"), button(TODAY, "Today", !is_today)]),
         ])
     }
 
@@ -290,6 +293,18 @@ impl App for Diary {
             shows("Thursday, 1 January 2026"),
             click(TODAY),
             shows("Saturday, 3 January 2026"),
+            // The picker goes to any day, and follows the buttons. A day that hasn't come yet is today.
+            Step::Day { id: GO_TO, item: 0, day: FIRST + 2 },
+            Step::PickDay { id: GO_TO, item: 0, day: FIRST },
+            holds(FIRST, "Snow"),
+            click(BACK),
+            Step::Day { id: GO_TO, item: 0, day: FIRST - 1 },
+            Step::PickDay { id: GO_TO, item: 0, day: FIRST + 40 },
+            shows("Saturday, 3 January 2026"),
+            Step::Day { id: GO_TO, item: 0, day: FIRST + 2 },
+            Step::PickDay { id: GO_TO, item: 0, day: 11_016 },
+            shows("Tuesday, 29 February 2000"),
+            click(TODAY),
             // The next run knows the time, the pages and the picture.
             Step::Reopen,
             shows("Saturday, 3 January 2026"),

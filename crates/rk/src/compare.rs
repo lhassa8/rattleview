@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(31) {
+        match self.below(32) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -115,6 +115,7 @@ impl Random {
             26 => Event::Undo,
             27 => Event::Redo,
             29 => Event::Divide { id, item, at: self.number() },
+            30 => Event::PickDay { id, item, day: self.number() },
             28 => Event::SelectRows { id, item, rows: (0..self.below(4)).map(|_| self.place()).collect() },
             _ => Event::Failed { id, message: self.text() },
         }
@@ -214,6 +215,7 @@ impl Random {
             }
             Show::Grip => Some(Event::Move { id, item, to: self.number() }),
             Show::Split { .. } => Some(Event::Divide { id, item, at: self.below(1200) as u32 }),
+            Show::DatePicker { day } => Some(Event::PickDay { id, item, day: day.saturating_add(self.below(800) as u32).saturating_sub(400) }),
             Show::Field { .. } if self.one_in(3) => Some(Event::Submit { id, item }),
             // As a user types, or something else altogether.
             Show::Field { text, .. } | Show::Editor { text } => {
@@ -475,6 +477,10 @@ impl Out {
                 self.both("divide", *id, *item);
                 self.number(*at as u64);
             }
+            Event::PickDay { id, item, day } => {
+                self.both("pick day", *id, *item);
+                self.number(*day as u64);
+            }
             Event::Pick { id, item, line } => {
                 self.both("pick", *id, *item);
                 if let Some(line) = line {
@@ -612,6 +618,10 @@ impl Out {
                 self.word("toggle");
                 self.text(title);
                 self.yes(*on);
+            }
+            Show::DatePicker { day } => {
+                self.word("date picker");
+                self.number(*day as u64);
             }
             Show::Spinner => self.word("spinner"),
             Show::Progress { done, of } => {
@@ -1092,6 +1102,14 @@ impl Out {
                 self.word("progress");
                 self.number(*done as u64);
                 self.number(*of as u64);
+            }
+            Step::PickDay { id, item, day } => {
+                self.both("pick day", *id, *item);
+                self.number(*day as u64);
+            }
+            Step::Day { id, item, day } => {
+                self.both("day", *id, *item);
+                self.number(*day as u64);
             }
             Step::Divided { id, item, at } => {
                 self.both("divided", *id, *item);

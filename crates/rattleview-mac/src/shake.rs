@@ -222,6 +222,8 @@ impl Driver {
                     let rest = (0..random.below(5)).map(|_| Point { x: place(random, *width), y: place(random, *height) }).collect::<Vec<_>>();
                     Step::Draw { id, item, points: std::iter::once(first).chain(rest).collect() }
                 }
+                // Some days before or after, and now and then before the first day there is.
+                Show::DatePicker { day } => Step::PickDay { id, item, day: day.saturating_add(random.below(800) as u32).saturating_sub(400) },
                 // Also to where there's no room for it.
                 Show::Split { .. } => Step::Divide { id, item, at: random.below(1200) as u32 },
                 Show::Table { rows, movable: true, .. } if *rows > 1 && random.below(2) == 0 => {
@@ -329,6 +331,9 @@ impl Driver {
                 }
                 (Native::Toggle(b), Show::Toggle { title, on }) if b.title().to_string() != *title || (b.state() == NSControlStateValueOn) != *on => {
                     format!("{} {}", b.title(), b.state())
+                }
+                (Native::DatePicker(picker), Show::DatePicker { day }) if crate::dates::day_of(&picker.dateValue()) != (*day).min(crate::dates::LAST) => {
+                    format!("day {}", crate::dates::day_of(&picker.dateValue()))
                 }
                 (Native::Progress(it), Show::Spinner) if !it.isIndeterminate() => "a bar".to_string(),
                 (Native::Progress(bar), Show::Progress { done, of }) if bar.isIndeterminate() || bar.doubleValue() != f64::from((*done).min(*of)) || bar.maxValue() != f64::from((*of).max(1)) => {

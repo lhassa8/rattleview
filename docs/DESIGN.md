@@ -147,7 +147,7 @@ Each phase ends with a check that either passes or fails.
 | Reloading a million rows, many times in a row | 8.3 ms | 5.8 ms. The first one after a pause takes 25 to 40 ms |
 | What the toolkit adds to changing 200 labels at once | 1 ms | 0.1 to 0.8 ms |
 
-Our share of the 200 labels is mostly two things: asking AppKit how large each label is with its new text, and moving those that follow it in the row. The first is remembered by text and font, since a list's labels repeat. Before that, the share was 0.1 ms on some evenings and 1.1 ms on others with the same code, and the check failed at random.
+Our share of the 200 labels is mostly two things: asking AppKit how large each label is with its new text, and moving those that follow it in the row. The first is remembered by text and font, since a list's labels repeat. The share also depends on what else is on the screen. With one of macOS's crash notices left open, the same code measured 1.1 ms instead of 0.1 to 0.5, and the check failed.
 
 **Known miss:** changing 200 labels at once takes 13 to 15 ms, which fits in a 60 Hz frame but not a 120 Hz one. Our original budget was 8.3 ms for the whole operation. AppKit alone takes that long for the same labels, so the budget now covers only our share, and the gate prints the miss each time. A screen like that should use a table or a drawing.
 
@@ -352,6 +352,15 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 - Only the Mac's own sounds, by name. A sound file of the app's would need the `pictures` folder's rules for another kind of file, and nobody has asked.
 
 **Check:** `countdown` rings when it's over, once, in its steps. A test finds each sound that the docs name on this Mac and plays one at no volume. Checks themselves are silent.
+
+### A date picker. Done January 1, 2027
+
+- Its value is a day number, the same one as `Time::day`, so an app compares it with today and stores it without a calendar of its own. `date` and `day_of` turn it into a date and back, in proved code.
+- The shell turns AppKit's moment into that day with the user's clock, at noon, so that no change to summer time puts it in the day before.
+- It has no limits of its own beyond 1970 and the year 9999. An app that wants some takes another day than the one it's given, and the picker then shows the app's.
+- Both trial apps had typed dates into text fields and parsed them.
+
+**Check:** `diary` goes to any day with it, and to today for a day that hasn't come. `rk shake` sets it to days around the one it shows, also before 1970.
 
 ## License and name
 

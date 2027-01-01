@@ -76,7 +76,7 @@ impl Driver {
         let done = |done: bool, why: &str| (done, if done { String::new() } else { why.to_string() });
         if let Step::Click { id, item } | Step::Focus { id, item } | Step::SelectRow { id, item, .. } | Step::SelectRows { id, item, .. } | Step::PickLine { id, item, .. }
             | Step::Slide { id, item, .. } | Step::PickChoice { id, item, .. } | Step::Draw { id, item, .. } | Step::Press { id, item, .. }
-            | Step::OpenRow { id, item, .. } | Step::SortBy { id, item, .. } | Step::RightClick { id, item, .. } | Step::Divide { id, item, .. } = step
+            | Step::OpenRow { id, item, .. } | Step::SortBy { id, item, .. } | Step::RightClick { id, item, .. } | Step::Divide { id, item, .. } | Step::PickDay { id, item, .. } = step
             && let Some(pane) = self.shell.pane_of(*id, *item)
         {
             // As a click has it. The app may not be in front during checks, and then AppKit doesn't say.
@@ -86,7 +86,7 @@ impl Driver {
         if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::Escape | Step::SelectRow { .. } | Step::SelectRows { .. } | Step::OpenRow { .. }
             | Step::SortBy { .. } | Step::RightClick { .. } | Step::PickLine { .. } | Step::Slide { .. } | Step::PickChoice { .. } | Step::Draw { .. }
             | Step::Press { .. } | Step::Close { .. } | Step::Answer { .. } | Step::File { .. } | Step::Drop { .. } | Step::DropWeb { .. } | Step::Move { .. }
-            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } = step
+            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } | Step::PickDay { .. } = step
         {
             self.offered.take();
         }
@@ -333,6 +333,13 @@ impl Driver {
                 let Some((pane, at)) = self.middle(*id, *item) else { return done(false, "no such view") };
                 done(crate::drags::drop_data(&pane, at, &self.file(name, folder)), "the window doesn't take it")
             }
+            Step::PickDay { id, item, day } => {
+                let Some(Native::DatePicker(picker)) = native(id, item) else { return done(false, "no such date picker") };
+                picker.setDateValue(&crate::dates::noon(*day));
+                // SAFETY: its own action and target, as a click on its arrows sends it.
+                unsafe { picker.sendAction_to(picker.action(), picker.target().as_deref()) };
+                done(true, "")
+            }
             Step::Divide { id, item, at } => {
                 let Some(Native::Divider(divider)) = native(id, item) else { return done(false, "no such split") };
                 done(divider.drag_to(f64::from(*at)), "it's in no window")
@@ -514,6 +521,11 @@ impl Driver {
                 let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
                 let now = crate::tables::selection(&table);
                 (now == *rows, format!("{now:?}"))
+            }
+            Step::Day { id, item, day } => {
+                let Some(Native::DatePicker(picker)) = native(id, item) else { return done(false, "no such date picker") };
+                let now = crate::dates::day_of(&picker.dateValue());
+                (now == *day, format!("{now}"))
             }
             Step::Divided { id, item, at } => {
                 let Some(Native::Divider(divider)) = native(id, item) else { return done(false, "no such split") };

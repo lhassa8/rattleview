@@ -45,6 +45,9 @@ pub enum Show {
     Toggle { title: String, on: bool },
     /// A whole number from `least` to `most`, by where its knob is.
     Slider { value: u32, least: u32, most: u32 },
+    /// A date that the user can change, part by part or with its arrows. `day` counts from 1 January 1970, as
+    /// `Time::day` does.
+    DatePicker { day: u32 },
     /// A small wheel that turns for as long as it shows: something is going on, and nobody knows for how long.
     Spinner,
     /// A bar that is filled as far as `done` is of `of`. More than `of` is all of it, and of 0, none.
@@ -403,6 +406,13 @@ pub fn toggle(id: u32, title: &str, on: bool) -> View {
 #[total]
 pub fn slider(id: u32, value: u32, least: u32, most: u32) -> View {
     View::leaf(id, Show::Slider { value, least, most })
+}
+
+/// A date for the user to change, which is an `Event::PickDay`. `day` counts the days from 1 January 1970, as
+/// `Time::day` does: `date` says which date that is, and `day_of` the day of a date. It goes up to the year 9999.
+#[total]
+pub fn date_picker(id: u32, day: u32) -> View {
+    View::leaf(id, Show::DatePicker { day })
 }
 
 /// A small wheel that turns, for as long as the app shows it: while it waits for a server, for one.
