@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.4.0, January 1, 2027
 
 - Toolbars. Write `toolbar` to return a window's buttons, each made with `tool(id, title, symbol, enabled)`, and `tool_space()` for flexible room between them. A click sends `Event::Click` with the button's `id`, as a menu item does. `rk example books` has Print and Save as PDF in its toolbar. In checks, `Step::Tool` clicks a button and `Step::Tools` lists the ones that can be clicked.
 - Tables remember how the user left their columns: the widths they dragged and the order they put them in are there again in the next run. Your app does nothing for it. A width that your app changes still wins over an older one of the user's. In checks, `Step::DragColumn` and `MoveColumn` do what the user does, and `Step::Columns` checks the order.
