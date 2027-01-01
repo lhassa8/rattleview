@@ -55,6 +55,7 @@ Text arguments are `&str` unless marked `String`.
 | `tabs(id, titles, chosen)` | a row of tabs. Your `view` decides what goes below them | `Choose` |
 | `drawing(id, words, width, height, shapes)` | [custom graphics](#drawing) at exactly this size | `Press`, `Drag`, `Release`, `Key` |
 | `field(id, text, hint)` | one line to type in | `Edit`, `Submit` |
+| `search_field(id, text, hint)` | a field that looks like the Mac's search fields, with a button that clears it. Escape clears it too, and only reaches an `.on_escape()` button once it's empty | `Edit`, `Submit` |
 | `editor(id, text)` | many lines to type in | `Edit` |
 | `table(id, titles, rows, version)` | rows that get their text from `cell`. `titles` is a `Vec<String>` | `Select`, or `SelectRows` with `.several()`, and `OpenRow` |
 | `movable_table(id, titles, rows, version)` | the same, with rows the user can drag | `Select`, `OpenRow`, `MoveRow` |
@@ -209,6 +210,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Press { id, item, key }` | presses a `Key` in a drawing |
 | `Focus { id, item }` | puts the caret at the end of a field or editor |
 | `Type { text }`, `Return` | types text, or presses Return, at the caret. With no caret, `Return` goes to the window, for its default button |
+| `Clear { id, item }` | clicks the button that clears a `search_field`, which has to hold text |
 | `Escape` | presses Escape in the window that was used last |
 | `Compose { texts }` | types the way an input method does |
 | `SelectRow { id, item, row }`, `PickLine { id, item, line }` | selects a row in a table, or a line in an outline |

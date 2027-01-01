@@ -653,8 +653,8 @@ impl Out {
                     self.shape(shape);
                 }
             }
-            Show::Field { text, hint } => {
-                self.word("field");
+            Show::Field { text, hint, search } => {
+                self.word(if *search { "search" } else { "field" });
                 self.text(text);
                 self.text(hint);
             }
@@ -959,6 +959,7 @@ impl Out {
                 self.word("type");
                 self.text(text);
             }
+            Step::Clear { id, item } => self.both("clear", *id, *item),
             Step::Compose { texts } => {
                 self.word("compose");
                 for text in texts.iter() {

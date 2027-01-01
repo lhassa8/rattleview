@@ -55,6 +55,7 @@ pub struct Spending {
 | `picture_button(id, name, words, width, height, enabled)`, a clickable picture | `Click` |
 | `toggle(id, title, on)`, a checkbox | `Toggle` |
 | `field(id, text, hint)`, one line | `Edit`, and `Submit` for Return |
+| `search_field(id, text, hint)`, a field to search with, which has a button that clears it | the same |
 | `editor(id, text)`, many lines | `Edit` |
 | `table(id, titles, rows, version)`, which gets its text from `cell` | `Select`, `OpenRow` for a double click |
 | `movable_table(id, titles, rows, version)`, whose rows the user can drag | `Select`, `OpenRow`, `MoveRow` |

@@ -110,6 +110,13 @@ pub fn steps() -> Vec<Step> {
         rows(2),
         selected(None),
         Step::Enabled { id: DELETE, item: 0, enabled: false },
+        // The button in the search field empties it, and the book is selected again.
+        Step::Clear { id: SEARCH, item: 0 },
+        Step::Holds { id: SEARCH, item: 0, text: String::new() },
+        rows(4),
+        selected(Some(3)),
+        typed("austen"),
+        rows(2),
         Step::Choose { title: "New Book".to_string() },
         rows(5),
         windows(&["New Book"]),

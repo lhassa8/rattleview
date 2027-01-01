@@ -6,7 +6,7 @@ pub mod checks;
 pub mod list;
 
 use crate::list::{Book, digits, read, shown, write};
-use rattleview::{App, Color, Event, Extra, Font, Item, Menu, Step, View, Window, button, column, encoded, extra, field, item, menu, row, space, styled, table, text};
+use rattleview::{App, Color, Event, Extra, Font, Item, Menu, Step, View, Window, button, column, encoded, extra, field, item, menu, row, search_field, space, styled, table, text};
 
 pub const SEARCH: u32 = 1;
 pub const LIST: u32 = 2;
@@ -225,7 +225,7 @@ impl App for Books {
         let titles = vec!["Title".to_string(), "Author".to_string(), "Year".to_string()];
         let books = table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).several().selected_rows(self.rows.clone());
         column(vec![
-            field(SEARCH, &self.search, "Search titles and authors"),
+            search_field(SEARCH, &self.search, "Search titles and authors"),
             books.called("Books").context_menu(vec![item(OPEN, "Open", "", chosen <= MOST_OPENED), item(DELETE, "Delete", "", true)]),
             row(vec![styled(count, Font::Small, Color::Quiet), space(), button(DELETE, "Delete", chosen > 0), button(ADD, "Add", true)]),
         ])

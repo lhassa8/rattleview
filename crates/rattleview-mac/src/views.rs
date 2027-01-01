@@ -2,12 +2,12 @@
 
 use block2::RcBlock;
 use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::runtime::{AnyObject, ProtocolObject, Sel};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSDragOperation, NSDraggingInfo, NSPasteboardWriting, NSTableViewDropOperation,
     NSBorderType, NSButton, NSButtonCell, NSCellImagePosition, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenu, NSMenuItem,
-    NSControlSize, NSDatePicker, NSDatePickerElementFlags, NSDatePickerStyle, NSOutlineView, NSPopUpButton, NSProgressIndicator, NSProgressIndicatorStyle, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSSlider, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
+    NSControlSize, NSDatePicker, NSDatePickerElementFlags, NSDatePickerStyle, NSOutlineView, NSPopUpButton, NSProgressIndicator, NSProgressIndicatorStyle, NSScrollView, NSSearchField, NSSegmentSwitchTracking, NSSegmentedControl, NSSlider, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSSortDescriptor, NSString, NSUndoManager};
@@ -208,6 +208,18 @@ define_class!(
         fn submit(&self, _sender: &NSTextField) {
             send(Event::Submit { id: self.ivars().id, item: self.ivars().item });
         }
+
+        /// A search field's action. AppKit also sends it, twice, when the field is cleared, so it says nothing of
+        /// Return: that is found in `does`. Without an action, Return would go on to the window's default button.
+        ///
+        /// A field that is cleared while the caret is elsewhere says so in no other way, and the app has to know.
+        #[unsafe(method(searched:))]
+        fn searched(&self, sender: &NSTextField) {
+            let now = sender.stringValue().to_string();
+            if said(sender).is_some_and(|said| said != now) {
+                send(Event::Edit { id: self.ivars().id, item: self.ivars().item, text: now });
+            }
+        }
     }
 
     unsafe impl NSControlTextEditingDelegate for Target {
@@ -216,6 +228,15 @@ define_class!(
             if let Some(field) = notification.object().and_then(|o| o.downcast::<NSControl>().ok()) {
                 send(Event::Edit { id: self.ivars().id, item: self.ivars().item, text: field.stringValue().to_string() });
             }
+        }
+
+        /// Return in a search field. Whatever else a key does is left to AppKit.
+        #[unsafe(method(control:textView:doCommandBySelector:))]
+        fn does(&self, control: &NSControl, _editor: &NSTextView, command: Sel) -> bool {
+            if command == sel!(insertNewline:) && control.downcast_ref::<NSSearchField>().is_some() {
+                send(Event::Submit { id: self.ivars().id, item: self.ivars().item });
+            }
+            false
         }
     }
 
@@ -518,6 +539,20 @@ pub(crate) fn color_of(color: Color) -> Retained<NSColor> {
     }
 }
 
+/// What the app says that this field holds.
+fn said(field: &NSTextField) -> Option<String> {
+    for pane in shell()?.panes() {
+        let at = pane.natives.borrow().iter().position(|native| matches!(native, Native::Field(its, _) if std::ptr::eq(&**its, field)));
+        if let Some(at) = at {
+            return match &pane.shown.borrow().nodes().get(at)?.show {
+                Show::Field { text, .. } => Some(text.clone()),
+                _ => None,
+            };
+        }
+    }
+    None
+}
+
 /// The app gave a text other words than the user typed. What Undo knows of the typing is about the old ones, by
 /// their places, and taking it back now would change the wrong ones, or crash where the text is shorter.
 fn forget_typing(editor: Option<&NSTextView>) {
@@ -653,7 +688,7 @@ impl Native {
                 tabs.setSelectedSegment(place_in(titles, *chosen));
             }
             (Native::Drawing(canvas), Show::Drawing { words, shapes, .. }) => canvas.show(words, shapes),
-            (Native::Field(field, _), Show::Field { text, hint }) => {
+            (Native::Field(field, _), Show::Field { text, hint, .. }) => {
                 // Setting the text moves the caret, so leave what's being typed.
                 let editor = field.currentEditor().and_then(|e| e.downcast::<NSTextView>().ok());
                 if field.stringValue().to_string() != *text && !editor.as_ref().is_some_and(|e| e.hasMarkedText()) {
@@ -948,8 +983,16 @@ impl Native {
                 native.show(node);
                 native
             }
-            Show::Field { text, hint } => {
-                let field = NSTextField::textFieldWithString(&NSString::from_str(text), mtm);
+            Show::Field { text, hint, search } => {
+                let field = if *search {
+                    let field = NSSearchField::new(mtm);
+                    field.setStringValue(&NSString::from_str(text));
+                    // Its action is for Return, as a field's is, and not for each key.
+                    field.setSendsWholeSearchString(true);
+                    Retained::into_super(field)
+                } else {
+                    NSTextField::textFieldWithString(&NSString::from_str(text), mtm)
+                };
                 field.setPlaceholderString(Some(&NSString::from_str(hint)));
                 if let Some(cell) = field.cell() {
                     // Return is a submit; going to another view isn't.
@@ -960,7 +1003,7 @@ impl Native {
                 unsafe {
                     field.setDelegate(Some(ProtocolObject::from_ref(&*target)));
                     field.setTarget(Some(&target));
-                    field.setAction(Some(sel!(submit:)));
+                    field.setAction(Some(if *search { sel!(searched:) } else { sel!(submit:) }));
                 }
                 keep(&field, &target);
                 Native::Field(field, target)

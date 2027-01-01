@@ -7,7 +7,7 @@ use std::time::Instant;
 
 use objc2::MainThreadOnly;
 use objc2::rc::autoreleasepool;
-use objc2_app_kit::{NSAccessibility, NSControlStateValueOn, NSTextField, NSUserInterfaceItemIdentification};
+use objc2_app_kit::{NSAccessibility, NSControlStateValueOn, NSSearchField, NSTextField, NSUserInterfaceItemIdentification};
 use rattleview::{Dialog, Key, Node, Point, Show, Step, Time, View};
 
 use crate::checks::Driver;
@@ -207,6 +207,7 @@ impl Driver {
                     let is_text = matches!(self.shell.drops(pane.id), rattleview::Drops::Text { .. });
                     Step::Drop { id, item, name: FILES[if is_text { random.below(2) } else { 2 }].into() }
                 }
+                Show::Field { text, search: true, .. } if !text.is_empty() && random.below(3) == 0 => Step::Clear { id, item },
                 Show::Field { .. } | Show::Editor { .. } => Step::Focus { id, item },
                 Show::Slider { least, most, .. } if most > least => Step::Slide { id, item, value: least + random.below((most - least) as usize + 1) as u32 },
                 Show::Popup { titles, .. } | Show::Tabs { titles, .. } if !titles.is_empty() => Step::PickChoice { id, item, choice: random.below(titles.len()) },
@@ -352,6 +353,7 @@ impl Driver {
                 }
                 (Native::Drawing(canvas), Show::Drawing { shapes, .. }) if canvas.shapes() != *shapes => format!("{:?}", canvas.shapes()),
                 (Native::Field(field, _), Show::Field { text, .. }) if field.stringValue().to_string() != *text => field.stringValue().to_string(),
+                (Native::Field(field, _), Show::Field { search, .. }) if field.downcast_ref::<NSSearchField>().is_some() != *search => "another kind of field".to_string(),
                 (Native::Editor(editor, _), Show::Editor { text }) if editor.string().to_string() != *text => editor.string().to_string(),
                 (Native::Table(table, ..), Show::Table { movable, several, .. }) if table.allowsMultipleSelection() != (*several && !*movable) => {
                     format!("several rows to select: {}", table.allowsMultipleSelection())

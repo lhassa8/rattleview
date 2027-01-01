@@ -58,7 +58,8 @@ pub enum Show {
     Popup { titles: Vec<String>, chosen: usize },
     /// These side by side, of which one is chosen.
     Tabs { titles: Vec<String>, chosen: usize },
-    Field { text: String, hint: String },
+    /// A line of text to type. If `search`, it looks like the Mac's search fields, with a button that clears it.
+    Field { text: String, hint: String, search: bool },
     /// Text of many lines.
     Editor { text: String },
     /// A table asks the app for each cell it shows. It asks again when
@@ -466,7 +467,14 @@ pub fn drawing(id: u32, words: &str, width: u32, height: u32, shapes: Vec<Shape>
 
 #[total]
 pub fn field(id: u32, text: &str, hint: &str) -> View {
-    View::leaf(id, Show::Field { text: text.to_string(), hint: hint.to_string() })
+    View::leaf(id, Show::Field { text: text.to_string(), hint: hint.to_string(), search: false })
+}
+
+/// A field to search with. It has a magnifying glass, and while it holds text, a button that clears it. Escape
+/// clears it too. Its events are a field's: the cleared text comes as an `Event::Edit`.
+#[total]
+pub fn search_field(id: u32, text: &str, hint: &str) -> View {
+    View::leaf(id, Show::Field { text: text.to_string(), hint: hint.to_string(), search: true })
 }
 
 #[total]

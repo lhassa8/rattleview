@@ -4,7 +4,7 @@ use std::rc::Rc;
 use std::path::{Path, PathBuf};
 
 use objc2::MainThreadOnly;
-use objc2_app_kit::{NSAccessibility, NSControl, NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSStandardKeyBindingResponding, NSTableView, NSTextInputClient, NSTextView};
+use objc2_app_kit::{NSAccessibility, NSControl, NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSSearchField, NSSearchFieldCell, NSTableView, NSTextInputClient, NSTextView};
 use objc2_foundation::{NSIndexSet, NSNotFound, NSPoint, NSRange, NSRect, NSString};
 use rattleview::{Event, Show, Step};
 
@@ -170,6 +170,18 @@ impl Driver {
                 }
                 done(view.is_some(), "no field or editor has the caret")
             }
+            Step::Clear { id, item } => {
+                let field = match native(id, item) {
+                    Some(Native::Field(field, _)) => field.downcast::<NSSearchField>().ok(),
+                    _ => None,
+                };
+                let button = field.as_ref().filter(|field| !field.stringValue().is_empty()).and_then(|field| field.cell()?.downcast::<NSSearchFieldCell>().ok()?.cancelButtonCell());
+                if let Some(button) = &button {
+                    // SAFETY: no sender.
+                    unsafe { button.performClick(None) };
+                }
+                done(button.is_some(), if field.is_some() { "it has no text to clear" } else { "no such search field" })
+            }
             Step::Compose { texts } => {
                 let view = self.caret();
                 let selection = NSRange::new(NSNotFound as usize, 0);
@@ -204,8 +216,9 @@ impl Driver {
             }
             Step::Return => {
                 match self.caret() {
-                    // SAFETY: no sender.
-                    Some(view) => unsafe { view.insertNewline(None) },
+                    // As the key does it: whoever the text belongs to is asked first, and a search field answers there.
+                    // SAFETY: a command that every text view has.
+                    Some(view) => unsafe { NSTextInputClient::doCommandBySelector(&*view, objc2::sel!(insertNewline:)) },
                     // For the window's default button, if it has one.
                     None => return done(self.press("\r", 36), "the key can't be made"),
                 }

@@ -370,6 +370,15 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `vale` has tips on its seeds and a tip on Pause that changes, and `todo` on its grips. `rk shake` compares every control's tip with the view. With a changed tip left unshown, both the step and shake fail.
 
+### A search field. Done January 1, 2027
+
+- `search_field` is a field with `search: true`, and not a kind of view of its own. The app gets the same `Edit` and `Submit`, so a list that was searched with a `field` changes one word.
+- AppKit sends a search field's action for Return, but also twice whenever the field is cleared. So Return is found where the key's command is, and the action only serves to tell the app of a text that changed without any typing: a field cleared while the caret is elsewhere says so in no other way.
+- Escape empties the field, as everywhere on the Mac, and goes to the window's Escape button only when there is nothing to empty.
+- `Step::Return` now goes the way the key does, through the text's owner, for every field and editor.
+
+**Check:** `books` searches with one and clears it. `scripts/checks/form` has one beside a default button and an Escape button: Return is only a `Submit`, Escape empties it before it cancels, and the clear button works from another field. `rk shake` found that last case. It clears search fields at random, and compares the kind of each field with the view.
+
 ### A check with a real server. Done January 1, 2027
 
 - An app's own checks answer for the server, so they never run the code that asks a real one. That code decides where an app's key may go, and it had only been tried by hand.

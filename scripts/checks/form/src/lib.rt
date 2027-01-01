@@ -3,18 +3,20 @@
 
 #![total(derives)]
 
-use rattleview::{App, Event, Step, View, Window, button, column, editor, field, row, space, table, text};
+use rattleview::{App, Event, Step, View, Window, button, column, editor, field, row, search_field, space, table, text};
 
 const NAME: u32 = 1;
 const NOTES: u32 = 2;
 const LIST: u32 = 3;
 const CANCEL: u32 = 4;
 const SAVE: u32 = 5;
+const FIND: u32 = 6;
 
 #[derive(Drop)]
 pub struct Form {
     name: String,
     notes: String,
+    find: String,
     heard: String,
 }
 pub type Main = Form;
@@ -22,17 +24,18 @@ pub type Main = Form;
 impl App for Form {
     #[total]
     fn window() -> Window {
-        Window { title: "Form".to_string(), width: 420, height: 360 }
+        Window { title: "Form".to_string(), width: 420, height: 420 }
     }
     #[total]
     fn new() -> Form {
-        Form { name: String::new(), notes: String::new(), heard: String::new() }
+        Form { name: String::new(), notes: String::new(), find: String::new(), heard: String::new() }
     }
     #[total]
     fn update(&mut self, event: Event) {
         match event {
             Event::Edit { id: NAME, text, .. } => self.name = text,
             Event::Edit { id: NOTES, text, .. } => self.notes = text,
+            Event::Edit { id: FIND, text, .. } => self.find = text,
             Event::Submit { .. } => self.heard.push_str(" submit"),
             Event::Click { id: SAVE, .. } => self.heard.push_str(" save"),
             Event::Click { id: CANCEL, .. } => self.heard.push_str(" cancel"),
@@ -45,9 +48,11 @@ impl App for Form {
     fn view(&self) -> View {
         column(vec![
             text(format!("heard:{}", self.heard)),
+            text(format!("finds:{}", self.find)),
             field(NAME, &self.name, "Name"),
             editor(NOTES, &self.notes),
             table(LIST, vec!["Row".to_string()], 3, 0).several(),
+            search_field(FIND, &self.find, "Find"),
             row(vec![space(), button(CANCEL, "Cancel", true).on_escape(), button(SAVE, "Save", !self.name.is_empty()).on_return()]),
         ])
     }
@@ -97,6 +102,31 @@ impl App for Form {
             Step::SelectRows { id: LIST, item: 0, rows: Vec::new() },
             Step::Return,
             heard(" rows rows open rows cancel submit cancel cancel rows rows open open rows save open rows save"),
+            // In a search field, Return is the field's as well. Escape empties it first, and only then is the button's.
+            Step::Focus { id: FIND, item: 0 },
+            Step::Type { text: "b".to_string() },
+            Step::Return,
+            heard(" rows rows open rows cancel submit cancel cancel rows rows open open rows save open rows save submit"),
+            Step::Escape,
+            Step::Holds { id: FIND, item: 0, text: String::new() },
+            Step::Shows { text: "finds:".to_string() },
+            heard(" rows rows open rows cancel submit cancel cancel rows rows open open rows save open rows save submit"),
+            Step::Escape,
+            heard(" rows rows open rows cancel submit cancel cancel rows rows open open rows save open rows save submit cancel"),
+            // Its own button empties it, and that is neither a Return nor an Escape.
+            Step::Type { text: "c".to_string() },
+            Step::Shows { text: "finds:c".to_string() },
+            Step::Clear { id: FIND, item: 0 },
+            Step::Holds { id: FIND, item: 0, text: String::new() },
+            Step::Shows { text: "finds:".to_string() },
+            heard(" rows rows open rows cancel submit cancel cancel rows rows open open rows save open rows save submit cancel"),
+            // With the caret elsewhere, AppKit empties it without a word about the text, and the app still hears of it.
+            Step::Type { text: "d".to_string() },
+            Step::Focus { id: NAME, item: 0 },
+            Step::Clear { id: FIND, item: 0 },
+            Step::Holds { id: FIND, item: 0, text: String::new() },
+            Step::Shows { text: "finds:".to_string() },
+            heard(" rows rows open rows cancel submit cancel cancel rows rows open open rows save open rows save submit cancel"),
         ]
     }
 }

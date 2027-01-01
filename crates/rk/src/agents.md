@@ -55,6 +55,7 @@ Codex runs commands in a sandbox by default, and Claude Code can.
 - For a sidebar or a list beside what it selects, use `split(id, at, first, second)`, so the user can set the width. Keep `at` in your app and save it. `rk example notes` does this.
 - In a window that is a form, give its main button `.on_return()` and its Cancel `.on_escape()`. Return in a field is still `Event::Submit`, so handle that like the click.
 - For what can be done to one row, use `.context_menu(items)`, but keep a button or a menu bar item for it too. Tables and outlines offer Copy by themselves.
+- For a text that filters a list, use `search_field(id, text, hint)` in place of `field`: the user can clear it with one click or Escape.
 - Give a button that is only a picture or a symbol a `.tip("...")`, which shows when the mouse rests on it, besides its `.called("...")` for VoiceOver.
 - Prove early, and again after each big change. Fixing one file is easier than fixing ten.
 

@@ -17,6 +17,8 @@ pub enum Step {
     Focus { id: u32, item: u32 },
     /// Types where the caret is.
     Type { text: String },
+    /// Clicks the button of a `search_field` that clears it, which is there while it holds text.
+    Clear { id: u32, item: u32 },
     /// Types as an input method does, as for Japanese: it shows each of these where the caret is,
     /// in place of the one before, and the last is what stays.
     Compose { texts: Vec<String> },
