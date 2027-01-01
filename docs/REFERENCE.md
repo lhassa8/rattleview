@@ -114,6 +114,19 @@ A table cell can show something before its text. Whenever the table asks for `ce
 
 `point(x, y)` makes a `Point { x, y }`.
 
+A line of `words` is drawn as it is, however long. Three functions let an app fit text into a width, all of them plain arithmetic that can be proved:
+
+| Function | What it gives |
+|---|---|
+| `measure(text, Font)` | how many points wide `words` draws the text, rounded up, as a `u32` |
+| `wrap(text, Font, width)` | the text's lines as a `Vec<String>`, each at most `width` points wide. Draw each with `words` |
+| `line_height(Font)` | how far below a line the next one goes, as an `i32` to add to `y`: 16 points for `Font::Body` |
+
+- `wrap` breaks at spaces and keeps the text's own line breaks. Several spaces count as one. A word wider than a whole line continues on the next. An empty text has no lines.
+- `words` never draws a text wider than `measure` says, so a line that `wrap` made fits. The Mac moves some pairs of letters closer together, so most text comes out a little narrower, by a point or two in a line.
+- The widths are exact for Latin, Greek and Cyrillic letters, digits and common signs, as macOS 27 draws them. Other writing and emoji are counted cautiously: Chinese, Japanese and Korean as wide as they're high, emoji half again as wide, so their lines break a little early. A few rare signs are wider than counted.
+- The number of lines is known to your code, so it can decide where a box or a page ends.
+
 - With an `id` above 0, a drawing takes mouse and keyboard input. Clicking it or tabbing to it gives it the keyboard. With 0, it's display only.
 - `Key` is `Up`, `Down`, `Left`, `Right`, `Return`, `Escape`, `Delete`, or `Text { text }` with what was typed. Tab moves to the next control, and ⌘ shortcuts go to the menus.
 - VoiceOver treats a drawing as one picture named by `words`. Put what matters in that text, and make sure the keyboard can do everything the mouse can.
@@ -127,9 +140,9 @@ To print, or to save a PDF, an app draws pages with the same shapes. `letter(pag
 - Places are in points from a page's top left corner, 72 to an inch. US Letter is 612 by 792, and A4 is 595 by 842.
 - Nothing is added: no margins, no page numbers. Draw what you want on each page, and keep about 36 points from the edges, as most printers can't reach them.
 - Paper is white, so colors are the light-mode ones whatever the screen shows. `Color::Normal` is black.
-- A line of `words` isn't wrapped or cut off. Shorten a text that could be too long for its column.
+- A line of `words` isn't wrapped or cut off. Break a text that could be too long for its column with `wrap`, and count its lines to know where the page is full.
 - Text in a PDF stays text: it can be selected and searched.
-- Hand the `Paper` to `Dialog::Pdf` or `Dialog::Print`. `examples/books` prints its list, forty books to a page.
+- Hand the `Paper` to `Dialog::Pdf` or `Dialog::Print`. `examples/books` prints its list, forty lines to a page, and a long title takes as many lines as it needs.
 
 ## Events
 

@@ -6,7 +6,7 @@
 //! library's way to show a string matters.
 
 use myapp::Main;
-use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Mark, Menu, Node, Paper, Point, Shape, Shortcut, Show, Size, Sound, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
+use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Mark, Menu, Node, Paper, Point, Shape, Shortcut, Show, Size, Sound, Status, Step, Time, View, apply, date, day_of, difference, iso, line_height, measure, place, wrap};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;
@@ -1436,6 +1436,16 @@ fn main() {
             out.word("the same");
         } else if let Some(saved) = &saved {
             out.text(saved);
+        }
+        out.end();
+        // The kit's own count of how wide a text is, and where its lines break.
+        let font = [Font::Body, Font::Large, Font::Title, Font::Heading, Font::Small, Font::Code][random.below(6) as usize];
+        let (text, width) = (random.text(), random.number());
+        out.word("lines");
+        out.number(line_height(font) as u64);
+        out.number(measure(&text, font) as u64);
+        for line in wrap(&text, font, width).iter() {
+            out.text(line);
         }
         out.end();
         // Of any table and cell at all, and of the first cells of each table that shows.

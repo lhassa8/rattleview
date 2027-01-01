@@ -58,6 +58,7 @@ Codex runs commands in a sandbox by default, and Claude Code can.
 - To let the user fix text in a table where it stands, add `.editable(column)` and handle `Event::EditCell`, which has the whole new text. Store it and change `version`, or ignore it and the cell goes back. `rk example spending` does this.
 - A table's columns are 160 points wide, and the first takes the room that's left. With more than three columns, or a column of numbers or checkboxes, set widths with `.wide(column, points)`.
 - For what can be done to one row, use `.context_menu(items)`, but keep a button or a menu bar item for it too. Tables and outlines offer Copy by themselves.
+- For text of any length in a drawing or on a page, break it with `wrap(text, font, width)`, draw each line with `words`, and go down by `line_height(font)`. `measure(text, font)` says how wide a line is. All three can be proved, so count lines in your own code to decide where a page ends.
 - To print or to save a PDF, draw the pages with shapes, make a `Paper` with `letter(pages)` or `a4(pages)`, and return `Dialog::Print` or `Dialog::Pdf` from `dialog`. Decide in your own code what goes on which page. `rk example books` does this.
 - For a text that filters a list, use `search_field(id, text, hint)` in place of `field`: the user can clear it with one click or Escape.
 - Give a button that is only a picture or a symbol a `.tip("...")`, which shows when the mouse rests on it, besides its `.called("...")` for VoiceOver.

@@ -1,32 +1,64 @@
 //! The list on paper, for the printer or a PDF. No views here.
 
 use crate::list::Book;
-use rattleview::{Align, Color, Font, Paper, Shape, letter, rectangle, words};
+use rattleview::{Align, Color, Font, Paper, Shape, letter, line_height, rectangle, words, wrap};
 
 /// Lines on a page.
 const LINES: usize = 40;
-/// Where the first line is, and how far apart the lines are.
+/// Where the first line is.
 const FIRST: i32 = 116;
-const APART: i32 = 16;
 const LEFT: i32 = 54;
 const MIDDLE: i32 = 320;
 const RIGHT: i32 = 558;
+/// How many points wide a title and an author can be. What is wider goes on in the next line.
+const TITLE_WIDE: u32 = 254;
+const AUTHOR_WIDE: u32 = 186;
 
-/// As much of a text as its column has room for.
+/// How many lines a book takes: those of its title or of its author, whichever has more. A page's worth at most.
 #[total]
-fn short(text: &str, most: usize) -> String {
-    let mut out = String::new();
-    let mut count = 0usize;
-    for letter in text.chars() {
-        if count < most {
-            out.push(letter);
+fn lines_of(book: &Book) -> usize {
+    let title = wrap(&book.title, Font::Body, TITLE_WIDE).len();
+    let author = wrap(&book.author, Font::Body, AUTHOR_WIDE).len();
+    title.max(author).max(1).min(LINES)
+}
+
+/// How many lines the book at a place takes.
+#[total]
+fn lines_at(books: &[Book], place: usize) -> usize {
+    match books.get(place) {
+        Some(book) => lines_of(book),
+        None => 1,
+    }
+}
+
+/// How many pages there are. A book whose lines don't all fit on a page begins the next one.
+#[total]
+fn count(books: &[Book], shown: &[usize]) -> usize {
+    let mut pages = 1usize;
+    let mut lines = 0usize;
+    for place in shown.iter() {
+        let needs = lines_at(books, *place);
+        if lines.saturating_add(needs) > LINES {
+            pages = pages.saturating_add(1);
+            lines = 0;
         }
-        count = count.saturating_add(1);
+        lines = lines.saturating_add(needs);
     }
-    if count > most {
-        out.push('…');
+    pages
+}
+
+/// A text's lines from `y` down, as many as the book has room for.
+#[total]
+fn column(page: &mut Vec<Shape>, text: &str, x: i32, y: i32, width: u32, most: usize) {
+    let mut at = y;
+    let mut drawn = 0usize;
+    for line in wrap(text, Font::Body, width).iter() {
+        if drawn < most {
+            page.push(words(line, x, at, Align::Left, Font::Body, Color::Normal));
+        }
+        drawn = drawn.saturating_add(1);
+        at = at.saturating_add(line_height(Font::Body));
     }
-    out
 }
 
 /// The top of a page: what it is, which page of how many, and the columns' titles over a line.
@@ -42,16 +74,17 @@ fn top(number: usize, of: usize, count: usize) -> Vec<Shape> {
     ]
 }
 
-/// The books at these places, forty to a page, on US Letter paper.
+/// The books at these places on US Letter paper, forty lines to a page. A long title takes as many lines as it needs.
 #[total]
 pub fn pages(books: &[Book], shown: &[usize]) -> Paper {
-    let of = shown.len().saturating_sub(1) / LINES + 1;
+    let of = count(books, shown);
     let mut pages = Vec::new();
     let mut page = top(1, of, shown.len());
     let mut lines = 0usize;
     let mut y = FIRST;
     for place in shown.iter() {
-        if lines >= LINES {
+        let needs = lines_at(books, *place);
+        if lines.saturating_add(needs) > LINES {
             pages.push(page);
             page = top(pages.len().saturating_add(1), of, shown.len());
             lines = 0;
@@ -61,14 +94,14 @@ pub fn pages(books: &[Book], shown: &[usize]) -> Paper {
             if book.read {
                 page.push(words("✓", LEFT - 6, y, Align::Right, Font::Body, Color::Quiet));
             }
-            page.push(words(&short(&book.title, 44), LEFT, y, Align::Left, Font::Body, Color::Normal));
-            page.push(words(&short(&book.author, 34), MIDDLE, y, Align::Left, Font::Body, Color::Normal));
+            column(&mut page, &book.title, LEFT, y, TITLE_WIDE, needs);
+            column(&mut page, &book.author, MIDDLE, y, AUTHOR_WIDE, needs);
             if book.year > 0 {
                 page.push(words(&format!("{}", book.year), RIGHT, y, Align::Right, Font::Body, Color::Normal));
             }
         }
-        lines = lines.saturating_add(1);
-        y = y.saturating_add(APART);
+        lines = lines.saturating_add(needs);
+        y = y.saturating_add(line_height(Font::Body).saturating_mul(needs.min(LINES) as i32));
     }
     pages.push(page);
     letter(pages)

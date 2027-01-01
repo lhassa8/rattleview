@@ -86,6 +86,16 @@ fn many() -> String {
     text
 }
 
+/// Books whose titles take three lines each on paper.
+#[total]
+fn long() -> String {
+    let mut text = String::new();
+    for n in 0u32..27 {
+        text.push_str(&format!("1719\tThe Life and Strange Surprising Adventures of Book {}, Who Lived Eight and Twenty Years All Alone\tDaniel Defoe\n", n));
+    }
+    text
+}
+
 #[total]
 pub fn steps() -> Vec<Step> {
     vec![
@@ -264,5 +274,14 @@ pub fn steps() -> Vec<Step> {
         Step::Print,
         click(ADD, 0),
         rows(5001),
+        // A title that is too long for its column goes on in the next line, and the books after it move down:
+        // thirteen books of three lines to a page, so 27 of them take three pages, and not one.
+        Step::OpenWith { saved: long() },
+        rows(27),
+        Step::Choose { title: "Print…".to_string() },
+        Step::Pages { pages: 3 },
+        Step::Prints { page: 3, x: 300, y: 108, color: Color::Faint },
+        Step::Prints { page: 3, x: 300, y: 400, color: Color::Paper },
+        Step::Print,
     ]
 }

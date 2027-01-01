@@ -21,7 +21,7 @@ def need(name, where, what=None):
     names += 1
     if not re.search(rf"(?<![\w]){re.escape(name)}(?![\w])", reference):
         bad.append(f"docs/REFERENCE.md doesn't name {what or name}, of {where}")
-exported = re.findall(r"^pub use crate::(app|check|draw|json|time|view|web)::(?:\{([^}]*)\}|(\w+));", (kit / "lib.rt").read_text(), re.M)
+exported = re.findall(r"^pub use crate::(app|check|draw|json|lines|time|view|web)::(?:\{([^}]*)\}|(\w+));", (kit / "lib.rt").read_text(), re.M)
 for module, several, one in exported:
     text = (kit / f"{module}.rt").read_text()
     for name in (several or one).split(", "):

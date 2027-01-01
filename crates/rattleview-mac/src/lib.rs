@@ -39,6 +39,8 @@ mod store;
 mod tables;
 mod views;
 mod web;
+#[cfg(test)]
+mod widths;
 
 use pane::Pane;
 use views::Native;

@@ -166,6 +166,22 @@ The `words` argument describes the picture for VoiceOver and for `Step::Picture`
 
 Apart from files dropped on a window, this is the only way an app can read or write files.
 
+### Text of any length on a page
+
+`words` draws one line, however long the text is. `wrap(text, font, width)` breaks a text into lines that fit a width, and `line_height(font)` says how far down the next line goes. This is how `examples/books` puts a title or an author into its column:
+
+```rattle
+    for line in wrap(text, Font::Body, width).iter() {
+        if drawn < most {
+            page.push(words(line, x, at, Align::Left, Font::Body, Color::Normal));
+        }
+        drawn = drawn.saturating_add(1);
+        at = at.saturating_add(line_height(Font::Body));
+    }
+```
+
+`wrap` is ordinary, proved code that knows how wide the Mac's fonts are, so its answer is a plain `Vec<String>`. Your app can count the lines before it draws them, and that is how `books` decides that a book no longer fits on a page and begins the next one. `measure(text, font)` gives the width of a single line, for a box around it or a column that is as wide as its longest entry. The same three work in a `drawing` in a window.
+
 ## Copying text and opening links
 
 An app can put text on the clipboard, or open a web page in the user's browser, when the user clicks a button or chooses a menu item. The kit asks `copies` and `opens` just before it sends the `Event::Click`, with the same `id` and `item`. This is Copy All in `examples/spending`:

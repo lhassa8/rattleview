@@ -51,5 +51,6 @@ scripts/agree.sh                                    # Rattle's build and the Mac
 - **No borrow of the app may be held while AppKit runs.** It calls back at any time.
 - **Don't break saved data.** An app gets what an older version of it saved.
 - **Don't edit what is in a `target` folder.** `rk` makes it anew.
+- **Don't edit the tables in `lines.rt` by hand.** `scripts/widths.swift` measures the Mac's fonts and prints them, and a test compares them with AppKit.
 - **Write docs and messages in plain American English.** Use American spelling (color, gray, license, notarize) and dates (December 30, 2026), in code comments too. Write the way a thoughtful person would explain it to a colleague: no filler, no slogans, no bold label on every bullet, no "not X, but Y" for effect. An error message says what to do next.
 - **Don't publish, sign or upload anything.** That's up to the owner.
