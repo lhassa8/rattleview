@@ -12,6 +12,8 @@ pub struct Node {
     pub item: u32,
     /// What VoiceOver calls it, or empty for what it shows.
     pub called: String,
+    /// What shows when the mouse rests on it, or empty for nothing.
+    pub tip: String,
     /// What a right click on it offers.
     pub menu: Vec<Item>,
     pub show: Show,
@@ -147,14 +149,14 @@ impl View {
     #[total]
     fn leaf(id: u32, show: Show) -> View {
         let mut nodes = Vec::new();
-        nodes.push(Node { id, item: 0, called: String::new(), menu: Vec::new(), show });
+        nodes.push(Node { id, item: 0, called: String::new(), tip: String::new(), menu: Vec::new(), show });
         View { nodes }
     }
 
     #[total]
     fn container(show: Show, children: Vec<View>) -> View {
         let mut nodes = Vec::new();
-        nodes.push(Node { id: 0, item: 0, called: String::new(), menu: Vec::new(), show });
+        nodes.push(Node { id: 0, item: 0, called: String::new(), tip: String::new(), menu: Vec::new(), show });
         for child in children {
             let View { nodes: below } = child;
             for node in below {
@@ -187,6 +189,21 @@ impl View {
         for node in nodes.iter_mut() {
             if is_first {
                 node.called = words.to_string();
+            }
+            is_first = false;
+        }
+        View { nodes }
+    }
+
+    /// Shows these words in a small yellow note when the mouse rests on the control, as a button that is only a
+    /// picture needs. A `row`, a `column` and a `space` are only places, and show none. On a `split` it's the divider's.
+    #[total]
+    pub fn tip(self, words: &str) -> View {
+        let View { mut nodes } = self;
+        let mut is_first = true;
+        for node in nodes.iter_mut() {
+            if is_first {
+                node.tip = words.to_string();
             }
             is_first = false;
         }
@@ -314,7 +331,7 @@ pub fn row(children: Vec<View>) -> View {
 #[total]
 pub fn scroll(id: u32, child: View) -> View {
     let mut nodes = Vec::new();
-    nodes.push(Node { id, item: 0, called: String::new(), menu: Vec::new(), show: Show::Scroll });
+    nodes.push(Node { id, item: 0, called: String::new(), tip: String::new(), menu: Vec::new(), show: Show::Scroll });
     let View { nodes: below } = child;
     for node in below {
         nodes.push(node);
@@ -339,7 +356,7 @@ pub fn split_down(id: u32, at: u32, first: View, second: View) -> View {
 #[total]
 fn divided(id: u32, down: bool, at: u32, first: View, second: View) -> View {
     let mut nodes = Vec::new();
-    nodes.push(Node { id, item: 0, called: String::new(), menu: Vec::new(), show: Show::Split { down, at } });
+    nodes.push(Node { id, item: 0, called: String::new(), tip: String::new(), menu: Vec::new(), show: Show::Split { down, at } });
     let View { nodes: left } = first;
     for node in left {
         nodes.push(node);

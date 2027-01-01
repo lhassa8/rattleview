@@ -560,6 +560,7 @@ impl Out {
         self.number(node.id as u64);
         self.number(node.item as u64);
         self.text(&node.called);
+        self.text(&node.tip);
         self.items(&node.menu);
         match &node.show {
             Show::Column { count } => {
@@ -1186,6 +1187,10 @@ impl Out {
             }
             Step::Called { id, item, words } => {
                 self.both("called", *id, *item);
+                self.text(words);
+            }
+            Step::Tip { id, item, words } => {
+                self.both("tip", *id, *item);
                 self.text(words);
             }
             Step::Holds { id, item, text } => {

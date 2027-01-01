@@ -161,6 +161,9 @@ impl Pane {
                     if !node.called.is_empty() || node.called != old.nodes()[at].called {
                         natives[at].call(&node.called, &node.show);
                     }
+                    if node.tip != old.nodes()[at].tip {
+                        natives[at].tip(&node.tip);
+                    }
                     if node.menu != old.nodes()[at].menu {
                         natives[at].offer(&node);
                     }
@@ -206,6 +209,9 @@ impl Pane {
                     if !node.called.is_empty() || node.called != self.shown.borrow().nodes()[at].called {
                         old[at].call(&node.called, &node.show);
                     }
+                    if node.tip != self.shown.borrow().nodes()[at].tip {
+                        old[at].tip(&node.tip);
+                    }
                     if node.menu != self.shown.borrow().nodes()[at].menu {
                         old[at].offer(node);
                     }
@@ -216,6 +222,9 @@ impl Pane {
                     let native = Native::new(node, self.window.mtm());
                     if !node.called.is_empty() {
                         native.call(&node.called, &node.show);
+                    }
+                    if !node.tip.is_empty() {
+                        native.tip(&node.tip);
                     }
                     native.offer(node);
                     native

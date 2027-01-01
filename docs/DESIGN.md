@@ -362,6 +362,14 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `diary` goes to any day with it, and to today for a day that hasn't come. `rk shake` sets it to days around the one it shows, also before 1970.
 
+### Tips. Done January 1, 2027
+
+- `.tip(words)` shows words when the mouse rests on a control. A button that is only a picture, or a grip, says nothing else to someone who sees it.
+- It's a field of the node, as the VoiceOver name is, and not of each kind of view: every control can have one, and none has to handle it.
+- The two stay apart. A VoiceOver name replaces what the control says, and a tip adds to it, so one text seldom suits both.
+
+**Check:** `vale` has tips on its seeds and a tip on Pause that changes, and `todo` on its grips. `rk shake` compares every control's tip with the view. With a changed tip left unshown, both the step and shake fail.
+
 ### A check with a real server. Done January 1, 2027
 
 - An app's own checks answer for the server, so they never run the code that asks a real one. That code decides where an app's key may go, and it had only been tried by hand.

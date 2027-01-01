@@ -36,6 +36,10 @@ pub fn all() -> Vec<Step> {
         seen("Bare soil"),
         Step::Enabled { id: REAP, item: 0, enabled: false },
         Step::Apart { id: PLOT, item: 40, other: SEED, other_item: 1 },
+        // What a picture can't say shows when the mouse rests on it.
+        Step::Tip { id: SEED, item: 3, words: "Pumpkins: ripe in 32 s, worth 8 coins".to_string() },
+        Step::Tip { id: PAUSE, item: 0, words: "Stops time".to_string() },
+        Step::Tip { id: PLOT, item: 1, words: String::new() },
         // One coin a seed. Clicking what grows does nothing.
         plot(1),
         shows("39"),
@@ -68,6 +72,7 @@ pub fn all() -> Vec<Step> {
     steps.push(shows("79"));
     steps.push(Step::Click { id: PAUSE, item: 0 });
     steps.push(shows("Go On"));
+    steps.push(Step::Tip { id: PAUSE, item: 0, words: "Nothing grows, and no frost comes".to_string() });
     steps.push(Step::Click { id: PAUSE, item: 0 });
     wait(&mut steps, 9);
     steps.push(plot(2));

@@ -99,6 +99,8 @@ pub enum Step {
     Picture { words: String },
     /// VoiceOver calls this control so (`View::called`).
     Called { id: u32, item: u32, words: String },
+    /// These words show when the mouse rests on this control (`View::tip`). Empty for none.
+    Tip { id: u32, item: u32, words: String },
     /// A field or an editor has this text.
     Holds { id: u32, item: u32, text: String },
     /// There is no such view.

@@ -239,7 +239,7 @@ impl App for Todo {
             let mark = if task.done { "Mark as Not Done" } else { "Mark as Done" };
             tasks.push(
                 row(vec![
-                    grip(GRIP).called(&format!("Move {}", task.title)).context_menu(vec![item(MARK, mark, "", true), item(DELETE, "Delete", "", true)]),
+                    grip(GRIP).called(&format!("Move {}", task.title)).tip("Drag to move").context_menu(vec![item(MARK, mark, "", true), item(DELETE, "Delete", "", true)]),
                     toggle(DONE, "", task.done).called(&format!("{}, done", task.title)),
                     field(TITLE, &task.title, "What is it?").called("To-do"),
                     button(DELETE, "Delete", true).called(&format!("Delete {}", task.title)),

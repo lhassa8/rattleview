@@ -312,6 +312,10 @@ impl Driver {
             if !node.called.is_empty() && said.as_ref() != Some(&node.called) {
                 return Some(format!("{node:?} is called {said:?}"));
             }
+            let tip = native.element().and_then(|view| view.toolTip()).map(|tip| tip.to_string()).unwrap_or_default();
+            if tip != node.tip && !matches!(native, Native::Nothing) {
+                return Some(format!("{node:?} has the tip {tip:?}"));
+            }
             let seen = match (native, &node.show) {
                 (Native::Text(label), Show::Text { text, .. }) if label.stringValue().to_string() != *text => label.stringValue().to_string(),
                 (Native::Text(label), Show::Text { font, color, .. }) if label.font().as_deref() != Some(&*font_of(*font)) || label.textColor().as_deref() != Some(&*color_of(*color)) => {

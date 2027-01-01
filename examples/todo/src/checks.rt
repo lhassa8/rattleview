@@ -76,6 +76,7 @@ pub fn steps() -> Vec<Step> {
 
         // For those who can't see which row a button is in.
         Step::Called { id: DELETE, item: 2, words: "Delete Bread, rye 漢🎉!".to_string() },
+        Step::Tip { id: GRIP, item: 2, words: "Drag to move".to_string() },
         // A question, answered both ways.
         Step::Enabled { id: CLEAR, item: 0, enabled: false },
         Step::Click { id: DONE, item: 2 },

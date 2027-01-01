@@ -730,6 +730,13 @@ impl Native {
         view.setAccessibilityLabel(own.map(NSString::from_str).as_deref());
     }
 
+    /// Shows these words when the mouse rests on it, or nothing if they are empty.
+    pub(crate) fn tip(&self, words: &str) {
+        if let Some(view) = self.element() {
+            view.setToolTip((!words.is_empty()).then(|| NSString::from_str(words)).as_deref());
+        }
+    }
+
     /// Has a right click on it offer the node's menu.
     pub(crate) fn offer(&self, node: &Node) {
         let menu = |mtm| {

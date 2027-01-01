@@ -73,7 +73,7 @@ Return in one of its fields is still that field's `Submit`, so `books` treats `S
 
 Give every control its own `id`. When a control repeats, once per item in a list, also say which item it belongs to: `row(...).of(task.key)`. `examples/todo` does this.
 
-If a control's text doesn't explain it, give it a name for VoiceOver users: `button(DELETE, "✕", true).called("Delete Milk")`. Editors, tables and fields whose hint is only an example need this most.
+If a control's text doesn't explain it, give it a name for VoiceOver users: `button(DELETE, "✕", true).called("Delete Milk")`. Editors, tables and fields whose hint is only an example need this most. For those who do see it, `.tip("Delete Milk")` shows the words when the mouse rests on the control.
 
 The fonts are `Body`, `Large`, `Title`, `Heading`, `Small` and `Code`. The usual colors are `Normal`, `Quiet`, `Accent`, `Red`, `Orange` and `Green`, and they all work in light and dark mode.
 
@@ -103,7 +103,7 @@ Delete and the right-click menu then act on every selected book, and ⌘C copies
 `.context_menu` gives a view a menu. In `examples/todo`, a right click on a row's grip offers to mark that row as done, or to delete it:
 
 ```rattle
-                    grip(GRIP).called(&format!("Move {}", task.title)).context_menu(vec![item(MARK, mark, "", true), item(DELETE, "Delete", "", true)]),
+                    grip(GRIP).called(&format!("Move {}", task.title)).tip("Drag to move").context_menu(vec![item(MARK, mark, "", true), item(DELETE, "Delete", "", true)]),
 ```
 
 Choosing Delete sends the same `Event::Click` as the row's Delete button, with the row's `item`, so there's nothing else to write for it. Tables and outlines select the row under the mouse first, and always offer Copy. Don't make a right click the only way to do something, because many people never try it.

@@ -433,6 +433,10 @@ impl Driver {
                 let says = native(id, item).and_then(|n| n.element()?.accessibilityLabel()).map(|label| label.to_string());
                 (says.as_ref() == Some(words), format!("{says:?}"))
             }
+            Step::Tip { id, item, words } => {
+                let shown = native(id, item).and_then(|n| n.element()).map(|view| view.toolTip().map(|tip| tip.to_string()).unwrap_or_default());
+                (shown.as_ref() == Some(words), format!("{shown:?}"))
+            }
             Step::Holds { id, item, text } => {
                 let held = match native(id, item) {
                     Some(Native::Field(field, _)) => Some(field.stringValue().to_string()),

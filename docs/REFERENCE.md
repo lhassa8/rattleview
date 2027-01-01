@@ -65,7 +65,7 @@ Text arguments are `&str` unless marked `String`.
 | `scroll(id, view)` | a view that can be taller than the space available | |
 | `space()` | empty space that fills the room available | |
 
-Three methods work on views. `.of(item)` says which of several it is, using a `u32` above 0, and applies to everything inside the view too. `.called("Delete Milk")` sets its VoiceOver name. `.context_menu(items)` takes a `Vec` of [`item`s](#menus-the-menu-bar-and-windows) to offer on a right click. Choosing one sends `Click` with the item's `id` and the view's own `item`. It has no effect on a `row`, `column`, `scroll`, `split`, `field`, `editor` or `popup`.
+Four methods work on views. `.of(item)` says which of several it is, using a `u32` above 0, and applies to everything inside the view too. `.called("Delete Milk")` sets its VoiceOver name. `.tip("Drag to move")` sets the words that appear when the mouse rests on it, which a `row`, a `column` and a `space` can't show. `.context_menu(items)` takes a `Vec` of [`item`s](#menus-the-menu-bar-and-windows) to offer on a right click. Choosing one sends `Click` with the item's `id` and the view's own `item`. It has no effect on a `row`, `column`, `scroll`, `split`, `field`, `editor` or `popup`.
 
 In a table or an outline, a right click first selects the row under the mouse, so the menu can act on the selected one. If that row is one of several selected rows, they all stay selected. The kit adds Copy to the end of that menu, unless yours has it. Copy and ⌘C copy the selected rows, one to a line, with tabs between the columns so that they paste into a spreadsheet, or the selected line of an outline. That works without a `.context_menu` too.
 
@@ -240,6 +240,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Status { title }` | the app's text in the menu bar |
 | `Picture { words }` | a picture or symbol with this description is showing, and its file exists |
 | `Called { id, item, words }` | the control's VoiceOver name |
+| `Tip { id, item, words }` | the words from `.tip`, or `""` if the control has none |
 | `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table's row count, or the text in one cell |
 | `Selected { id, item, row }`, `SortedBy { id, item, column, down }` | a table's selected row, as an `Option<usize>`, or where its arrow is |
 | `SelectedRows { id, item, rows }` | all of a table's selected rows, from the first to the last |

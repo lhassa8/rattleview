@@ -381,14 +381,15 @@ impl App for Vale {
         for crop in crops() {
             let is_chosen = crop == self.seed;
             let name = format!("seed-{}{}.png", crop.name(), if is_chosen { "-chosen" } else { "" });
-            tools.push(picture_button(SEED, &name, &format!("Sow {}{}", crop.name(), if is_chosen { ", chosen" } else { "" }), 56, 56, true).of(number_of(Some(crop))));
+            let tip = format!("{}: ripe in {} s, worth {} coins", crop.title(), crop.time() / 1000, crop.price());
+            tools.push(picture_button(SEED, &name, &format!("Sow {}{}", crop.name(), if is_chosen { ", chosen" } else { "" }), 56, 56, true).of(number_of(Some(crop))).tip(&tip));
         }
         tools.push(column(vec![
             styled(self.seed.title().to_string(), Font::Heading, Color::Normal),
             styled(format!("Ripe in {} s, worth {} coins. A seed costs 1.", self.seed.time() / 1000, self.seed.price()), Font::Small, Color::Quiet),
         ]));
         tools.push(space());
-        tools.push(button(PAUSE, if self.paused { "Go On" } else { "Pause" }, true));
+        tools.push(button(PAUSE, if self.paused { "Go On" } else { "Pause" }, true).tip(if self.paused { "Nothing grows, and no frost comes" } else { "Stops time" }));
         tools.push(button(SOW, "Sow All", !self.is_winter() && self.coins > 0));
         tools.push(button(REAP, "Reap All", ripe > 0));
         rows.push(row(tools));
