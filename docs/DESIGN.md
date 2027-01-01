@@ -334,6 +334,15 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `weather` has a spinner while it waits for its server, and `countdown` a bar for the time that is gone. `rk shake` compares every bar with the view.
 
+### Return and Escape for buttons. Done December 31, 2026
+
+- The key is part of the button, as in AppKit, and not an event of its own: the app gets the same `Click` as for the mouse, and a button that can't be clicked ignores its key.
+- Whatever the user is in has the key first, which is AppKit's own order. So Return in a field is still `Submit`, and an app that wants it to finish the form says so itself. Sending a click as well would do the form's work twice in apps that handle both.
+- While a field is being typed in and another window has the keys, AppKit says that the default button has no key, and gives it back afterward. So the shell sets the key whenever the app's view changes, without asking what it is now, and `rk shake` allows for it.
+- When the app gives an editor or a field other text than the user typed, what Undo knew of the typing is dropped. It remembers places in the old text, and taking it back crashed where the new text was shorter. `rk shake` found that in `notes`, where one note shows in two windows.
+
+**Check:** `scripts/checks/form` presses both keys from a field, an editor and a table, with the default button enabled and not. `rk shake` presses Escape anywhere, and Return where nothing is being typed.
+
 ## License and name
 
 The license is Apache 2.0, the same as Rattle's. It doesn't cover the video or its music (see `NOTICE`). No code from Rattle or Ferrokit is copied here.

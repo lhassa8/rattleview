@@ -272,6 +272,11 @@ impl App for Notes {
             Step::Focus { id: BODY, item: 2 },
             Step::Compose { texts: vec!["e".to_string(), "é".to_string()] },
             Step::Holds { id: OWN_BODY, item: 2, text: "Shopping\nMilk\nEggs ×12!é".to_string() },
+            // Typing can be taken back where it was typed. The other editor's text was changed for it, so what was
+            // typed there before can't be any more.
+            Step::Undoes { what: Some("Typing".to_string()) },
+            Step::Focus { id: OWN_BODY, item: 2 },
+            Step::Undoes { what: None },
             // Two at once. Its title follows the note, also while the first window shows another.
             Step::PickLine { id: NOTES, item: 0, line: 3 },
             Step::Choose { title: "Open in Window".to_string() },

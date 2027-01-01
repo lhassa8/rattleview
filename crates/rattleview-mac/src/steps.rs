@@ -37,6 +37,20 @@ impl Driver {
         pane.unwrap_or_else(|| self.shell.main.clone()).window.firstResponder().and_then(|r| r.downcast::<NSTextView>().ok())
     }
 
+    /// A key goes down in the window that was used last, and takes the way that AppKit has for it from there.
+    fn press(&self, key: &str, code: u16) -> bool {
+        let panes = self.shell.panes();
+        let window = panes.iter().find(|pane| pane.id == self.shell.used.get()).map_or_else(|| self.shell.main.window.clone(), |pane| pane.window.clone());
+        let key = NSString::from_str(key);
+        let event = NSEvent::keyEventWithType_location_modifierFlags_timestamp_windowNumber_context_characters_charactersIgnoringModifiers_isARepeat_keyCode(
+            NSEventType::KeyDown, NSPoint::new(0.0, 0.0), NSEventModifierFlags::empty(), 0.0, window.windowNumber(), None, &key, &key, false, code,
+        );
+        event.is_some_and(|event| {
+            window.sendEvent(&event);
+            true
+        })
+    }
+
     /// The table that has the keys, if one does.
     fn table_in_use(&self) -> Option<objc2::rc::Retained<NSTableView>> {
         let pane = self.typing_in.borrow().clone().filter(|pane| self.shell.panes().iter().any(|p| Rc::ptr_eq(p, pane)))?;
@@ -69,7 +83,7 @@ impl Driver {
             self.shell.used.set(pane.id);
         }
         // What the user does anywhere else closes an open menu. Time goes on meanwhile, and servers answer.
-        if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::SelectRow { .. } | Step::SelectRows { .. } | Step::OpenRow { .. }
+        if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::Escape | Step::SelectRow { .. } | Step::SelectRows { .. } | Step::OpenRow { .. }
             | Step::SortBy { .. } | Step::RightClick { .. } | Step::PickLine { .. } | Step::Slide { .. } | Step::PickChoice { .. } | Step::Draw { .. }
             | Step::Press { .. } | Step::Close { .. } | Step::Answer { .. } | Step::File { .. } | Step::Drop { .. } | Step::DropWeb { .. } | Step::Move { .. }
             | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } = step
@@ -185,13 +199,15 @@ impl Driver {
                 done(crate::tables::click_title(&table, *column), "no such column")
             }
             Step::Return => {
-                let view = self.caret();
-                if let Some(view) = &view {
+                match self.caret() {
                     // SAFETY: no sender.
-                    unsafe { view.insertNewline(None) };
+                    Some(view) => unsafe { view.insertNewline(None) },
+                    // For the window's default button, if it has one.
+                    None => return done(self.press("\r", 36), "the key can't be made"),
                 }
-                done(view.is_some(), "no field or editor has the caret")
+                done(true, "")
             }
+            Step::Escape => done(self.press("\u{1b}", 53), "the key can't be made"),
             Step::SelectRow { id, item, row } => {
                 let there = matches!(native(id, item), Some(Native::Table(table, ..)) if {
                     table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(*row), false);

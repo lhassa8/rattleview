@@ -246,7 +246,7 @@ impl App for Books {
                         field(AUTHOR, &book.author, "").called("Author"),
                         text("Year".to_string()),
                         field(YEAR, &year, "").called("Year"),
-                        row(vec![button(LOOK_UP, "Look It Up", !book.title.is_empty()), space(), button(DONE, "Done", true)]),
+                        row(vec![button(LOOK_UP, "Look It Up", !book.title.is_empty()), space(), button(DONE, "Done", true).on_return()]),
                     ]);
                     windows.push(extra(*key, title, 320, 220, view.of(*key)));
                 }

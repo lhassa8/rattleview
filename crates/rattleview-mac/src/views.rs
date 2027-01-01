@@ -11,7 +11,7 @@ use objc2_app_kit::{
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSSortDescriptor, NSString, NSUndoManager};
-use rattleview::{Color, Event, Font, Node, Show, Size, Sorted};
+use rattleview::{Color, Event, Font, Node, Shortcut, Show, Size, Sorted};
 use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 
@@ -510,6 +510,23 @@ pub(crate) fn color_of(color: Color) -> Retained<NSColor> {
     }
 }
 
+/// The app gave a text other words than the user typed. What Undo knows of the typing is about the old ones, by
+/// their places, and taking it back now would change the wrong ones, or crash where the text is shorter.
+fn forget_typing(editor: Option<&NSTextView>) {
+    if let Some(typed) = editor.and_then(|editor| editor.undoManager()) {
+        typed.removeAllActions();
+    }
+}
+
+/// What AppKit calls the key that clicks a button.
+pub(crate) fn key_of(key: Shortcut) -> &'static str {
+    match key {
+        Shortcut::None => "",
+        Shortcut::Return => "\r",
+        Shortcut::Escape => "\u{1b}",
+    }
+}
+
 fn state(on: bool) -> NSInteger {
     if on { NSControlStateValueOn } else { NSControlStateValueOff }
 }
@@ -543,9 +560,11 @@ impl Native {
                 view.setContentTintColor(Some(&color_of(*color)));
                 view.setAccessibilityLabel(Some(&NSString::from_str(words)));
             }
-            (Native::Button(button), Show::Button { title, enabled }) => {
+            (Native::Button(button), Show::Button { title, enabled, key }) => {
                 button.setTitle(&NSString::from_str(title));
                 button.setEnabled(*enabled);
+                // Whatever AppKit says it is now: it says none for a default button while another window has the keys.
+                button.setKeyEquivalent(&NSString::from_str(key_of(*key)));
             }
             (Native::Button(button), Show::PictureButton { name, words, enabled, .. }) => {
                 let named = NSString::from_str(name);
@@ -604,12 +623,14 @@ impl Native {
                 let editor = field.currentEditor().and_then(|e| e.downcast::<NSTextView>().ok());
                 if field.stringValue().to_string() != *text && !editor.as_ref().is_some_and(|e| e.hasMarkedText()) {
                     keep_caret(editor.as_deref(), || field.setStringValue(&NSString::from_str(text)));
+                    forget_typing(editor.as_deref());
                 }
                 field.setPlaceholderString(Some(&NSString::from_str(hint)));
             }
             (Native::Editor(editor, _), Show::Editor { text }) => {
                 if editor.string().to_string() != *text && !editor.hasMarkedText() {
                     keep_caret(Some(editor), || editor.setString(&NSString::from_str(text)));
+                    forget_typing(Some(editor));
                 }
             }
             (Native::Table(table, target, _), Show::Table { rows, movable, sorted, several, follows, selected, .. }) => {
@@ -777,10 +798,10 @@ impl Native {
                 native.show(node);
                 native
             }
-            Show::Button { title, enabled } => {
-                let button = button(title, false);
-                button.setEnabled(*enabled);
-                Native::Button(button)
+            Show::Button { title, .. } => {
+                let native = Native::Button(button(title, false));
+                native.show(node);
+                native
             }
             Show::PictureButton { .. } => {
                 let button = button("", false);

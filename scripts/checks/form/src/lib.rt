@@ -1,0 +1,102 @@
+//! A window with a default button and one for Escape, and every kind of view that takes keys first. No example has
+//! them all, so this is here for `scripts/gate.sh`. It isn't proved.
+
+#![total(derives)]
+
+use rattleview::{App, Event, Step, View, Window, button, column, editor, field, row, space, table, text};
+
+const NAME: u32 = 1;
+const NOTES: u32 = 2;
+const LIST: u32 = 3;
+const CANCEL: u32 = 4;
+const SAVE: u32 = 5;
+
+#[derive(Drop)]
+pub struct Form {
+    name: String,
+    notes: String,
+    heard: String,
+}
+pub type Main = Form;
+
+impl App for Form {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Form".to_string(), width: 420, height: 360 }
+    }
+    #[total]
+    fn new() -> Form {
+        Form { name: String::new(), notes: String::new(), heard: String::new() }
+    }
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Edit { id: NAME, text, .. } => self.name = text,
+            Event::Edit { id: NOTES, text, .. } => self.notes = text,
+            Event::Submit { .. } => self.heard.push_str(" submit"),
+            Event::Click { id: SAVE, .. } => self.heard.push_str(" save"),
+            Event::Click { id: CANCEL, .. } => self.heard.push_str(" cancel"),
+            Event::OpenRow { .. } => self.heard.push_str(" open"),
+            Event::SelectRows { .. } => self.heard.push_str(" rows"),
+            _ => {}
+        }
+    }
+    #[total]
+    fn view(&self) -> View {
+        column(vec![
+            text(format!("heard:{}", self.heard)),
+            field(NAME, &self.name, "Name"),
+            editor(NOTES, &self.notes),
+            table(LIST, vec!["Row".to_string()], 3, 0).several(),
+            row(vec![space(), button(CANCEL, "Cancel", true).on_escape(), button(SAVE, "Save", !self.name.is_empty()).on_return()]),
+        ])
+    }
+    #[total]
+    fn cell(&self, _table: u32, row: usize, _column: usize) -> String {
+        format!("Row {}", row)
+    }
+    #[total]
+    fn checks() -> Vec<Step> {
+        let heard = |heard: &str| Step::Shows { text: format!("heard:{}", heard) };
+        vec![
+            // Save can't be clicked yet, so Return does nothing, from a table with two rows selected.
+            Step::SelectRows { id: LIST, item: 0, rows: vec![0, 1] },
+            Step::OpenRow { id: LIST, item: 0, row: 2 },
+            Step::SelectRows { id: LIST, item: 0, rows: vec![0, 1] },
+            heard(" rows rows open rows"),
+            Step::Return,
+            heard(" rows rows open rows"),
+            Step::Escape,
+            heard(" rows rows open rows cancel"),
+            // In a field, Return is the field's, and Escape is still the button's.
+            Step::Focus { id: NAME, item: 0 },
+            Step::Type { text: "a".to_string() },
+            Step::Return,
+            heard(" rows rows open rows cancel submit"),
+            Step::Escape,
+            heard(" rows rows open rows cancel submit cancel"),
+            Step::Holds { id: NAME, item: 0, text: "a".to_string() },
+            // In an editor, Return is a new line.
+            Step::Focus { id: NOTES, item: 0 },
+            Step::Return,
+            Step::Holds { id: NOTES, item: 0, text: "\n".to_string() },
+            Step::Escape,
+            heard(" rows rows open rows cancel submit cancel cancel"),
+            // In a table, Return opens the one selected row, and is the default button's with more or none.
+            Step::SelectRows { id: LIST, item: 0, rows: Vec::new() },
+            Step::OpenRow { id: LIST, item: 0, row: 0 },
+            Step::Return,
+            heard(" rows rows open rows cancel submit cancel cancel rows rows open open"),
+            Step::SelectRows { id: LIST, item: 0, rows: vec![0, 1] },
+            Step::Return,
+            heard(" rows rows open rows cancel submit cancel cancel rows rows open open rows save"),
+            // A double click on one of several selected rows leaves them selected, as AppKit has it.
+            Step::OpenRow { id: LIST, item: 0, row: 1 },
+            Step::SelectedRows { id: LIST, item: 0, rows: vec![0, 1] },
+            heard(" rows rows open rows cancel submit cancel cancel rows rows open open rows save open"),
+            Step::SelectRows { id: LIST, item: 0, rows: Vec::new() },
+            Step::Return,
+            heard(" rows rows open rows cancel submit cancel cancel rows rows open open rows save open rows save"),
+        ]
+    }
+}

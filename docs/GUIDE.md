@@ -63,6 +63,14 @@ pub struct Spending {
 | `row(views)`, `column(views)`, `scroll(id, view)`, `space()` | |
 | `split(id, at, first, second)`, two views with a divider to drag | `Divide` |
 
+In a window that works like a form, mark the button that finishes it with `.on_return()` and the one that backs out with `.on_escape()`. The window for a book in `examples/books` ends like this:
+
+```rattle
+                        row(vec![button(LOOK_UP, "Look It Up", !book.title.is_empty()), space(), button(DONE, "Done", true).on_return()]),
+```
+
+Return in one of its fields is still that field's `Submit`, so `books` treats `Submit` the same as a click on Done.
+
 Give every control its own `id`. When a control repeats, once per item in a list, also say which item it belongs to: `row(...).of(task.key)`. `examples/todo` does this.
 
 If a control's text doesn't explain it, give it a name for VoiceOver users: `button(DELETE, "✕", true).called("Delete Milk")`. Editors, tables and fields whose hint is only an example need this most.

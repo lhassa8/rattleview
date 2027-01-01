@@ -51,6 +51,7 @@ Codex runs commands in a sandbox by default, and Claude Code can.
 - For large saves, use `Json` and `quoted`, or lines of text with `split('\t')`.
 - If a table can be sorted or searched, give it `.selected(row)` and remember the selected item by its own number. A row number means another item once the order changes. `rk example books` shows this, with columns to sort by and rows to open. If one action should apply to many rows, add `.several()` and handle `Event::SelectRows` instead of `Select`.
 - For a sidebar or a list beside what it selects, use `split(id, at, first, second)`, so the user can set the width. Keep `at` in your app and save it. `rk example notes` does this.
+- In a window that is a form, give its main button `.on_return()` and its Cancel `.on_escape()`. Return in a field is still `Event::Submit`, so handle that like the click.
 - For what can be done to one row, use `.context_menu(items)`, but keep a button or a menu bar item for it too. Tables and outlines offer Copy by themselves.
 - Prove early, and again after each big change. Fixing one file is easier than fixing ten.
 

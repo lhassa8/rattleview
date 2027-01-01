@@ -67,6 +67,8 @@ Three methods work on views. `.of(item)` says which of several it is, using a `u
 
 In a table or an outline, a right click first selects the row under the mouse, so the menu can act on the selected one. If that row is one of several selected rows, they all stay selected. The kit adds Copy to the end of that menu, unless yours has it. Copy and ⌘C copy the selected rows, one to a line, with tabs between the columns so that they paste into a spreadsheet, or the selected line of an outline. That works without a `.context_menu` too.
 
+Two are for buttons. `.on_return()` makes a button its window's default: Return clicks it, and the Mac draws it in the accent color. Use it once per window. `.on_escape()` has Escape click a button, as for Cancel. The view the user is in gets the key first: Return in a field still sends that field's `Submit`, in an editor it starts a new line, and in a table with exactly one row selected it sends `OpenRow`. A button that isn't enabled ignores its key. In a view's nodes the key is a `Shortcut`: `None`, `Return` or `Escape`.
+
 Four more are for tables:
 
 - `.sorted(column, down)` lets the user click the column titles, and draws an arrow on this column, pointing down if `down` is `true`. A click only sends `SortBy`. Your app sorts its rows and changes `version`.
@@ -202,7 +204,8 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Draw { id, item, points }` | presses the mouse at the first `Point`, drags through the others, and releases |
 | `Press { id, item, key }` | presses a `Key` in a drawing |
 | `Focus { id, item }` | puts the caret at the end of a field or editor |
-| `Type { text }`, `Return` | types text, or presses Return, at the caret |
+| `Type { text }`, `Return` | types text, or presses Return, at the caret. With no caret, `Return` goes to the window, for its default button |
+| `Escape` | presses Escape in the window that was used last |
 | `Compose { texts }` | types the way an input method does |
 | `SelectRow { id, item, row }`, `PickLine { id, item, line }` | selects a row in a table, or a line in an outline |
 | `SelectRows { id, item, rows }` | selects exactly these rows in a table with `.several()`. An empty `Vec` selects none |

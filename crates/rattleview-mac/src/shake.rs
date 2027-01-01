@@ -168,6 +168,9 @@ impl Driver {
             // The Edit menu's own: the user's typing, or what the app can take back.
             18..20 if crate::menus::offers_back(false, self.shell.main.window.mtm()).is_some() => return Step::Undo,
             20 if crate::menus::offers_back(true, self.shell.main.window.mtm()).is_some() => return Step::Redo,
+            // For a button that takes the key, from wherever the user is. Return in a text is the text's.
+            21 => return Step::Escape,
+            22 if !self.types() => return Step::Return,
             _ => {}
         }
         let panes = self.shell.panes();
@@ -312,7 +315,13 @@ impl Driver {
                 (Native::Text(label), Show::Text { font, color, .. }) if label.font().as_deref() != Some(&*font_of(*font)) || label.textColor().as_deref() != Some(&*color_of(*color)) => {
                     "another font or color".to_string()
                 }
-                (Native::Button(b), Show::Button { title, enabled }) if b.title().to_string() != *title || b.isEnabled() != *enabled => {
+                // AppKit takes the key from a default button while another window has the keys, and gives it back.
+                (Native::Button(b), Show::Button { key, .. })
+                    if b.keyEquivalent().to_string() != crate::views::key_of(*key) && (!b.keyEquivalent().is_empty() || b.window().is_some_and(|window| window.isKeyWindow())) =>
+                {
+                    format!("the key {:?}", b.keyEquivalent().to_string())
+                }
+                (Native::Button(b), Show::Button { title, enabled, .. }) if b.title().to_string() != *title || b.isEnabled() != *enabled => {
                     format!("{} {}", b.title(), b.isEnabled())
                 }
                 (Native::Button(b), Show::PictureButton { name, enabled, .. }) if b.isEnabled() != *enabled || b.identifier().is_none_or(|shown| shown.to_string() != *name) => {

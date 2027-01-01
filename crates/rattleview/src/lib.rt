@@ -21,5 +21,5 @@ pub use crate::draw::{Align, Key, Point, Shape, area, image, oval, path, point, 
 pub use crate::json::{Json, quoted};
 pub use crate::place::{Layout, Place, Size, place};
 pub use crate::time::{Date, Time, date, day_of, iso, month_name, weekday_name};
-pub use crate::view::{Color, Font, Line, Node, Show, Sorted, View, button, column, drawing, editor, field, grip, line, movable_table, outline, picture, picture_button, popup, progress, row, scroll, slider, space, spinner, split, split_down, styled, symbol, table, tabs, text, toggle};
+pub use crate::view::{Color, Font, Line, Node, Shortcut, Show, Sorted, View, button, column, drawing, editor, field, grip, line, movable_table, outline, picture, picture_button, popup, progress, row, scroll, slider, space, spinner, split, split_down, styled, symbol, table, tabs, text, toggle};
 pub use crate::web::{Fetch, Header, encoded, fetch, post};

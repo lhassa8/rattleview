@@ -3,9 +3,10 @@
 ## Next
 
 - A divider the user can drag: `split(id, at, first, second)` puts two views side by side, and `split_down` one above the other. Handle `Event::Divide` by storing its `at`. `rk example notes` has one between its outline and the note. In checks, use `Step::Divide` and `Divided`.
+- `.on_return()` makes a button its window's default button, which Return clicks, and `.on_escape()` has Escape click one. In checks, `Step::Return` reaches the default button when nothing has the caret, and `Step::Escape` is new.
 - `spinner()` shows that something is going on, and `progress(done, of)` shows how far it is. `rk example weather` and `rk example countdown` use them. In checks, use `Step::Spins` and `Progress`.
 - Tables can have several rows selected. Add `.several()` to a table, handle `Event::SelectRows`, and use `.selected_rows(rows)` where you used `.selected(row)`. Copy and ⌘C then take every selected row. `rk example books` deletes and opens several books this way. In checks, use `Step::SelectRows` and `SelectedRows`.
-- `Show` has new kinds: `Split`, `Spinner` and `Progress`. `Show::Table` has a new field, `several`, and its `selected` is a `Vec<usize>` now. This only matters to code that reads a `View`'s nodes, which apps normally don't.
+- `Show` has new kinds: `Split`, `Spinner` and `Progress`. `Show::Button` has a new field, `key`. `Show::Table` has a new field, `several`, and its `selected` is a `Vec<usize>` now. This only matters to code that reads a `View`'s nodes, which apps normally don't.
 - Undo and redo for what your app does. Write `undoes` and `redoes` to say what Edit > Undo and Redo would act on, and handle `Event::Undo` and `Event::Redo`. `rk example todo` takes back deletions this way. In checks, use `Step::Undo`, `Redo`, `Undoes` and `Redoes`.
 - Fixed: ⌘Z in a field or an editor changed the text on screen but didn't tell the app, so what you had taken back returned with the next event.
 - The Edit menu has a line between Redo and Cut, as on the rest of the Mac.

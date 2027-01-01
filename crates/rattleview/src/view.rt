@@ -38,7 +38,8 @@ pub enum Show {
     Picture { name: String, words: String, width: u32, height: u32 },
     /// One of Apple's SF Symbols, which go with text.
     Symbol { name: String, words: String, font: Font, color: Color },
-    Button { title: String, enabled: bool },
+    /// `key` clicks it too, from anywhere in its window.
+    Button { title: String, enabled: bool, key: Shortcut },
     /// A picture that is a button, with nothing around it.
     PictureButton { name: String, words: String, width: u32, height: u32, enabled: bool },
     Toggle { title: String, on: bool },
@@ -65,6 +66,16 @@ pub enum Show {
     Drawing { words: String, width: u32, height: u32, shapes: Vec<Shape> },
     /// Lines that open and close.
     Outline { lines: Vec<Line> },
+}
+
+/// A key that clicks a button.
+#[derive(Clone, Copy, PartialEq, Debug, Drop)]
+pub enum Shortcut {
+    None,
+    /// The window's default button, which the Mac shows in the accent color.
+    Return,
+    /// As for Cancel.
+    Escape,
 }
 
 /// The column that a table's rows are in the order of.
@@ -189,6 +200,33 @@ impl View {
         for node in nodes.iter_mut() {
             if is_first {
                 node.menu = items.clone();
+            }
+            is_first = false;
+        }
+        View { nodes }
+    }
+
+    /// Makes a button its window's default one, which Return clicks, and which the Mac shows in the accent color.
+    /// A window has one. Return in a field is still that field's `Event::Submit`, and in an editor a new line.
+    #[total]
+    pub fn on_return(self) -> View {
+        self.with_key(Shortcut::Return)
+    }
+
+    /// Has Escape click a button, as for Cancel.
+    #[total]
+    pub fn on_escape(self) -> View {
+        self.with_key(Shortcut::Escape)
+    }
+
+    #[total]
+    fn with_key(self, pressed: Shortcut) -> View {
+        let View { mut nodes } = self;
+        let mut is_first = true;
+        for node in nodes.iter_mut() {
+            match &mut node.show {
+                Show::Button { key, .. } if is_first => *key = pressed,
+                _ => {}
             }
             is_first = false;
         }
@@ -346,7 +384,7 @@ pub fn symbol(name: &str, words: &str, font: Font, color: Color) -> View {
 
 #[total]
 pub fn button(id: u32, title: &str, enabled: bool) -> View {
-    View::leaf(id, Show::Button { title: title.to_string(), enabled })
+    View::leaf(id, Show::Button { title: title.to_string(), enabled, key: Shortcut::None })
 }
 
 /// A picture that the user can click, such as a card or a place on a board. Its `words` are its name

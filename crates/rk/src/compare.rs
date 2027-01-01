@@ -6,7 +6,7 @@
 //! library's way to show a string matters.
 
 use myapp::Main;
-use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Menu, Node, Point, Shape, Show, Size, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
+use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Menu, Node, Point, Shape, Shortcut, Show, Size, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;
@@ -582,10 +582,15 @@ impl Out {
                 self.text(words);
                 self.look(*font, *color);
             }
-            Show::Button { title, enabled } => {
+            Show::Button { title, enabled, key } => {
                 self.word("button");
                 self.text(title);
                 self.yes(*enabled);
+                self.word(match key {
+                    Shortcut::None => "no key",
+                    Shortcut::Return => "return",
+                    Shortcut::Escape => "escape",
+                });
             }
             Show::PictureButton { name, words, width, height, enabled } => {
                 self.word("picture-button");
@@ -1056,6 +1061,7 @@ impl Out {
                 self.look(*font, *color);
             }
             Step::Return => self.word("return"),
+            Step::Escape => self.word("escape"),
             Step::SelectRow { id, item, row } => {
                 self.both("row", *id, *item);
                 self.number(*row as u64);
