@@ -2,6 +2,8 @@
 
 ## Next
 
+- Tables can have several rows selected. Add `.several()` to a table, handle `Event::SelectRows`, and use `.selected_rows(rows)` where you used `.selected(row)`. Copy and ⌘C then take every selected row. `rk example books` deletes and opens several books this way. In checks, use `Step::SelectRows` and `SelectedRows`.
+- `Show::Table` has a new field, `several`, and its `selected` is a `Vec<usize>` now. This only matters to code that reads a `View`'s nodes, which apps normally don't.
 - Undo and redo for what your app does. Write `undoes` and `redoes` to say what Edit > Undo and Redo would act on, and handle `Event::Undo` and `Event::Redo`. `rk example todo` takes back deletions this way. In checks, use `Step::Undo`, `Redo`, `Undoes` and `Redoes`.
 - Fixed: ⌘Z in a field or an editor changed the text on screen but didn't tell the app, so what you had taken back returned with the next event.
 - The Edit menu has a line between Redo and Cut, as on the rest of the Mac.

@@ -118,6 +118,8 @@ pub(crate) struct TargetIvars {
     dragged: Cell<Option<usize>>,
     /// Whether the app says which row is selected.
     follows: Cell<bool>,
+    /// Whether the user can select more than one row.
+    several: Cell<bool>,
 }
 
 define_class!(
@@ -266,7 +268,7 @@ define_class!(
                 return;
             }
             if let Some(table) = notification.object().and_then(|o| o.downcast::<NSTableView>().ok()) {
-                send(Event::Select { id: self.ivars().id, item: self.ivars().item, row: usize::try_from(table.selectedRow()).ok() });
+                self.tell(&table);
             }
         }
     }
@@ -274,9 +276,19 @@ define_class!(
 
 impl Target {
     pub(crate) fn new(id: u32, item: u32, rows: usize, mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None), follows: Cell::new(false) });
+        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None), follows: Cell::new(false), several: Cell::new(false) });
         // SAFETY: NSObject's init.
         unsafe { msg_send![super(this), init] }
+    }
+
+    /// Tells the app which rows of the table are selected now.
+    fn tell(&self, table: &NSTableView) {
+        let (id, item) = (self.ivars().id, self.ivars().item);
+        if self.ivars().several.get() {
+            send(Event::SelectRows { id, item, rows: tables::selection(table) });
+        } else {
+            send(Event::Select { id, item, row: usize::try_from(table.selectedRow()).ok() });
+        }
     }
 
     fn chose(&self, place: NSInteger) {
@@ -356,11 +368,15 @@ impl Target {
         }));
     }
 
-    /// Has the table's titles, its arrow and its selected row be as the app says. The user's click may have
+    /// Has the table's titles, its arrow and its selected rows be as the app says. The user's click may have
     /// changed them, and the app needn't agree.
-    fn hold(&self, table: &NSTableView, sorted: Option<Sorted>, follows: bool, selected: Option<usize>) {
+    fn hold(&self, table: &NSTableView, sorted: Option<Sorted>, several: bool, follows: bool, selected: &[usize]) {
         self.ivars().follows.set(follows);
+        let was_several = self.ivars().several.replace(several);
         let was_quiet = self.ivars().quiet.replace(true);
+        if table.allowsMultipleSelection() != several {
+            table.setAllowsMultipleSelection(several);
+        }
         let order = |column: usize, down: bool| NSSortDescriptor::sortDescriptorWithKey_ascending(Some(&NSString::from_str(&column.to_string())), !down);
         for (at, column) in table.tableColumns().iter().enumerate() {
             if column.sortDescriptorPrototype().is_some() != sorted.is_some() {
@@ -373,21 +389,34 @@ impl Target {
             let orders: Vec<_> = wanted.map(|(column, down)| order(column, down)).into_iter().collect();
             table.setSortDescriptors(&NSArray::from_retained_slice(&orders));
         }
-        let selected = selected.filter(|row| *row < self.ivars().rows.get());
-        if follows && usize::try_from(table.selectedRow()).ok() != selected {
-            match selected {
-                Some(row) => {
-                    table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(row), false);
-                    table.scrollRowToVisible(row as NSInteger);
+        let before = tables::selection(table);
+        let most = if several { usize::MAX } else { 1 };
+        let mut wanted: Vec<usize> = if follows {
+            selected.iter().copied().filter(|row| *row < self.ivars().rows.get()).take(most).collect()
+        } else {
+            // One row is left, if the app takes `several` away again.
+            before.iter().copied().take(most).collect()
+        };
+        wanted.sort_unstable();
+        wanted.dedup();
+        if before != wanted {
+            match wanted.first() {
+                Some(first) => {
+                    table.selectRowIndexes_byExtendingSelection(&tables::indexes(wanted.iter().copied()), false);
+                    table.scrollRowToVisible(*first as NSInteger);
                 }
                 // SAFETY: no sender.
                 None => unsafe { table.deselectAll(None) },
             }
         }
         self.ivars().quiet.set(was_quiet);
+        // The app then hears of them in the other way, and of a row fewer if it doesn't say which ones they are.
+        if !follows && (before != wanted || (was_several != several && !wanted.is_empty())) {
+            self.tell(table);
+        }
     }
 
-    /// Brings the table up to date. Its selected row stays, unless it's gone or the app says which one it is.
+    /// Brings the table up to date. Its selected rows stay, unless they're gone or the app says which ones they are.
     fn reload(&self, table: &NSTableView, rows: usize, movable: bool) {
         self.ivars().movable.set(movable);
         // The rows may be others now, so a drag that began before moves none.
@@ -395,16 +424,16 @@ impl Target {
         if rows == self.ivars().rows.get() {
             return self.refresh(table);
         }
-        let selected = table.selectedRow();
+        let selected = tables::selection(table);
         self.ivars().rows.set(rows);
         self.ivars().quiet.set(true);
         table.reloadData();
-        if usize::try_from(selected).is_ok_and(|s| s < rows) {
-            table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(selected as usize), false);
+        if selected.first().is_some_and(|first| *first < rows) {
+            table.selectRowIndexes_byExtendingSelection(&tables::indexes(selected.iter().copied().filter(|row| *row < rows)), false);
         }
         self.ivars().quiet.set(false);
-        if table.selectedRow() != selected && !self.ivars().follows.get() {
-            send(Event::Select { id: self.ivars().id, item: self.ivars().item, row: usize::try_from(table.selectedRow()).ok() });
+        if tables::selection(table) != selected && !self.ivars().follows.get() {
+            self.tell(table);
         }
     }
 }
@@ -562,10 +591,10 @@ impl Native {
                     keep_caret(Some(editor), || editor.setString(&NSString::from_str(text)));
                 }
             }
-            (Native::Table(table, target, _), Show::Table { rows, movable, sorted, follows, selected, .. }) => {
+            (Native::Table(table, target, _), Show::Table { rows, movable, sorted, several, follows, selected, .. }) => {
                 target.ivars().follows.set(*follows);
                 target.reload(table, *rows, *movable);
-                target.hold(table, *sorted, *follows, *selected);
+                target.hold(table, *sorted, *several && !*movable, *follows, selected);
             }
             (Native::Outline(outline, target, _), Show::Outline { lines }) => target.show(outline, lines),
             _ => unreachable!("a view's kind changed"),
@@ -576,7 +605,7 @@ impl Native {
     pub(crate) fn correct(&self, node: &Node) {
         match (self, &node.show) {
             // Its cells are as they were.
-            (Native::Table(table, target, _), Show::Table { sorted, follows, selected, .. }) => target.hold(table, *sorted, *follows, *selected),
+            (Native::Table(table, target, _), Show::Table { movable, sorted, several, follows, selected, .. }) => target.hold(table, *sorted, *several && !*movable, *follows, selected),
             _ => self.show(node),
         }
     }
@@ -821,10 +850,10 @@ impl Native {
                 keep(&editor, &target);
                 Native::Editor(editor, scroll)
             }
-            Show::Table { titles, rows, movable, sorted, follows, selected, .. } => {
+            Show::Table { titles, rows, movable, sorted, several, follows, selected, .. } => {
                 let (table, target, scroll) = table(id, item, titles, *rows, mtm);
                 target.ivars().movable.set(*movable);
-                target.hold(&table, *sorted, *follows, *selected);
+                target.hold(&table, *sorted, *several && !*movable, *follows, selected);
                 Native::Table(table, target, scroll)
             }
             Show::Outline { lines } => {

@@ -30,6 +30,8 @@ pub enum Event {
     Submit { id: u32, item: u32 },
     /// The table's selected row, or none.
     Select { id: u32, item: u32, row: Option<usize> },
+    /// The selected rows of a table with `several`, from the first to the last. Empty if there is none.
+    SelectRows { id: u32, item: u32, rows: Vec<usize> },
     /// The outline's selected line, or none.
     Pick { id: u32, item: u32, line: Option<u32> },
     /// The answer to `Dialog::Ask`: the place of the choice.

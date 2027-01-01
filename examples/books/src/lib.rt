@@ -1,4 +1,4 @@
-//! A list of books to search and sort. Each book opens in a window of its own.
+//! A list of books to search and sort, and to select several of. Each book opens in a window of its own.
 
 #![total(derives)]
 
@@ -19,6 +19,9 @@ pub const DONE: u32 = 8;
 pub const OPEN: u32 = 9;
 pub const LOOK_UP: u32 = 10;
 
+/// Open takes so many books at once. Each gets a window.
+const MOST_OPENED: usize = 8;
+
 #[derive(Drop)]
 pub struct Books {
     books: Vec<Book>,
@@ -29,8 +32,10 @@ pub struct Books {
     search: String,
     column: usize,
     down: bool,
-    /// The selected book's key. Its row changes with each search and each click on a title.
-    chosen: Option<u32>,
+    /// The selected books' keys. Their rows change with each search and each click on a title.
+    chosen: Vec<u32>,
+    /// The rows of those that the search finds. `refresh` finds them anew too.
+    rows: Vec<usize>,
     /// The keys of those that have a window.
     open: Vec<u32>,
     /// The next book's key.
@@ -48,6 +53,17 @@ impl Books {
     fn refresh(&mut self) {
         self.shown = shown(&self.books, &self.search, self.column, self.down);
         self.version = self.version.wrapping_add(1);
+        let mut rows = Vec::new();
+        if !self.chosen.is_empty() {
+            for (row, place) in self.shown.iter().enumerate() {
+                if let Some(book) = self.books.get(*place) {
+                    if self.chosen.contains(&book.key) {
+                        rows.push(row);
+                    }
+                }
+            }
+        }
+        self.rows = rows;
     }
 
     #[total]
@@ -66,18 +82,16 @@ impl Books {
         }
     }
 
-    /// Where the selected book is now, if the search finds it.
+    /// The keys of the selected books that the search finds.
     #[total]
-    fn chosen_row(&self) -> Option<usize> {
-        let chosen = self.chosen?;
-        for (row, place) in self.shown.iter().enumerate() {
-            if let Some(book) = self.books.get(*place) {
-                if book.key == chosen {
-                    return Some(row);
-                }
+    fn chosen_keys(&self) -> Vec<u32> {
+        let mut keys = Vec::new();
+        for row in self.rows.iter() {
+            if let Some(key) = self.key_at(*row) {
+                keys.push(key);
             }
         }
-        None
+        keys
     }
 
     #[total]
@@ -94,7 +108,7 @@ impl Books {
             let key = self.next;
             self.next = key + 1;
             self.books.push(Book { key, title: String::new(), author: String::new(), year: 0 });
-            self.chosen = Some(key);
+            self.chosen = vec![key];
             self.open.push(key);
             // Or the new one wouldn't show.
             self.search = String::new();
@@ -102,18 +116,17 @@ impl Books {
         }
     }
 
-    /// Deletes the selected book, if the user can see it.
+    /// Deletes the selected books that the user can see. The others stay, and stay selected.
     #[total]
     fn delete(&mut self) {
-        if self.chosen_row().is_none() {
+        let gone = self.chosen_keys();
+        if gone.is_empty() {
             return;
         }
-        if let Some(key) = self.chosen {
-            self.books.retain(|book| book.key != key);
-            self.open.retain(|open| *open != key);
-            self.chosen = None;
-            self.refresh();
-        }
+        self.books.retain(|book| !gone.contains(&book.key));
+        self.open.retain(|open| !gone.contains(open));
+        self.chosen.retain(|key| !gone.contains(key));
+        self.refresh();
     }
 
     #[total]
@@ -145,7 +158,7 @@ impl App for Books {
 
     #[total]
     fn new() -> Books {
-        Books { books: Vec::new(), shown: Vec::new(), version: 0, search: String::new(), column: 0, down: false, chosen: None, open: Vec::new(), next: 1 }
+        Books { books: Vec::new(), shown: Vec::new(), version: 0, search: String::new(), column: 0, down: false, chosen: Vec::new(), rows: Vec::new(), open: Vec::new(), next: 1 }
     }
 
     #[total]
@@ -156,11 +169,10 @@ impl App for Books {
                 self.refresh();
             }
             Event::Edit { id, item, text } => self.edit(item, id, text),
-            Event::Select { id: LIST, row, .. } => {
-                self.chosen = match row {
-                    Some(row) => self.key_at(row),
-                    None => None,
-                };
+            // The table takes `several`, so its selected rows come all at once.
+            Event::SelectRows { id: LIST, rows, .. } => {
+                self.rows = rows;
+                self.chosen = self.chosen_keys();
             }
             // Another click on the same title turns the order around.
             Event::SortBy { id: LIST, column, .. } if column <= 2 => {
@@ -174,8 +186,11 @@ impl App for Books {
                 }
             }
             Event::Click { id: OPEN, .. } => {
-                if let Some(key) = self.chosen {
-                    self.open_book(key);
+                let keys = self.chosen_keys();
+                if keys.len() <= MOST_OPENED {
+                    for key in keys.iter() {
+                        self.open_book(*key);
+                    }
                 }
             }
             Event::Click { id: ADD, .. } => self.add(),
@@ -188,7 +203,7 @@ impl App for Books {
                 self.down = saved.down;
                 self.next = saved.next;
                 self.books = saved.books;
-                self.chosen = None;
+                self.chosen = Vec::new();
                 self.open = Vec::new();
                 self.refresh();
             }
@@ -198,18 +213,21 @@ impl App for Books {
 
     #[total]
     fn view(&self) -> View {
-        let chosen = self.chosen_row();
-        let count = if self.shown.len() == self.books.len() {
+        let chosen = self.rows.len();
+        let mut count = if self.shown.len() == self.books.len() {
             format!("{} books", self.books.len())
         } else {
             format!("{} of {} books", self.shown.len(), self.books.len())
         };
+        if chosen > 1 {
+            count.push_str(&format!(", {} selected", chosen));
+        }
         let titles = vec!["Title".to_string(), "Author".to_string(), "Year".to_string()];
-        let books = table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).selected(chosen);
+        let books = table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).several().selected_rows(self.rows.clone());
         column(vec![
             field(SEARCH, &self.search, "Search titles and authors"),
-            books.called("Books").context_menu(vec![item(OPEN, "Open", "", true), item(DELETE, "Delete", "", true)]),
-            row(vec![styled(count, Font::Small, Color::Quiet), space(), button(DELETE, "Delete", chosen.is_some()), button(ADD, "Add", true)]),
+            books.called("Books").context_menu(vec![item(OPEN, "Open", "", chosen <= MOST_OPENED), item(DELETE, "Delete", "", true)]),
+            row(vec![styled(count, Font::Small, Color::Quiet), space(), button(DELETE, "Delete", chosen > 0), button(ADD, "Add", true)]),
         ])
     }
 
@@ -263,7 +281,7 @@ impl App for Books {
 
     #[total]
     fn menus(&self) -> Vec<Menu> {
-        let items: Vec<Item> = vec![item(ADD, "New Book", "n", true), item(DELETE, "Delete Book", "", self.chosen_row().is_some())];
+        let items: Vec<Item> = vec![item(ADD, "New Book", "n", true), item(DELETE, if self.rows.len() > 1 { "Delete Books" } else { "Delete Book" }, "", !self.rows.is_empty())];
         vec![menu("File", items)]
     }
 

@@ -22,6 +22,8 @@ pub enum Step {
     /// Return, where the caret is, or in the table that `OpenRow` clicked.
     Return,
     SelectRow { id: u32, item: u32, row: usize },
+    /// Selects these rows of a table with `several`, and no others, as clicks with ⌘ do.
+    SelectRows { id: u32, item: u32, rows: Vec<usize> },
     /// Double-clicks a table's row, with the mouse's own events. A `Return` after it goes to the table.
     OpenRow { id: u32, item: u32, row: usize },
     /// Chooses Edit > Undo, as ⌘Z does. It has to be there to choose.
@@ -124,6 +126,8 @@ pub enum Step {
     Redoes { what: Option<String> },
     /// The table's selected row, or none.
     Selected { id: u32, item: u32, row: Option<usize> },
+    /// All of the table's selected rows, from the first to the last.
+    SelectedRows { id: u32, item: u32, rows: Vec<usize> },
     /// The column that has the arrow, and whether it points down.
     SortedBy { id: u32, item: u32, column: usize, down: bool },
     /// What a table shows in a row's column.

@@ -69,13 +69,24 @@ The fonts are `Body`, `Large`, `Title`, `Heading`, `Small` and `Code`. The usual
 
 A table asks for its text through `cell(table, row, column)`, so a million rows is fine. Change `version` whenever that text changes. Use a table for long lists, because about 1,000 rows of controls gets slow.
 
-Two methods help when a table can be sorted or searched. `.sorted(column, down)` makes the column titles clickable and shows the arrow, and `.selected(row)` keeps the right row selected. This is from `examples/books`:
+Two methods help when a table can be sorted or searched. `.sorted(column, down)` makes the column titles clickable and shows the arrow, and `.selected(row)` keeps the right row selected. With `.several()` the user can select more than one row, and `.selected_rows(rows)` then does what `.selected` does. This is from `examples/books`:
 
 ```rattle
-        let books = table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).selected(chosen);
+        let books = table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).several().selected_rows(self.rows.clone());
 ```
 
-The app does the sorting itself when `Event::SortBy` arrives. It also remembers the selected book by its own number, not its row, so Delete never removes a different book because the order changed.
+The app does the sorting itself when `Event::SortBy` arrives. It also remembers the selected books by their own numbers, not their rows, so Delete never removes a different book because the order changed.
+
+A table with `.several()` sends all its selected rows at once, and `books` turns them into its books' numbers right away:
+
+```rattle
+            Event::SelectRows { id: LIST, rows, .. } => {
+                self.rows = rows;
+                self.chosen = self.chosen_keys();
+            }
+```
+
+Delete and the right-click menu then act on every selected book, and ⌘C copies them all, one to a line.
 
 ## Right-click menus
 

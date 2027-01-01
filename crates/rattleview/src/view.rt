@@ -50,9 +50,9 @@ pub enum Show {
     Editor { text: String },
     /// A table asks the app for each cell it shows. It asks again when
     /// `rows` or `version` changes. If it's `movable`, the user can drag its rows. If it's `sorted`,
-    /// the user can click its titles. If it `follows` the app, the selected row is `selected`, and
-    /// otherwise it's the user's.
-    Table { titles: Vec<String>, rows: usize, version: u64, movable: bool, sorted: Option<Sorted>, follows: bool, selected: Option<usize> },
+    /// the user can click its titles. If `several`, they can select more than one row. If it `follows` the
+    /// app, the selected rows are `selected`, and otherwise they're the user's.
+    Table { titles: Vec<String>, rows: usize, version: u64, movable: bool, sorted: Option<Sorted>, several: bool, follows: bool, selected: Vec<usize> },
     /// What the app draws, as large as said. The user can only use it if it has an `id`. What
     /// `words` say is for those who can't see it.
     Drawing { words: String, width: u32, height: u32, shapes: Vec<Shape> },
@@ -209,7 +209,37 @@ impl View {
         for node in nodes.iter_mut() {
             if let Show::Table { follows, selected, .. } = &mut node.show {
                 *follows = true;
-                *selected = row;
+                *selected = match row {
+                    Some(row) => vec![row],
+                    None => Vec::new(),
+                };
+            }
+        }
+        View { nodes }
+    }
+
+    /// Lets the user select several rows of a table at once: with ⌘ or ⇧ and a click, with ⇧ and an arrow, or
+    /// with Edit > Select All. Each change is then an `Event::SelectRows` with all of them, and no `Event::Select`
+    /// comes. A `movable_table` stays with one row.
+    #[total]
+    pub fn several(self) -> View {
+        let View { mut nodes } = self;
+        for node in nodes.iter_mut() {
+            if let Show::Table { movable, several, .. } = &mut node.show {
+                *several = !*movable;
+            }
+        }
+        View { nodes }
+    }
+
+    /// As `selected`, for a table with `several`: these rows are the selected ones, and no others.
+    #[total]
+    pub fn selected_rows(self, rows: Vec<usize>) -> View {
+        let View { mut nodes } = self;
+        for node in nodes.iter_mut() {
+            if let Show::Table { follows, selected, .. } = &mut node.show {
+                *follows = true;
+                *selected = rows.clone();
             }
         }
         View { nodes }
@@ -333,13 +363,13 @@ pub fn editor(id: u32, text: &str) -> View {
 
 #[total]
 pub fn table(id: u32, titles: Vec<String>, rows: usize, version: u64) -> View {
-    View::leaf(id, Show::Table { titles, rows, version, movable: false, sorted: None, follows: false, selected: None })
+    View::leaf(id, Show::Table { titles, rows, version, movable: false, sorted: None, several: false, follows: false, selected: Vec::new() })
 }
 
 /// A table whose rows the user can drag to another place, which is an `Event::MoveRow`.
 #[total]
 pub fn movable_table(id: u32, titles: Vec<String>, rows: usize, version: u64) -> View {
-    View::leaf(id, Show::Table { titles, rows, version, movable: true, sorted: None, follows: false, selected: None })
+    View::leaf(id, Show::Table { titles, rows, version, movable: true, sorted: None, several: false, follows: false, selected: Vec::new() })
 }
 
 #[total]

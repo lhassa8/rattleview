@@ -60,7 +60,7 @@ impl Driver {
     pub(crate) fn step(&self, step: &Step, folder: &Path) -> (bool, String) {
         let native = |id: &u32, item: &u32| self.shell.native(*id, *item);
         let done = |done: bool, why: &str| (done, if done { String::new() } else { why.to_string() });
-        if let Step::Click { id, item } | Step::Focus { id, item } | Step::SelectRow { id, item, .. } | Step::PickLine { id, item, .. }
+        if let Step::Click { id, item } | Step::Focus { id, item } | Step::SelectRow { id, item, .. } | Step::SelectRows { id, item, .. } | Step::PickLine { id, item, .. }
             | Step::Slide { id, item, .. } | Step::PickChoice { id, item, .. } | Step::Draw { id, item, .. } | Step::Press { id, item, .. }
             | Step::OpenRow { id, item, .. } | Step::SortBy { id, item, .. } | Step::RightClick { id, item, .. } = step
             && let Some(pane) = self.shell.pane_of(*id, *item)
@@ -69,7 +69,7 @@ impl Driver {
             self.shell.used.set(pane.id);
         }
         // What the user does anywhere else closes an open menu. Time goes on meanwhile, and servers answer.
-        if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::SelectRow { .. } | Step::OpenRow { .. }
+        if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::SelectRow { .. } | Step::SelectRows { .. } | Step::OpenRow { .. }
             | Step::SortBy { .. } | Step::RightClick { .. } | Step::PickLine { .. } | Step::Slide { .. } | Step::PickChoice { .. } | Step::Draw { .. }
             | Step::Press { .. } | Step::Close { .. } | Step::Answer { .. } | Step::File { .. } | Step::Drop { .. } | Step::DropWeb { .. } | Step::Move { .. }
             | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo = step
@@ -198,6 +198,25 @@ impl Driver {
                     table.selectedRow() == *row as isize
                 });
                 done(there, "no such table or row")
+            }
+            Step::SelectRows { id, item, rows } => {
+                let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
+                if !table.allowsMultipleSelection() {
+                    return done(false, "the table takes one row at a time: give it `.several()`");
+                }
+                if rows.iter().any(|row| *row as isize >= table.numberOfRows()) {
+                    return done(false, "no such row");
+                }
+                let mut wanted = rows.clone();
+                wanted.sort_unstable();
+                wanted.dedup();
+                match wanted.is_empty() {
+                    // SAFETY: no sender.
+                    true => unsafe { table.deselectAll(None) },
+                    false => table.selectRowIndexes_byExtendingSelection(&crate::tables::indexes(wanted.iter().copied()), false),
+                }
+                let now = crate::tables::selection(&table);
+                (now == wanted, if now == wanted { String::new() } else { format!("the app has {now:?} selected") })
             }
             Step::PickLine { id, item, line } => {
                 let there = matches!(native(id, item), Some(Native::Outline(outline, target, _)) if target.row(&outline, *line).is_some_and(|row| {
@@ -452,8 +471,14 @@ impl Driver {
             }
             Step::Selected { id, item, row } => {
                 let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
-                let now = usize::try_from(table.selectedRow()).ok();
-                (now == *row, format!("{now:?}"))
+                let now = crate::tables::selection(&table);
+                // One row or none is said as before, and more of them as they are.
+                (now == row.iter().copied().collect::<Vec<_>>(), if now.len() > 1 { format!("{now:?}") } else { format!("{:?}", now.first()) })
+            }
+            Step::SelectedRows { id, item, rows } => {
+                let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
+                let now = crate::tables::selection(&table);
+                (now == *rows, format!("{now:?}"))
             }
             Step::SortedBy { id, item, column, down } => {
                 let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };

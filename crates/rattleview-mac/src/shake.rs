@@ -223,6 +223,13 @@ impl Driver {
                     let (row, to) = (random.below(*rows), random.below(*rows));
                     if row == to { Step::SelectRow { id, item, row } } else { Step::MoveRow { id, item, row, to } }
                 }
+                Show::Table { rows, movable: false, several: true, .. } if *rows > 0 && random.below(2) == 0 => {
+                    // None, one or a few, as with ⌘ and clicks.
+                    let mut some: Vec<usize> = (0..random.below(5)).map(|_| random.below(*rows)).collect();
+                    some.sort_unstable();
+                    some.dedup();
+                    Step::SelectRows { id, item, rows: some }
+                }
                 Show::Table { titles, sorted: Some(_), .. } if !titles.is_empty() && random.below(3) == 0 => Step::SortBy { id, item, column: random.below(titles.len()) },
                 Show::Table { rows, .. } if *rows > 0 && random.below(3) == 0 => Step::OpenRow { id, item, row: random.below(*rows) },
                 Show::Table { rows, .. } if *rows > 0 => Step::SelectRow { id, item, row: random.below(*rows) },
@@ -322,8 +329,13 @@ impl Driver {
                 (Native::Drawing(canvas), Show::Drawing { shapes, .. }) if canvas.shapes() != *shapes => format!("{:?}", canvas.shapes()),
                 (Native::Field(field, _), Show::Field { text, .. }) if field.stringValue().to_string() != *text => field.stringValue().to_string(),
                 (Native::Editor(editor, _), Show::Editor { text }) if editor.string().to_string() != *text => editor.string().to_string(),
-                (Native::Table(table, ..), Show::Table { rows, follows: true, selected, .. }) if usize::try_from(table.selectedRow()).ok() != selected.filter(|row| row < rows) => {
-                    format!("row {} as selected", table.selectedRow())
+                (Native::Table(table, ..), Show::Table { movable, several, .. }) if table.allowsMultipleSelection() != (*several && !*movable) => {
+                    format!("several rows to select: {}", table.allowsMultipleSelection())
+                }
+                (Native::Table(table, ..), Show::Table { rows, movable, several, follows: true, selected, .. })
+                    if crate::tables::selection(table) != held(selected, *rows, *several && !*movable) =>
+                {
+                    format!("rows {:?} as selected", crate::tables::selection(table))
                 }
                 (Native::Table(table, ..), Show::Table { titles, sorted, .. })
                     if arrow(table) != sorted.map(|by| (by.column, by.down)).filter(|(column, _)| *column < titles.len()) =>
@@ -395,6 +407,17 @@ fn outline_differs(outline: &objc2_app_kit::NSOutlineView, lines: &[rattleview::
         }
     }
     None
+}
+
+/// The rows that a table has selected, if the app says these: those that are there, and one of them unless it takes several.
+fn held(selected: &[usize], rows: usize, several: bool) -> Vec<usize> {
+    let mut held: Vec<usize> = selected.iter().copied().filter(|row| *row < rows).collect();
+    if !several {
+        held.truncate(1);
+    }
+    held.sort_unstable();
+    held.dedup();
+    held
 }
 
 /// "STEPS SEED", as `rk shake` gives them.

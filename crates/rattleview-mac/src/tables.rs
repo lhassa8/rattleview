@@ -1,5 +1,5 @@
 //! What tables and outlines do beyond AppKit's own: Return opens a table's selected row, a right click selects the row
-//! that its menu is about, and ⌘C copies the selected one. And the mouse in a table, for checks.
+//! that its menu is about, and ⌘C copies the selected ones. And the mouse in a table, for checks.
 
 use std::cell::RefCell;
 
@@ -10,7 +10,7 @@ use objc2_app_kit::{
     NSApplication, NSEvent, NSEventMask, NSEventModifierFlags, NSEventType, NSMenu, NSMenuItem, NSOutlineView, NSPasteboard, NSPasteboardTypeString, NSResponder, NSTableView, NSTextField,
     NSValidatedUserInterfaceItem, NSView,
 };
-use objc2_foundation::{NSDefaultRunLoopMode, NSIndexSet, NSPoint, NSProcessInfo, NSRect, NSSize, NSString};
+use objc2_foundation::{NSDefaultRunLoopMode, NSIndexSet, NSMutableIndexSet, NSNotFound, NSPoint, NSProcessInfo, NSRect, NSSize, NSString};
 use rattleview::Event;
 
 use crate::{send, shell};
@@ -30,8 +30,8 @@ define_class!(
             let others = NSEventModifierFlags::Command | NSEventModifierFlags::Control | NSEventModifierFlags::Option;
             let is_return = RETURN.contains(&event.keyCode()) && !event.modifierFlags().intersects(others);
             match usize::try_from(self.selectedRow()) {
-                // One that is held opens the row once.
-                Ok(row) if is_return => {
+                // One that is held opens the row once. With several rows selected, Return says nothing about which.
+                Ok(row) if is_return && self.numberOfSelectedRows() == 1 => {
                     if !event.isARepeat() {
                         let (id, item) = *self.ivars();
                         send(Event::OpenRow { id, item, row });
@@ -49,10 +49,14 @@ define_class!(
 
         #[unsafe(method(copy:))]
         fn copy_row(&self, _sender: Option<&AnyObject>) {
-            let Some((shell, row)) = shell().zip(usize::try_from(self.selectedRow()).ok()) else { return };
+            let (Some(shell), rows) = (shell(), selection(self)) else { return };
+            if rows.is_empty() {
+                return;
+            }
             // In the order that the user has them in.
             let columns = self.tableColumns().iter().filter_map(|column| column.identifier().to_string().parse().ok()).collect::<Vec<usize>>();
-            copy(&columns.into_iter().map(|column| plain(&shell.cell(self.ivars().0, row, column))).collect::<Vec<_>>().join("\t"));
+            let line = |row: usize| columns.iter().map(|column| plain(&shell.cell(self.ivars().0, row, *column))).collect::<Vec<_>>().join("\t");
+            copy(&rows.into_iter().map(line).collect::<Vec<_>>().join("\n"));
         }
 
         #[unsafe(method(validateUserInterfaceItem:))]
@@ -101,15 +105,36 @@ impl Lines {
     }
 }
 
-/// Selects the row under the mouse, and gives the menu that the app then has for it. None if the app doesn't let that
-/// row be selected: the menu would be about another one.
+/// Selects the row under the mouse, unless it's one of the selected ones already, and gives the menu that the app then
+/// has. None if the app doesn't let that row be selected: the menu would be about another one.
 fn menu_at(table: &NSTableView, event: &NSEvent) -> Option<Retained<NSMenu>> {
     let row = table.rowAtPoint(table.convertPoint_fromView(event.locationInWindow(), None));
     let at = usize::try_from(row).ok()?;
-    if table.selectedRow() != row {
+    if !table.isRowSelected(row) {
         table.selectRowIndexes_byExtendingSelection(&NSIndexSet::indexSetWithIndex(at), false);
     }
-    if table.selectedRow() == row { table.menu() } else { None }
+    if table.isRowSelected(row) { table.menu() } else { None }
+}
+
+/// A table's selected rows, from the first to the last.
+pub(crate) fn selection(table: &NSTableView) -> Vec<usize> {
+    let rows = table.selectedRowIndexes();
+    let mut all = Vec::with_capacity(rows.count());
+    let mut row = rows.firstIndex();
+    while row != NSNotFound as usize {
+        all.push(row);
+        row = rows.indexGreaterThanIndex(row);
+    }
+    all
+}
+
+/// These rows, as AppKit takes them.
+pub(crate) fn indexes(rows: impl IntoIterator<Item = usize>) -> Retained<NSIndexSet> {
+    let set = NSMutableIndexSet::new();
+    for row in rows {
+        set.addIndex(row);
+    }
+    Retained::into_super(set)
 }
 
 /// Gives a table or an outline the app's menu, with Copy at the end unless the app has its own.

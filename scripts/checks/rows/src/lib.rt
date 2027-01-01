@@ -1,0 +1,104 @@
+//! A table that doesn't follow the app: the selection is the user's, and the app only hears of it. No example has
+//! one with several rows to select, so this is here for `scripts/gate.sh`. It isn't proved.
+
+#![total(derives)]
+
+use rattleview::{App, Event, Step, View, Window, button, column, row, table, text};
+
+const LIST: u32 = 1;
+const FEWER: u32 = 2;
+const ONE: u32 = 3;
+
+#[derive(Drop)]
+pub struct Rows {
+    rows: usize,
+    several: bool,
+    heard: String,
+}
+
+pub type Main = Rows;
+
+impl App for Rows {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Rows".to_string(), width: 360, height: 320 }
+    }
+
+    #[total]
+    fn new() -> Rows {
+        Rows { rows: 10, several: true, heard: "nothing".to_string() }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::SelectRows { id: LIST, rows, .. } => {
+                let mut heard = "rows".to_string();
+                for row in rows.iter() {
+                    heard.push_str(&format!(" {}", row));
+                }
+                self.heard = heard;
+            }
+            Event::Select { id: LIST, row, .. } => {
+                self.heard = match row {
+                    Some(row) => format!("row {}", row),
+                    None => "no row".to_string(),
+                };
+            }
+            Event::Click { id: FEWER, .. } => self.rows = self.rows / 2,
+            Event::Click { id: ONE, .. } => self.several = !self.several,
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let list = table(LIST, vec!["Row".to_string()], self.rows, 0);
+        column(vec![
+            text(self.heard.clone()),
+            if self.several { list.several() } else { list },
+            row(vec![button(FEWER, "Fewer", true), button(ONE, "One", true)]),
+        ])
+    }
+
+    #[total]
+    fn cell(&self, _table: u32, row: usize, _column: usize) -> String {
+        format!("Row {}", row)
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        vec![
+            Step::SelectRows { id: LIST, item: 0, rows: vec![7, 1, 3] },
+            Step::Shows { text: "rows 1 3 7".to_string() },
+            Step::SelectedRows { id: LIST, item: 0, rows: vec![1, 3, 7] },
+            // The rows that are gone aren't selected any more, and the app hears of it.
+            Step::Click { id: FEWER, item: 0 },
+            Step::Rows { id: LIST, item: 0, rows: 5 },
+            Step::Shows { text: "rows 1 3".to_string() },
+            Step::RightClick { id: LIST, item: 0, row: Some(3) },
+            Step::SelectedRows { id: LIST, item: 0, rows: vec![1, 3] },
+            Step::Choose { title: "Copy".to_string() },
+            Step::Copied { text: "Row 1\nRow 3".to_string() },
+            Step::RightClick { id: LIST, item: 0, row: Some(4) },
+            Step::Shows { text: "rows 4".to_string() },
+            Step::SelectRows { id: LIST, item: 0, rows: vec![0, 2, 4] },
+            Step::Shows { text: "rows 0 2 4".to_string() },
+            // One row at a time again: the first stays, and it comes as a `Select`.
+            Step::Click { id: ONE, item: 0 },
+            Step::Shows { text: "row 0".to_string() },
+            Step::Selected { id: LIST, item: 0, row: Some(0) },
+            Step::SelectRow { id: LIST, item: 0, row: 2 },
+            Step::Shows { text: "row 2".to_string() },
+            // And several again: the app hears of the one in the other way.
+            Step::Click { id: ONE, item: 0 },
+            Step::Shows { text: "rows 2".to_string() },
+            Step::SelectRows { id: LIST, item: 0, rows: Vec::new() },
+            Step::Shows { text: "rows".to_string() },
+            Step::Click { id: FEWER, item: 0 },
+            Step::Click { id: FEWER, item: 0 },
+            Step::Click { id: FEWER, item: 0 },
+            Step::Rows { id: LIST, item: 0, rows: 0 },
+        ]
+    }
+}

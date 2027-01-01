@@ -31,6 +31,11 @@ fn selected(row: Option<usize>) -> Step {
 }
 
 #[total]
+fn selected_rows(rows: Vec<usize>) -> Step {
+    Step::SelectedRows { id: LIST, item: 0, rows }
+}
+
+#[total]
 fn open(row: usize) -> Step {
     Step::OpenRow { id: LIST, item: 0, row }
 }
@@ -146,17 +151,52 @@ pub fn steps() -> Vec<Step> {
         click(LOOK_UP, 2),
         Step::Visited { url: "https://openlibrary.org/search?q=Pride%20and%20Prejudice".to_string() },
         click(DONE, 3),
+        // Several rows at once. They stay on their books when the order is turned around.
+        Step::SelectRows { id: LIST, item: 0, rows: vec![0, 1] },
+        selected_rows(vec![0, 1]),
+        shows("5 books, 2 selected"),
+        sort(2),
+        sorted(2, true),
+        row_is(4, "Pride and Prejudice"),
+        selected_rows(vec![3, 4]),
+        // A right click on one of them leaves them all selected, and Copy takes them all.
+        Step::RightClick { id: LIST, item: 0, row: Some(3) },
+        selected_rows(vec![3, 4]),
+        Step::Choose { title: "Copy".to_string() },
+        Step::Copied { text: "Emma\tJane Austen\t1815\nPride and Prejudice\tJane Austen\t1813".to_string() },
+        // Only those that the search finds are deleted, and the other is selected again afterward.
+        focus(SEARCH, 0),
+        typed("emma"),
+        rows(1),
+        selected_rows(vec![0]),
+        Step::Choose { title: "Delete Book".to_string() },
+        rows(0),
+        // Taking the typing back empties the search.
+        Step::Undo,
+        Step::Holds { id: SEARCH, item: 0, text: String::new() },
+        rows(4),
+        selected_rows(vec![3]),
+        sort(2),
+        sorted(2, false),
         // Deleting a book closes its window.
         Step::RightClick { id: LIST, item: 0, row: Some(0) },
         Step::Choose { title: "Delete".to_string() },
         windows(&[]),
-        rows(4),
-        row_is(0, "Emma"),
+        rows(3),
+        row_is(0, "Moby-Dick"),
         selected(None),
+        // Delete takes all the selected ones.
+        Step::SelectRows { id: LIST, item: 0, rows: vec![0, 2] },
+        Step::Enabled { id: DELETE, item: 0, enabled: true },
+        click(DELETE, 0),
+        rows(1),
+        row_is(0, "Walden"),
+        selected_rows(Vec::new()),
+        Step::Enabled { id: DELETE, item: 0, enabled: false },
         Step::Reopen,
-        rows(4),
+        rows(1),
         sorted(2, false),
-        row_is(2, "Walden"),
+        row_is(0, "Walden"),
         // Lines that aren't books, a column that isn't there, and thousands of books.
         Step::OpenWith { saved: "sort\t9\tmaybe\nnonsense\n12\n99999\tToo late\tNobody\n\tNo year\tSomebody".to_string() },
         rows(1),

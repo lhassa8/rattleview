@@ -52,7 +52,7 @@ Text arguments are `&str` unless marked `String`.
 | `drawing(id, words, width, height, shapes)` | [custom graphics](#drawing) at exactly this size | `Press`, `Drag`, `Release`, `Key` |
 | `field(id, text, hint)` | one line to type in | `Edit`, `Submit` |
 | `editor(id, text)` | many lines to type in | `Edit` |
-| `table(id, titles, rows, version)` | rows that get their text from `cell`. `titles` is a `Vec<String>` | `Select`, `OpenRow` |
+| `table(id, titles, rows, version)` | rows that get their text from `cell`. `titles` is a `Vec<String>` | `Select`, or `SelectRows` with `.several()`, and `OpenRow` |
 | `movable_table(id, titles, rows, version)` | the same, with rows the user can drag | `Select`, `OpenRow`, `MoveRow` |
 | `outline(id, lines)` | lines that expand and collapse, made with `line(number, level, title)` | `Pick` |
 | `grip(id)` | a handle for dragging a row of views | `Move` |
@@ -62,12 +62,14 @@ Text arguments are `&str` unless marked `String`.
 
 Three methods work on views. `.of(item)` says which of several it is, using a `u32` above 0, and applies to everything inside the view too. `.called("Delete Milk")` sets its VoiceOver name. `.context_menu(items)` takes a `Vec` of [`item`s](#menus-the-menu-bar-and-windows) to offer on a right click. Choosing one sends `Click` with the item's `id` and the view's own `item`. It has no effect on a `row`, `column`, `scroll`, `field`, `editor` or `popup`.
 
-In a table or an outline, a right click first selects the row under the mouse, so the menu can act on the selected one. The kit adds Copy to the end of that menu, unless yours has it. Copy and ⌘C copy the selected row, with tabs between the columns so that it pastes into a spreadsheet, or the selected line of an outline. That works without a `.context_menu` too.
+In a table or an outline, a right click first selects the row under the mouse, so the menu can act on the selected one. If that row is one of several selected rows, they all stay selected. The kit adds Copy to the end of that menu, unless yours has it. Copy and ⌘C copy the selected rows, one to a line, with tabs between the columns so that they paste into a spreadsheet, or the selected line of an outline. That works without a `.context_menu` too.
 
-Two more are for tables:
+Four more are for tables:
 
 - `.sorted(column, down)` lets the user click the column titles, and draws an arrow on this column, pointing down if `down` is `true`. A click only sends `SortBy`. Your app sorts its rows and changes `version`.
 - `.selected(row)` takes an `Option<usize>` and keeps that row selected. Use it for any table whose rows can change order or be filtered, and store the selected item's own number instead of its row. Without it, the table keeps the same position selected, and after a search that could be a different item.
+- `.several()` lets the user select more than one row: with ⌘ or ⇧ and a click, with ⇧ and an arrow key, or with Edit > Select All. The table then sends `SelectRows` with all of them after each change, and never `Select`. Return opens a row only while exactly one is selected. A `movable_table` ignores it.
+- `.selected_rows(rows)` is `.selected` for such a table. It takes a `Vec<usize>` and keeps exactly those rows selected.
 
 - **`Font`:** `Body`, `Large`, `Title`, `Heading`, `Small`, `Code`.
 - **`Color`:** `Normal`, `Quiet`, `Faint` (for lines), `Accent`, `Paper` (a writing background), `Red`, `Orange`, `Yellow`, `Green`, `Teal`, `Blue`, `Purple`, `Pink`, `Brown`, `Gray`. These all adapt to light and dark mode. `Rgb { red, green, blue }`, with `u8` values, stays the same in both.
@@ -115,6 +117,7 @@ Two more are for tables:
 | `Edit { id, item, text }` | the full text of a field or editor after each change. If you don't store it, the control goes back to the old text |
 | `Submit { id, item }` | Return was pressed in a field |
 | `Select { id, item, row }` | a table's selected row: `Option<usize>` |
+| `SelectRows { id, item, rows }` | all the selected rows of a table with `.several()`, as a `Vec<usize>` from the first to the last. It's empty when none is selected |
 | `Pick { id, item, line }` | an outline's selected line: `Option<u32>` |
 | `Move { id, item, to }` | a `grip` was dragged past another: the row of `item` takes the place of that of `to`. Sent during the drag |
 | `MoveRow { id, item, row, to }` | a table row was dragged: remove it from `row` and insert it at `to`. A `Select` for it follows, unless the table uses `.selected` |
@@ -197,6 +200,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Type { text }`, `Return` | types text, or presses Return, at the caret |
 | `Compose { texts }` | types the way an input method does |
 | `SelectRow { id, item, row }`, `PickLine { id, item, line }` | selects a row in a table, or a line in an outline |
+| `SelectRows { id, item, rows }` | selects exactly these rows in a table with `.several()`. An empty `Vec` selects none |
 | `OpenRow { id, item, row }` | double-clicks a row in a table. A `Return` right after it goes to the table |
 | `SortBy { id, item, column }` | clicks a column title |
 | `Move { id, item, to }`, `MoveRow { id, item, row, to }` | drags a grip, or a table row |
@@ -225,6 +229,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Called { id, item, words }` | the control's VoiceOver name |
 | `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table's row count, or the text in one cell |
 | `Selected { id, item, row }`, `SortedBy { id, item, column, down }` | a table's selected row, as an `Option<usize>`, or where its arrow is |
+| `SelectedRows { id, item, rows }` | all of a table's selected rows, from the first to the last |
 | `Offers { titles }` | the menu that a `RightClick` opened has exactly these items enabled, including Copy |
 | `Undoes { what }`, `Redoes { what }` | what Edit > Undo or Redo would act on now: `Some(name)` as `undoes` gives it, `Some("Typing")` while typing can be taken back, or `None` if it's disabled |
 | `Copied { text }` | the app copied this since the last `Copied` step. Checks never touch the user's clipboard |

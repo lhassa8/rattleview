@@ -35,7 +35,8 @@ export CARGO_TARGET_DIR=$PWD/target/apps
 rk=target/release/rk
 fresh=$logs/fresh
 "$rk" new "$fresh" > /dev/null || failed=1
-for app in $(dirname examples/*/rk.toml) "$fresh"; do
+# Those in `scripts/checks` are only here for what no example does.
+for app in $(dirname examples/*/rk.toml scripts/checks/*/rk.toml) "$fresh"; do
   name=rk-$(basename "$app")
   "$rk" check "$app" > "$logs/$name" 2>&1; status=$?
   finish "$name" $status
@@ -44,7 +45,7 @@ for app in $(dirname examples/*/rk.toml) "$fresh"; do
 done
 
 # And are used at random, with another seed each day.
-for app in $(dirname examples/*/rk.toml); do
+for app in $(dirname examples/*/rk.toml scripts/checks/*/rk.toml); do
   name=shake-$(basename "$app") seed=$(date +%Y%m%d)
   "$rk" shake "$app" 250 "$seed" > "$logs/$name" 2>&1; status=$?
   finish "$name" $status

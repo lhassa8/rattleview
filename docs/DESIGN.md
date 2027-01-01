@@ -307,6 +307,16 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `todo` takes back a deletion and does it again in its steps, and `rk shake` chooses Undo and Redo at random, in text and out of it.
 
+### Selecting several rows. Done December 31, 2026
+
+- A table takes one row unless the app asks for more with `.several()`, and then its selection is a different event, `SelectRows`, with all the rows each time. An app that was written for one row never gets a list it doesn't expect, and an app that wants several has one event to handle instead of two.
+- The view holds the selected rows as a list either way, so `.selected` and `.selected_rows` are the same thing to the shell, which selects the first of them in a table that takes one.
+- A right click on one of several selected rows leaves them selected, as in Finder. On any other row it selects that one alone. Return opens a row only if it's the only one selected.
+- Copy takes every selected row, one to a line.
+- A `movable_table` stays with one row. Dragging several rows at once needs an event that says where each went, and nobody has asked for it yet.
+
+**Check:** `books` selects two books, turns the order around, copies both, and deletes several at once in its steps. `rk shake` selects none, one or a few rows at random and compares the table's selection with the view's. A shell that kept only two of the app's rows selected was caught within 65 steps. `scripts/checks/rows` is a small app for the gate, with a table that doesn't follow the app: its selection survives rows going away, and a change from several rows to one.
+
 ## License and name
 
 The license is Apache 2.0, the same as Rattle's. It doesn't cover the video or its music (see `NOTICE`). No code from Rattle or Ferrokit is copied here.

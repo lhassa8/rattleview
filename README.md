@@ -225,7 +225,7 @@ There are eleven, each between 90 and 560 lines, and all of them are proved. `rk
 | [`counter`](examples/counter) | the smallest invariant |
 | [`todo`](examples/todo) | draggable rows, files, menus, dialogs |
 | [`spending`](examples/spending) | a table, and fields that only accept numbers. [The guide](docs/GUIDE.md) builds this one |
-| [`books`](examples/books) | a table to search and sort, where each row opens in its own window |
+| [`books`](examples/books) | a table to search and sort, with several rows selected at once, where each row opens in its own window |
 | [`notes`](examples/notes) | an outline, a text editor, several windows |
 | [`countdown`](examples/countdown) | a timer that stays correct when the Mac sleeps |
 | [`diary`](examples/diary) | dates, and pictures the user picks or drops in |
@@ -239,7 +239,7 @@ There are eleven, each between 90 and 560 lines, and all of them are proved. `rk
 | Works today | Not yet |
 |---|---|
 | text, buttons, checkboxes, sliders, pop-up menus, tabs, fields, text editors | sound, video |
-| tables with a million rows that can be sorted, outlines, lists with draggable rows | dragging things out of an app |
+| tables with a million rows, sorting and several selected rows at once, outlines, lists with draggable rows | dragging things out of an app |
 | custom drawing with mouse and keyboard input: charts, boards, games | automatic updates |
 | pictures, SF Symbols, clickable pictures | the App Store, Intel Macs |
 | multiple windows, menus with shortcuts, right-click menus, dialogs, opening and saving files | |

@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(29) {
+        match self.below(30) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -114,6 +114,7 @@ impl Random {
             25 => Event::SortBy { id, item, column: self.place() },
             26 => Event::Undo,
             27 => Event::Redo,
+            28 => Event::SelectRows { id, item, rows: (0..self.below(4)).map(|_| self.place()).collect() },
             _ => Event::Failed { id, message: self.text() },
         }
     }
@@ -228,6 +229,13 @@ impl Random {
                 Some(Event::SortBy { id, item, column: self.below(titles.len() as u64) as usize })
             }
             Show::Table { rows, .. } if *rows > 0 && self.one_in(3) => Some(Event::OpenRow { id, item, row: self.below(*rows as u64) as usize }),
+            // As the Mac says them: each once, from the first to the last.
+            Show::Table { rows, movable: false, several: true, .. } if *rows > 0 => {
+                let mut some: Vec<usize> = (0..self.below(5)).map(|_| self.below(*rows as u64) as usize).collect();
+                some.sort_unstable();
+                some.dedup();
+                Some(Event::SelectRows { id, item, rows: some })
+            }
             Show::Table { rows, .. } if *rows > 0 => Some(Event::Select { id, item, row: Some(self.below(*rows as u64) as usize) }),
             Show::Outline { lines } if self.one_in(8) || lines.is_empty() => Some(Event::Pick { id, item, line: None }),
             Show::Outline { lines } => Some(Event::Pick { id, item, line: Some(lines[self.below(lines.len() as u64) as usize].line) }),
@@ -447,6 +455,12 @@ impl Out {
                     self.number(*row as u64);
                 }
             }
+            Event::SelectRows { id, item, rows } => {
+                self.both("select rows", *id, *item);
+                for row in rows.iter() {
+                    self.number(*row as u64);
+                }
+            }
             Event::Pick { id, item, line } => {
                 self.both("pick", *id, *item);
                 if let Some(line) = line {
@@ -607,7 +621,7 @@ impl Out {
                 self.word("editor");
                 self.text(text);
             }
-            Show::Table { titles, rows, version, movable, sorted, follows, selected } => {
+            Show::Table { titles, rows, version, movable, sorted, several, follows, selected } => {
                 self.word("table");
                 for title in titles.iter() {
                     self.text(title);
@@ -619,8 +633,9 @@ impl Out {
                     self.number(sorted.column as u64);
                     self.yes(sorted.down);
                 }
+                self.yes(*several);
                 self.yes(*follows);
-                if let Some(row) = selected {
+                for row in selected.iter() {
                     self.number(*row as u64);
                 }
             }
@@ -1028,6 +1043,12 @@ impl Out {
                 self.both("row", *id, *item);
                 self.number(*row as u64);
             }
+            Step::SelectRows { id, item, rows } => {
+                self.both("rows", *id, *item);
+                for row in rows.iter() {
+                    self.number(*row as u64);
+                }
+            }
             Step::OpenRow { id, item, row } => {
                 self.both("open row", *id, *item);
                 self.number(*row as u64);
@@ -1059,6 +1080,12 @@ impl Out {
             Step::Selected { id, item, row } => {
                 self.both("selected", *id, *item);
                 if let Some(row) = row {
+                    self.number(*row as u64);
+                }
+            }
+            Step::SelectedRows { id, item, rows } => {
+                self.both("selected rows", *id, *item);
+                for row in rows.iter() {
                     self.number(*row as u64);
                 }
             }
