@@ -1025,6 +1025,10 @@ impl Out {
                 self.word("copied");
                 self.text(text);
             }
+            Step::Visited { url } => {
+                self.word("visited");
+                self.text(url);
+            }
             Step::Selected { id, item, row } => {
                 self.both("selected", *id, *item);
                 if let Some(row) = row {
@@ -1143,6 +1147,15 @@ fn main() {
         out.number(at + 1);
         out.event(&event);
         out.end();
+        if let Event::Click { id, item } = &event {
+            for (what, text) in [("copies", app.copies(*id, *item)), ("opens", app.opens(*id, *item))] {
+                if let Some(text) = text {
+                    out.word(what);
+                    out.text(&text);
+                    out.end();
+                }
+            }
+        }
         app.update(event);
         let next = app.view();
         out.view(&next);

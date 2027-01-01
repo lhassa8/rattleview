@@ -138,7 +138,7 @@ thread_local! {
     static COPIED: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
-fn copy(text: &str) {
+pub(crate) fn copy(text: &str) {
     let write = |board: &NSPasteboard| {
         board.clearContents();
         // SAFETY: AppKit's own constant.
@@ -148,21 +148,24 @@ fn copy(text: &str) {
         write(&NSPasteboard::generalPasteboard());
         return;
     }
-    // The user's own clipboard isn't for checks. In a sandbox, macOS gives out no other either.
-    if crate::drags::can_drag() {
-        let board = NSPasteboard::pasteboardWithUniqueName();
-        write(&board);
-        // SAFETY: AppKit's own constant.
-        let text = board.stringForType(unsafe { NSPasteboardTypeString }).map(|text| text.to_string());
-        COPIED.replace(text);
-        // SAFETY: gives up a pasteboard that only this made, and nothing uses again.
-        let () = unsafe { msg_send![&board, releaseGlobally] };
+    // The user's own clipboard isn't for checks. In a sandbox, macOS gives out no other either, and then the text
+    // is only noted: which text it is is the app's part, and that is what its checks are about.
+    if !crate::drags::can_drag() {
+        COPIED.replace(Some(text.to_string()));
+        return;
     }
+    let board = NSPasteboard::pasteboardWithUniqueName();
+    write(&board);
+    // SAFETY: AppKit's own constant.
+    let text = board.stringForType(unsafe { NSPasteboardTypeString }).map(|text| text.to_string());
+    COPIED.replace(text);
+    // SAFETY: gives up a pasteboard that only this made, and nothing uses again.
+    let () = unsafe { msg_send![&board, releaseGlobally] };
 }
 
-/// For checks: what was copied last.
+/// For checks: what was copied since this was last asked, so that an old copy can't pass for a new one.
 pub(crate) fn copied() -> Option<String> {
-    COPIED.with_borrow(Clone::clone)
+    COPIED.take()
 }
 
 /// For checks: the menu that a right click on a view opens, and with a row, on that row of a table.

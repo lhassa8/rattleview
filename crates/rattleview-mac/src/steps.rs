@@ -112,8 +112,11 @@ impl Driver {
             }
             Step::Copied { text } => {
                 let now = crate::tables::copied();
-                let why = if now.is_none() && !crate::drags::can_drag() { " macOS gives no clipboard to a sandbox: run this outside it" } else { "" };
-                (now.as_ref() == Some(text), format!("{now:?}{why}"))
+                (now.as_ref() == Some(text), format!("{now:?}"))
+            }
+            Step::Visited { url } => {
+                let now = crate::links::opened();
+                (now.as_ref() == Some(url), format!("{now:?}"))
             }
             Step::Choose { title } if self.offered.borrow().is_some() => {
                 let menu = self.offered.take();

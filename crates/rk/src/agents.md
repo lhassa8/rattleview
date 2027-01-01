@@ -40,6 +40,7 @@ Codex runs commands in a sandbox by default, and Claude Code can.
 - For a chart, board or game, use `drawing`. `rk reference` lists its shapes. Describe what it shows in `words`, and make sure the keyboard can do everything the mouse can.
 - `fetches` lists what to ask servers for, and the answers arrive as `Event::Fetched`. Parse JSON with `Json::read`. Checks never use the network, so supply the answers with `Step::Fetched`. Include a broken one, and `Step::Unreachable`.
 - An app can't read files or the clock directly. Files come through `dialog` and `drops`, the time through `timer` and `Event::Time`, and saved data through `save` and `Event::Restored`.
+- To copy text or open a web page when the user clicks something, write `copies` or `opens`. Use `encoded` for text that goes into an address.
 
 ## Larger apps
 

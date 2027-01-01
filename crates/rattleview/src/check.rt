@@ -108,8 +108,11 @@ pub enum Step {
     Rows { id: u32, item: u32, rows: usize },
     /// The open menu has these items that can be chosen, and no others. A table's and an outline's end with Copy.
     Offers { titles: Vec<String> },
-    /// The app put this on the clipboard last. Checks have a clipboard of their own, and leave the user's alone.
+    /// The app put this on the clipboard, since the last `Copied`. Checks have a clipboard of their own, and leave
+    /// the user's alone.
     Copied { text: String },
+    /// The app opened this address, since the last `Visited`. Checks don't really open it.
+    Visited { url: String },
     /// The table's selected row, or none.
     Selected { id: u32, item: u32, row: Option<usize> },
     /// The column that has the arrow, and whether it points down.

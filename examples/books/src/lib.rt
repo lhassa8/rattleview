@@ -6,7 +6,7 @@ pub mod checks;
 pub mod list;
 
 use crate::list::{Book, digits, read, shown, write};
-use rattleview::{App, Color, Event, Extra, Font, Item, Menu, Step, View, Window, button, column, extra, field, item, menu, row, space, styled, table, text};
+use rattleview::{App, Color, Event, Extra, Font, Item, Menu, Step, View, Window, button, column, encoded, extra, field, item, menu, row, space, styled, table, text};
 
 pub const SEARCH: u32 = 1;
 pub const LIST: u32 = 2;
@@ -17,6 +17,7 @@ pub const AUTHOR: u32 = 6;
 pub const YEAR: u32 = 7;
 pub const DONE: u32 = 8;
 pub const OPEN: u32 = 9;
+pub const LOOK_UP: u32 = 10;
 
 #[derive(Drop)]
 pub struct Books {
@@ -227,13 +228,27 @@ impl App for Books {
                         field(AUTHOR, &book.author, "").called("Author"),
                         text("Year".to_string()),
                         field(YEAR, &year, "").called("Year"),
-                        row(vec![space(), button(DONE, "Done", true)]),
+                        row(vec![button(LOOK_UP, "Look It Up", !book.title.is_empty()), space(), button(DONE, "Done", true)]),
                     ]);
                     windows.push(extra(*key, title, 320, 220, view.of(*key)));
                 }
             }
         }
         windows
+    }
+
+    /// A page about the book, in the user's browser.
+    #[total]
+    fn opens(&self, id: u32, item: u32) -> Option<String> {
+        if id != LOOK_UP {
+            return None;
+        }
+        for book in self.books.iter() {
+            if book.key == item {
+                return Some(format!("https://openlibrary.org/search?q={}", encoded(&book.title)));
+            }
+        }
+        None
     }
 
     #[total]

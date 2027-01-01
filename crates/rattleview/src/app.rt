@@ -213,6 +213,20 @@ pub trait App: Drop {
         None
     }
 
+    /// The text that a click puts on the clipboard, if it's one that copies. The shell asks this just before the
+    /// `Event::Click` with the same `id` and `item`, for buttons and for the items of menus.
+    #[total]
+    fn copies(&self, _id: u32, _item: u32) -> Option<String> {
+        None
+    }
+
+    /// The web page that a click opens in the user's browser, or an email that it starts with `mailto:`. It's asked
+    /// when `copies` is.
+    #[total]
+    fn opens(&self, _id: u32, _item: u32) -> Option<String> {
+        None
+    }
+
     /// What to keep for the next run, or `None` for an app that keeps nothing. The shell writes it
     /// a second after something happened, and when the app quits.
     #[total]

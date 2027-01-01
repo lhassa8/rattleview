@@ -21,6 +21,7 @@ mod clock;
 mod dialogs;
 mod drags;
 mod frames;
+mod links;
 mod live;
 mod menus;
 mod outline;
@@ -50,6 +51,8 @@ trait Core {
     fn windows(&self) -> Vec<Extra>;
     fn drops(&self, window: Option<u32>) -> Drops;
     fn timer(&self) -> Option<u32>;
+    fn copies(&self, id: u32, item: u32) -> Option<String>;
+    fn opens(&self, id: u32, item: u32) -> Option<String>;
 }
 
 impl<A: App> Core for A {
@@ -95,6 +98,14 @@ impl<A: App> Core for A {
 
     fn timer(&self) -> Option<u32> {
         App::timer(self)
+    }
+
+    fn copies(&self, id: u32, item: u32) -> Option<String> {
+        App::copies(self, id, item)
+    }
+
+    fn opens(&self, id: u32, item: u32) -> Option<String> {
+        App::opens(self, id, item)
     }
 }
 
@@ -154,6 +165,19 @@ pub(crate) fn send(event: Event) {
                 _ => None,
             };
             shell.tell_time(&event);
+            if let Event::Click { id, item } = event {
+                // Before the app changes: the click may delete what it copies.
+                let (text, address) = {
+                    let core = shell.core.borrow();
+                    (core.copies(id, item), core.opens(id, item))
+                };
+                if let Some(text) = text {
+                    tables::copy(&text);
+                }
+                if let Some(address) = address {
+                    links::open(&address);
+                }
+            }
             shell.core.borrow_mut().update(event);
             shell.show();
             if let Some((id, item)) = used {

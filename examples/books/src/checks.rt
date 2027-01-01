@@ -1,6 +1,6 @@
 //! What `rk check` does to the app.
 
-use crate::{ADD, AUTHOR, DELETE, DONE, LIST, SEARCH, TITLE, YEAR};
+use crate::{ADD, AUTHOR, DELETE, DONE, LIST, LOOK_UP, SEARCH, TITLE, YEAR};
 use rattleview::Step;
 
 const FEW: &str = "sort\t0\tfalse\n1897\tDracula\tBram Stoker\n1813\tPride and Prejudice\tJane Austen\n1815\tEmma\tJane Austen\n1851\tMoby-Dick\tHerman Melville\n";
@@ -143,6 +143,8 @@ pub fn steps() -> Vec<Step> {
         Step::RightClick { id: LIST, item: 0, row: Some(1) },
         Step::Choose { title: "Open".to_string() },
         windows(&["Pride and Prejudice", "Emma"]),
+        click(LOOK_UP, 2),
+        Step::Visited { url: "https://openlibrary.org/search?q=Pride%20and%20Prejudice".to_string() },
         click(DONE, 3),
         // Deleting a book closes its window.
         Step::RightClick { id: LIST, item: 0, row: Some(0) },

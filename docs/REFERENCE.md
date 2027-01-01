@@ -23,6 +23,8 @@ Import everything on this page from `rattleview` by name. `src/lib.rt` starts wi
 | `fn dialog(&self) -> Option<Dialog>` | the dialog to show, until this returns `None` | none |
 | `fn fetches(&self) -> Vec<Fetch>` | the requests the app is waiting on: see [The network](#the-network) | no requests |
 | `fn drops(&self, window: Option<u32>) -> Drops` | what can be dropped on a window. `None` is the first one | `Drops::Nothing` |
+| `fn copies(&self, id: u32, item: u32) -> Option<String>` | the text that a click on this button or menu item copies to the clipboard | nothing is copied |
+| `fn opens(&self, id: u32, item: u32) -> Option<String>` | the address that a click on it opens in the browser. It has to start with `https://`, `http://` or `mailto:` | nothing opens |
 | `fn timer(&self) -> Option<u32>` | milliseconds between ticks | no timer |
 | `fn save(&self) -> Option<String>` | the text to keep for the next run | nothing is saved |
 | `fn checks() -> Vec<Step>` | the steps `rk check` runs | `rk check` fails |
@@ -220,7 +222,8 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table's row count, or the text in one cell |
 | `Selected { id, item, row }`, `SortedBy { id, item, column, down }` | a table's selected row, as an `Option<usize>`, or where its arrow is |
 | `Offers { titles }` | the menu that a `RightClick` opened has exactly these items enabled, including Copy |
-| `Copied { text }` | the app copied this last. Checks never touch the user's clipboard |
+| `Copied { text }` | the app copied this since the last `Copied` step. Checks never touch the user's clipboard |
+| `Visited { url }` | the app opened this address since the last `Visited` step. Checks don't really open it |
 | `Gone { id, item }` | the view isn't there |
 | `Caret { id, item, after }` | the caret is in this control, after this many characters |
 | `Asks { window }`, `Windows { titles }` | which window has a dialog on it, or which windows are open |
