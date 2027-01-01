@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.2.1, December 31, 2026
 
 - Fixed, and worth proving your app again for: on a Mac where `rk library` hadn't run yet, `rk prove` said PROVED for an app in which a method of `App` had no `#[total]`. That method could still panic or run forever. The step that checks this did fail, but the script went on and reported success. Versions 0.1.0 and 0.2.0 have this. Proofs after `rk library`, proofs with `OPEN_RATTLE`, and the kit's own `scripts/prove.sh` weren't affected.
 - Fixed: an app could declare a foreign function with `extern` and give it any contract, true or not, and its proof then relied on that contract without saying so. Rattle's full check refuses this, but the quick proof before `rk library` and the `OPEN_RATTLE` route don't run that check. `rk prove` now refuses an app that has `extern` in it.
@@ -13,6 +13,7 @@
 - ⌘C copies the selected row of a table or line of an outline, and a right click on one offers Copy. Your app gets this without any changes. `Step::Copied` checks it.
 - Your app can copy any text and open web pages. Write `copies` or `opens` to say what a button or menu item copies or opens. `Step::Copied` and `Step::Visited` check them.
 - `rk example books` is a new example that uses all of this.
+- `rk shake` now also compares right-click menus, an outline's titles, VoiceOver names, fonts and colors with what the app says, and it clicks any line of an outline that shows, not only the top ones.
 - Fixed: if two apps had the same name and shared a `CARGO_TARGET_DIR`, `rk` could run or check the wrong one, and say that it passed. Each app folder now has its own build there.
 - The speed check for reloading a million rows failed at random. The first reloads after a pause are slower, 25 to 40 ms instead of 5.5, and the check mixed them in. It now reports them separately.
 - The speed check for changing 200 labels compared two measurements taken one after the other, so its result swung between 0.6 and 1.5 ms whenever the Mac was busy with something else. The two now take turns.

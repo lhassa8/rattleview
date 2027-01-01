@@ -2,7 +2,7 @@
 
 Our bar for the beta: someone who has never seen this project can clone it, write a Mac app, prove it, and trust it with their own data every day. When something goes wrong, they're told what to do about it.
 
-This is 0.2.0, a beta. Every item checked off below passed on December 29, 2026, on an M2 running macOS 27.0.1. The kit's tests, the ten examples and their proofs passed again on December 30, after we added drawing, the menu bar, sliders, tabs, pop-up menus, the network and `rk live`, and once more on December 31 for 0.2.0. An eleventh example, `books`, came later that day. The second list covers what only a person can check.
+This is 0.2.1, a beta. Every item checked off below passed on December 29, 2026, on an M2 running macOS 27.0.1. The kit's tests, the ten examples and their proofs passed again on December 30, after we added drawing, the menu bar, sliders, tabs, pop-up menus, the network and `rk live`, and once more on December 31 for 0.2.0. An eleventh example, `books`, came later that day, and all eleven passed again for 0.2.1. The second list covers what only a person can check.
 
 ## Checklist
 
