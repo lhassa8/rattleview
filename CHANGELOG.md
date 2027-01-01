@@ -2,15 +2,20 @@
 
 ## Next
 
+- Fixed, and worth proving your app again for: on a Mac where `rk library` hadn't run yet, `rk prove` said PROVED for an app in which a method of `App` had no `#[total]`. That method could still panic or run forever. The step that checks this did fail, but the script went on and reported success. Versions 0.1.0 and 0.2.0 have this. Proofs after `rk library`, proofs with `OPEN_RATTLE`, and the kit's own `scripts/prove.sh` weren't affected.
+- Fixed: an app could declare a foreign function with `extern` and give it any contract, true or not, and its proof then relied on that contract without saying so. Rattle's full check refuses this, but the quick proof before `rk library` and the `OPEN_RATTLE` route don't run that check. `rk prove` now refuses an app that has `extern` in it.
+- Fixed: the proof didn't call `status` and `fetches`, so an app could be proved though one of them had no `#[total]`. It calls every method of `App` now.
 - Tables can be sorted. Add `.sorted(column, down)` to make the column titles clickable, and handle `Event::SortBy`.
 - Double-clicking a table row, or pressing Return on it, sends `Event::OpenRow`.
 - `.selected(row)` lets the app say which table row is selected. Use it for any table that can be sorted or searched. Otherwise the same position stays selected, and it can hold a different item.
 - New checks for tables: `Step::SortBy`, `OpenRow`, `Selected` and `SortedBy`.
 - Right-click menus: give a view `.context_menu(items)`. In checks, use `Step::RightClick`, `Offers` and `Choose`.
 - ⌘C copies the selected row of a table or line of an outline, and a right click on one offers Copy. Your app gets this without any changes. `Step::Copied` checks it.
+- Your app can copy any text and open web pages. Write `copies` or `opens` to say what a button or menu item copies or opens. `Step::Copied` and `Step::Visited` check them.
 - `rk example books` is a new example that uses all of this.
 - Fixed: if two apps had the same name and shared a `CARGO_TARGET_DIR`, `rk` could run or check the wrong one, and say that it passed. Each app folder now has its own build there.
 - The speed check for reloading a million rows failed at random. The first reloads after a pause are slower, 25 to 40 ms instead of 5.5, and the check mixed them in. It now reports them separately.
+- The speed check for changing 200 labels compared two measurements taken one after the other, so its result swung between 0.6 and 1.5 ms whenever the Mac was busy with something else. The two now take turns.
 - The README said that the tea timer in the video works fine until one second after it reaches 0:00. That was wrong: it started at 0:00, so it crashed a second after it opened. The copy in `docs/film/tea` now starts at 2:00, and the text is corrected.
 - There's [a tutorial](https://rattleview.com/rattle-mac-app/) that builds and proves that timer.
 

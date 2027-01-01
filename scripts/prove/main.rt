@@ -1,5 +1,6 @@
 //! What an app's verdict is about: a program that starts it, sends it an event and asks it for all
-//! that the shell would. It is total, so each method that it calls has to be.
+//! that the shell would. It is total, so each method that it calls has to be. A method of `App` that isn't called
+//! here may run forever in an app that is proved, so every one of them is.
 
 use myapp::Main;
 use rattleview::{App, Event};
@@ -14,7 +15,11 @@ fn main() {
     let _drops = app.drops(None);
     let _cell = app.cell(1, 0, 0);
     let _menus = app.menus();
+    let _status = app.status();
     let _dialog = app.dialog();
+    let _fetches = app.fetches();
+    let _copies = app.copies(1, 0);
+    let _opens = app.opens(1, 0);
     let _saved = app.save();
     let _timer = app.timer();
     let _checks = Main::checks();

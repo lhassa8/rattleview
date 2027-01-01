@@ -6,7 +6,7 @@ reads what it prints.
 These are the steps of steps.sh and apps.sh, without Docker, and without the verdict: an app's proof relies on what
 Rattle's library promises. SHARED keeps what every app needs, and OUT keeps what this app needs. A step is skipped while
 its inputs, its command and the compiler stay the same."""
-import contextlib, fcntl, hashlib, os, shutil, subprocess, sys, time
+import contextlib, fcntl, hashlib, os, re, shutil, subprocess, sys, time
 from pathlib import Path
 
 CHECKOUT, SHARED, APP, OUT = (Path(it).resolve() for it in sys.argv[1:5])
@@ -187,6 +187,13 @@ def main():
         words = prepare()
         # Other apps may be proved meanwhile, but nothing shared changes.
         fcntl.flock(shared, fcntl.LOCK_SH)
+        # Rattle takes a foreign function's contract on trust. Only a verdict says so, and this has none.
+        for file in sorted(it for it in (APP / "src").rglob("*") if it.suffix in (".rt", ".rs")):
+            for number, line in enumerate(file.read_text(errors="replace").splitlines(), 1):
+                # A line that is only a `//` comment doesn't count, unless a `*/` or a `"` in it could end what it is in.
+                if re.search(r"(?<![\w])extern(?![\w])", line) and not (line.lstrip().startswith("//") and "*/" not in line and '"' not in line):
+                    print(f"error: `extern` brings in foreign code, and an app can't have any:\n{file}:{number}:{line}")
+                    sys.exit(1)
         for crate in OF_APP:
             remove(folder(crate))
             (folder(crate) / "proofs").mkdir(parents=True)

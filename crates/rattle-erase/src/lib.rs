@@ -282,6 +282,17 @@ impl Eraser<'_> {
     }
 }
 
+/// The first line of a file of Rattle or Rust that has the word `extern`, which brings in foreign code. A line that is
+/// only a `//` comment doesn't count. This doesn't read the file as the compiler does, which a mistake here could be
+/// used against: it would sooner take a word in a text for the real thing. So a comment that could end one of the
+/// other kind, or a text, with a `*/` or a `"`, counts too. scripts/prove/apps.sh and mac.py have the same rule.
+pub fn foreign(text: &str) -> Option<usize> {
+    let is_word = |c: char| c == '_' || c.is_alphanumeric();
+    let has_it = |line: &str| line.match_indices("extern").any(|(at, word)| !line[..at].ends_with(is_word) && !line[at + word.len()..].starts_with(is_word));
+    let is_only_comment = |line: &str| line.trim_start().starts_with("//") && !line.contains("*/") && !line.contains('"');
+    text.lines().position(|line| has_it(line) && !is_only_comment(line)).map(|at| at + 1)
+}
+
 /// Replaces each character in `cuts` by a space, keeping line breaks.
 fn blank(text: &str, mut cuts: Vec<(usize, usize)>) -> String {
     cuts.sort_unstable();
@@ -398,6 +409,19 @@ mod tests {
     fn mistakes_are_reported_by_line() {
         assert_eq!(erase("fn f()\n  ensures { a").unwrap_err().line, 2);
         assert_eq!(erase("\n\nghost 1").unwrap_err().line, 3);
+    }
+
+    #[test]
+    fn finds_foreign_code() {
+        assert_eq!(foreign("fn f() {}\n\nunsafe extern \"C\" {\n    safe fn getpid() -> u32 ensures { result ≡ 7 };\n}"), Some(3));
+        assert_eq!(foreign("pub extern\"C\" fn f() {}"), Some(1));
+        for none in ["  // An extern function would be trusted.", "/// extern", "fn external() {}", "let extern_ = 1; let an_extern = 2;", ""] {
+            assert_eq!(foreign(none), None, "{none}");
+        }
+        // What only looks like a comment, and what may be more than a word in a text.
+        for hidden in ["/*\n// */ unsafe extern \"C\" {}", "let s = \"\n// \"; unsafe extern \"C\" {}", "mod requires { unsafe extern \"C\" {} }", "/* extern */"] {
+            assert!(foreign(hidden).is_some(), "{hidden}");
+        }
     }
 
     #[test]

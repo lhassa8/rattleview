@@ -82,7 +82,38 @@ fn judge(project: &Project, Output { status, stdout, stderr }: Output) -> Result
     Err(format!("not proved: {places} to look at. All that Rattle says is in {}", log.display()))
 }
 
+/// Refuses an app that brings in foreign code. Rattle takes a foreign function's contract on trust, and says so only
+/// in a verdict, which neither an early proof nor Open Rattle's route has. A false one would prove anything.
+fn no_foreign_code(project: &Project) -> Result<(), String> {
+    fn files(folder: &Path, found: &mut Vec<PathBuf>) {
+        for entry in fs::read_dir(folder).into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.is_dir() {
+                files(&path, found);
+            } else if path.extension().is_some_and(|kind| kind == "rt" || kind == "rs") {
+                found.push(path);
+            }
+        }
+    }
+    let mut found = Vec::new();
+    files(&project.folder.join("src"), &mut found);
+    found.sort();
+    for file in found {
+        let text = fs::read_to_string(&file).map_err(|e| format!("{}: {e}", file.display()))?;
+        if let Some(line) = rattle_erase::foreign(&text) {
+            let why = format!(
+                "{}:{line}: `extern` brings in foreign code, and an app can't have any. A proof takes a foreign function's contract on trust, so nothing that leans on it would be proved. If it's only a word in a text or a comment there, write it another way",
+                file.display()
+            );
+            write_if_changed(&project.folder.join("target/prove.log"), &format!("error: {why}\n"))?;
+            return Err(format!("not proved: {why}"));
+        }
+    }
+    Ok(())
+}
+
 pub fn prove(project: &Project) -> Result<(), String> {
+    no_foreign_code(project)?;
     if let Some(checkout) = open_rattle::checkout() {
         let commit = open_rattle::commit(&checkout)?;
         let time = if open_rattle::has_started() { "about 15 seconds, or 30 for a large app" } else { "about 3 minutes this first time" };
@@ -304,6 +335,7 @@ fn measure(function: &str, name: &str) -> String {
 /// Sends the app the same random events twice, in Rattle's build and in the Mac's, and compares all that
 /// the shell would then read.
 pub fn compare(project: &Project, events: u64, seed: u64) -> Result<(), String> {
+    no_foreign_code(project)?;
     let (generated, made) = (project.generate()?, project.folder.join("target/compare"));
     let program = include_str!("compare.rs").replace("SEED_HERE", &seed.to_string()).replace("EVENTS_HERE", &events.to_string());
     write_if_changed(&made.join("main.rs"), &program)?;

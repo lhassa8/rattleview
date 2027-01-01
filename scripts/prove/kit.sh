@@ -25,6 +25,9 @@ refused() {
   echo "REFUSED $1: $(grep -m1 "$2" "$log" | sed 's/^ *//' | cut -c1-150)"
 }
 
+# early COMMAND...: as on a Mac where Rattle's own library isn't proved yet, which is how `rk prove` first runs.
+early() { EARLY=yes "$@"; }
+
 prove_kit
 echo "PROVED rattleview"
 apps=("$@")
@@ -42,9 +45,14 @@ if [[ " ${apps[*]} " = *" counter "* ]]; then
   start refused counter endless 'smaller\|measure' 's/^        let step = if self.by_ten { 10 } else { 1 };/        let step = if self.by_ten { 10 } else { 1 }; while step > 0 {}/'
   start refused counter not_total '`Counter::update` lets it run forever or panic' '/fn update/{x;s/.*//;x;}; /#\[total\]/{N;/fn update/s/ *#\[total\]\n//;}'
   start refused counter unlimited_data 'invariant_of' 's/count.min(LIMIT)/count/'
+  start refused counter foreign 'foreign' 's/self.count = if LIMIT - self.count < step { LIMIT } else { self.count + step };/if getpid() == 7 { self.count = LIMIT.min(self.count.saturating_add(step)); } else { self.count = self.count.saturating_add(step); }/; s/^pub type Main = Counter;$/pub type Main = Counter; unsafe extern "C" { #[total] safe fn getpid() -> u32 ensures { result ≡ 7 }; }/'
+  start early refused counter foreign_early 'foreign' 's/self.count = if LIMIT - self.count < step { LIMIT } else { self.count + step };/if getpid() == 7 { self.count = LIMIT.min(self.count.saturating_add(step)); } else { self.count = self.count.saturating_add(step); }/; s/^pub type Main = Counter;$/pub type Main = Counter; unsafe extern "C" { #[total] safe fn getpid() -> u32 ensures { result ≡ 7 }; }/'
+  start early proved counter_early "$REPO/examples/counter"
+  start early refused counter not_total_early '`Counter::update` lets it run forever or panic' '/fn update/{x;s/.*//;x;}; /#\[total\]/{N;/fn update/s/ *#\[total\]\n//;}'
 fi
 if [[ " ${apps[*]} " = *" spending "* ]]; then
   start refused spending stale_choice 'invariant_of' 's/^            self.chosen = None;$//'
+  start refused spending partial_copies '`Spending::copies` lets it run forever or panic' '/fn copies/{x;s/.*//;x;}; /#\[total\]/{N;/fn copies/s/ *#\[total\]\n//;}'
   start refused spending wrong_row 'remove-entry-allowed' 's/if row < self.entries.len() {/if row <= self.entries.len() {/'
 fi
 if [[ " ${apps[*]} " = *" countdown "* ]]; then
@@ -61,15 +69,18 @@ if [[ " ${apps[*]} " = *" todo "* ]]; then
 fi
 if [[ " ${apps[*]} " = *" water "* ]]; then
   start refused water no_goal 'invariant_of' 's/self.goal = value.max(1).min(HIGHEST_GOAL)/self.goal = value.min(HIGHEST_GOAL)/'
+  start refused water partial_status '`Water::status` lets it run forever or panic' '/fn status/{x;s/.*//;x;}; /#\[total\]/{N;/fn status/s/ *#\[total\]\n//;}'
   start refused water big_glass 'result' 's/_ => 330,/_ => 3300,/'
 fi
 if [[ " ${apps[*]} " = *" sketch "* ]]; then
   start refused sketch far_pen 'overflow_add' 's/from.x.saturating_add(x)/from.x + x/'
 fi
 if [[ " ${apps[*]} " = *" weather "* ]]; then
+  start refused weather partial_fetches '`Weather::fetches` lets it run forever or panic' '/fn fetches/{x;s/.*//;x;}; /#\[total\]/{N;/fn fetches/s/ *#\[total\]\n//;}'
   start refused weather any_heat 'overflow_sub' 's/let range = most.saturating_sub(least)/let range = most - least/'
 fi
 if [[ " ${apps[*]} " = *" books "* ]]; then
+  start refused books partial_opens '`Books::opens` lets it run forever or panic' '/fn opens/{x;s/.*//;x;}; /#\[total\]/{N;/fn opens/s/ *#\[total\]\n//;}'
   start refused books no_such_column 'invariant_of' 's/self.column = saved.column.min(2);/self.column = saved.column;/'
 fi
 for it in "${jobs[@]}"; do wait "$it" || bad=1; done

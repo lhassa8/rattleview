@@ -80,7 +80,7 @@ A view under a different `item` is a different control. That's how `notes` gives
 | Applying the computed changes to the old view produces the new one, for any two lists of the same length (`changes_give_new`) | **Proved** in AnTT, with no holes. This is about the algorithm. |
 | When views appear, disappear or move, no old control is used twice, and each reused one has the right kind and key (`plan_is_sound`) | **Proved** in AnTT, again about the algorithm |
 | No function in `rattleview` or the eleven examples can panic, overflow, index out of bounds or run forever | **Proved** by the Rattle compiler, for all inputs |
-| `Counter` stays between 0 and 1000, whatever its saved file contains | **Proved** by the Rattle compiler. It rejects five broken copies: one with no limit, one with no limit on saved data, one that overflows, one with an endless loop, and one with a method that isn't `#[total]`. |
+| `Counter` stays between 0 and 1000, whatever its saved file contains | **Proved** by the Rattle compiler. It rejects eight broken copies: one with no limit, one with no limit on saved data, one that overflows, one with an endless loop, one with a method that isn't `#[total]`, and one that leans on a foreign function with a false contract. The last two are tried both before and after Rattle's library is proved. |
 | The selected row in `Spending` is always a row in its list | **Proved** by the Rattle compiler. It rejects a copy that forgets to clear the selection. |
 | `Json::read` accepts any text without panicking, and always finishes | **Proved** by the Rattle compiler |
 | `date` and `day_of` return the right dates | Not proved, except that they always return something. `scripts/gate.sh` compares every day of the 2,000 years from 1970 with a count that advances one day at a time, and they agree. |
@@ -102,6 +102,7 @@ When the eraser sees something it doesn't recognize, it leaves it for rustc to r
 - The standard library is Rust's, not Rattle's. For one thing, its hash maps iterate in a different order.
 - Crates in editions before 2024 drop some temporaries later. We build everything as 2024.
 - A panic aborts in both, with different exit statuses.
+- A `.rs` module can have `#[cfg(...)]`, and `env!` reads the build's environment. Code that depends on either can be one thing in the proof, which is of the Linux build, and another on the Mac. `rk compare` only sees the difference if its random events get there.
 
 ## What Ferrokit taught us
 
@@ -287,6 +288,16 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 - Checks copy to a clipboard of their own and then discard it.
 
 **Check:** `books`, `notes` and `todo` use their menus in their steps, and `rk shake` right-clicks at random. The steps ask AppKit for the menu that a right click would open, but don't show it, because AppKit would then wait for a real mouse.
+
+### Copying text and opening links. Done December 31, 2026
+
+- These are questions to the app (`copies`, `opens`), and not events or commands. An app stays plain data that answers, there is no state to clear afterwards, and existing apps don't change.
+- They are asked before the click reaches `update`, so a click can copy something and delete it.
+- They only follow a click. A program that changes the clipboard or opens pages by itself is a nuisance.
+- Only web pages and emails open. Other addresses can start programs or open files.
+- `rk compare` writes down both answers for every click, so the two builds are compared on them too.
+
+**Check:** `spending` copies its list and `books` opens a page in their steps. Neither the user's clipboard nor browser is used for that.
 
 ## License and name
 

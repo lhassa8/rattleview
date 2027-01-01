@@ -48,6 +48,11 @@ program_for() { folder[$1]=$OUT/$1.crate deps[$1]="core std rattleview myapp"; c
 # With EARLY set, it stops before the verdict, which needs all of Rattle's library proved.
 prove_app() {
   local it
+  # Rattle takes a foreign function's contract on trust. Only a verdict says so, and an early proof has none.
+  # A line that is only a `//` comment doesn't count, unless a `*/` or a `"` in it could end what it is in.
+  if it=$(grep -rnE --include='*.rt' --include='*.rs' '(^|[^[:alnum:]_])extern([^[:alnum:]_]|$)' "$1/src" | grep -vE '^[^:]*:[0-9]+:[[:space:]]*//([^"*]|\*+[^"*/])*\**$'); then
+    echo "error: \`extern\` brings in foreign code, and an app can't have any:"; echo "$it"; return 1
+  fi
   rm -rf "$OUT/myapp.crate" "$OUT/uses.crate"
   mkdir -p "$OUT/myapp.crate/proofs" "$OUT/uses.crate/src" "$OUT/uses.crate/proofs"
   # The default tactic, unless the app brings its own.

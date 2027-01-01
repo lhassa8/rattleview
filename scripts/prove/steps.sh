@@ -50,7 +50,10 @@ run() {
   if [ "${ONLY_ASK:-}" ]; then exit 1; fi
   rm -rf "$output" "$output.key" "$output.cache"
   if ! "$RATTLE" "$1" --output "$output" "${@:2}" > "$output.log" 2>&1; then
-    cat "$output.log"; echo "FAILED ${output##*/} after $((SECONDS - start)) s"; return 1
+    cat "$output.log"; echo "FAILED ${output##*/} after $((SECONDS - start)) s"
+    # Not `return`: where the caller is part of a condition, bash goes on after a command that failed, and no step
+    # may follow this one. Whoever wants to go on calls this in a shell of its own.
+    exit 1
   fi
   rm -rf "$output.cache"
   echo "$key" > "$output.key"
@@ -174,7 +177,7 @@ program() {
   mapfile -t proofs < <(files --antt "$(folder "$crate")" proofs)
   mapfile -t specs < <(files --spec "$(folder "$crate")" specs)
   run "$OUT/$crate.theorem" "$(folder "$crate")" "${read[@]}" -- theorem --crate-name "$crate" "${common[@]}" "${proofs[@]}" "${specs[@]}" "$(root "$crate")"
-  if [ "${EARLY:-}" ]; then return; fi
+  if [ "${EARLY:-}" ]; then return 0; fi
   for it in $(below "$crate"); do
     if is_library "$it"; then theorems+=("$OUT/$it.theorem"); else theorems+=("$OUT/$it.typing"); fi
     bodies+=(--bodies "$OUT/$it.rtb")
