@@ -112,6 +112,10 @@ pub enum Step {
     Enabled { id: u32, item: u32, enabled: bool },
     /// The caret is in this field or editor, after this many characters.
     Caret { id: u32, item: u32, after: usize },
+    /// A spinner turns in some window, or in none.
+    Spins { spins: bool },
+    /// Some window has a bar that shows this, as `progress` was given it.
+    Progress { done: u32, of: u32 },
     /// A table's or an outline's number of rows, as AppKit has it.
     Rows { id: u32, item: u32, rows: usize },
     /// The open menu has these items that can be chosen, and no others. A table's and an outline's end with Copy.

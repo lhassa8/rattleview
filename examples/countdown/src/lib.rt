@@ -1,6 +1,6 @@
 //! Counts down some minutes, and says when they are over.
 
-use rattleview::{App, Color, Dialog, Event, Font, Step, View, Window, button, column, row, space, styled};
+use rattleview::{App, Color, Dialog, Event, Font, Step, View, Window, button, column, progress, row, space, styled};
 
 const LESS: u32 = 1;
 const MORE: u32 = 2;
@@ -46,7 +46,7 @@ fn clock(ms: u64) -> String {
 impl App for Countdown {
     #[total]
     fn window() -> Window {
-        Window { title: "Countdown".to_string(), width: 340, height: 190 }
+        Window { title: "Countdown".to_string(), width: 340, height: 210 }
     }
 
     #[total]
@@ -87,10 +87,15 @@ impl App for Countdown {
     #[total]
     fn view(&self) -> View {
         let color = if self.left <= 10_000 { Color::Red } else if self.running { Color::Normal } else { Color::Quiet };
-        let is_set = self.left == self.minutes * MINUTE;
+        let all = self.minutes * MINUTE;
+        let is_set = self.left == all;
+        // In seconds, of which three hours have few enough for the bar.
+        let gone = ((all - self.left) / 1000).min(1_000_000) as u32;
+        let of = (all / 1000).min(1_000_000) as u32;
         column(vec![
             space(),
             row(vec![space(), styled(clock(self.left), Font::Large, color), space()]),
+            progress(gone, of).called("Time gone"),
             row(vec![
                 space(),
                 button(LESS, "−1 min", !self.running && self.minutes > 1),
@@ -143,6 +148,7 @@ impl App for Countdown {
             Step::Enabled { id: LESS, item: 0, enabled: false },
             click(MORE),
             shows("2:00"),
+            Step::Progress { done: 0, of: 120 },
             click(START),
             shows("Pause"),
             Step::Enabled { id: MORE, item: 0, enabled: false },
@@ -156,6 +162,7 @@ impl App for Countdown {
             click(START),
             Step::Tick { ms: 109_000 },
             looks("0:10", Color::Red),
+            Step::Progress { done: 110, of: 120 },
             // The Mac slept for an hour.
             Step::Tick { ms: 3_600_000 },
             shows("0:00"),

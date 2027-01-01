@@ -38,7 +38,7 @@ Codex runs commands in a sandbox by default, and Claude Code can.
 - Everything the user does arrives as an `Event` with the `id` you gave the control. Define a `const` for each `id`, starting at 1, with no duplicates.
 - Give each item in a list its own permanent number, and put `.of(number)` on its row. Don't use its position in the list. 0 means none.
 - For a chart, board or game, use `drawing`. `rk reference` lists its shapes. Describe what it shows in `words`, and make sure the keyboard can do everything the mouse can.
-- `fetches` lists what to ask servers for, and the answers arrive as `Event::Fetched`. Parse JSON with `Json::read`. Checks never use the network, so supply the answers with `Step::Fetched`. Include a broken one, and `Step::Unreachable`.
+- `fetches` lists what to ask servers for, and the answers arrive as `Event::Fetched`. Parse JSON with `Json::read`. Checks never use the network, so supply the answers with `Step::Fetched`. Include a broken one, and `Step::Unreachable`. Show a `spinner()` while an answer is outstanding.
 - An app can't read files or the clock directly. Files come through `dialog` and `drops`, the time through `timer` and `Event::Time`, and saved data through `save` and `Event::Restored`.
 - For undo, write `undoes` and `redoes` and handle `Event::Undo` and `Event::Redo`. Don't give a menu item of your own the key `z`: Edit > Undo has it. `rk example todo` shows one way to keep the history.
 - To copy text or open a web page when the user clicks something, write `copies` or `opens`. Use `encoded` for text that goes into an address.

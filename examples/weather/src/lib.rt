@@ -2,7 +2,7 @@
 
 #![total(derives)]
 
-use rattleview::{Align, App, Color, Event, Fetch, Font, Json, Shape, Step, View, Window, button, column, date, day_of, drawing, encoded, fetch, field, row, rounded, space, styled, symbol, weekday_name, words};
+use rattleview::{Align, App, Color, Event, Fetch, Font, Json, Shape, Step, View, Window, button, column, date, day_of, drawing, encoded, fetch, field, row, rounded, space, spinner, styled, symbol, weekday_name, words};
 
 const CITY: u32 = 1;
 const GO: u32 = 2;
@@ -215,7 +215,7 @@ impl App for Weather {
         if !self.trouble.is_empty() {
             rows.push(styled(self.trouble.clone(), Font::Body, Color::Red));
         } else if self.wait != Wait::Nothing {
-            rows.push(styled("Asking open-meteo.com…".to_string(), Font::Body, Color::Quiet));
+            rows.push(row(vec![spinner(), styled("Asking open-meteo.com…".to_string(), Font::Body, Color::Quiet)]));
         }
         if let (Some(place), Some(report)) = (&self.place, &self.report) {
             let (picture, kind) = sky(report.code);
@@ -247,10 +247,13 @@ impl App for Weather {
             Step::Return,
             Step::Fetches { urls: vec!["https://geocoding-api.open-meteo.com/v1/search?count=1&name=Z%C3%BCrich".to_string()] },
             Step::Shows { text: "Asking open-meteo.com…".to_string() },
+            Step::Spins { spins: true },
             Step::Fetched { id: FIND, status: 200, text: answer.clone() },
             Step::Fetches { urls: vec![forecast.clone()] },
+            Step::Spins { spins: true },
             Step::Fetched { id: FORECAST, status: 200, text: weather.clone() },
             Step::Fetches { urls: Vec::new() },
+            Step::Spins { spins: false },
             Step::Shows { text: "Zürich, Switzerland".to_string() },
             Step::Shows { text: "22°".to_string() },
             Step::Picture { words: "Partly cloudy".to_string() },

@@ -44,6 +44,10 @@ pub enum Show {
     Toggle { title: String, on: bool },
     /// A whole number from `least` to `most`, by where its knob is.
     Slider { value: u32, least: u32, most: u32 },
+    /// A small wheel that turns for as long as it shows: something is going on, and nobody knows for how long.
+    Spinner,
+    /// A bar that is filled as far as `done` is of `of`. More than `of` is all of it, and of 0, none.
+    Progress { done: u32, of: u32 },
     /// A button that shows the chosen one of these, and all of them when it's clicked.
     Popup { titles: Vec<String>, chosen: usize },
     /// These side by side, of which one is chosen.
@@ -361,6 +365,18 @@ pub fn toggle(id: u32, title: &str, on: bool) -> View {
 #[total]
 pub fn slider(id: u32, value: u32, least: u32, most: u32) -> View {
     View::leaf(id, Show::Slider { value, least, most })
+}
+
+/// A small wheel that turns, for as long as the app shows it: while it waits for a server, for one.
+#[total]
+pub fn spinner() -> View {
+    View::leaf(0, Show::Spinner)
+}
+
+/// A bar that says how far something is: `done` of `of`, as 3 of 12 files.
+#[total]
+pub fn progress(done: u32, of: u32) -> View {
+    View::leaf(0, Show::Progress { done, of })
 }
 
 /// One of several, for which there is no room to show all. `chosen` is its place, from 0. If there

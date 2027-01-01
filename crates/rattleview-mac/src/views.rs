@@ -7,7 +7,7 @@ use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_clas
 use objc2_app_kit::{
     NSAccessibility, NSDragOperation, NSDraggingInfo, NSPasteboardWriting, NSTableViewDropOperation,
     NSBorderType, NSButton, NSButtonCell, NSCellImagePosition, NSColor, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSControlTextEditingDelegate, NSFont, NSFontWeightRegular, NSFontWeightSemibold, NSImage, NSImageScaling, NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSMenu, NSMenuItem,
-    NSOutlineView, NSPopUpButton, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSSlider, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
+    NSControlSize, NSOutlineView, NSPopUpButton, NSProgressIndicator, NSProgressIndicatorStyle, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSSlider, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSSortDescriptor, NSString, NSUndoManager};
@@ -40,6 +40,8 @@ pub(crate) enum Native {
     Button(Retained<NSButton>),
     Toggle(Retained<NSButton>),
     Slider(Retained<NSSlider>),
+    /// A spinner, or a bar.
+    Progress(Retained<NSProgressIndicator>),
     Popup(Retained<NSPopUpButton>),
     Tabs(Retained<NSSegmentedControl>),
     Drawing(Retained<Canvas>),
@@ -558,6 +560,12 @@ impl Native {
                 button.setTitle(&NSString::from_str(title));
                 button.setState(state(*on));
             }
+            (Native::Progress(_), Show::Spinner) => {}
+            (Native::Progress(bar), Show::Progress { done, of }) => {
+                // Not from one value to the other by and by: the app says how far it is.
+                bar.setMaxValue(f64::from((*of).max(1)));
+                bar.setDoubleValue(f64::from((*done).min(*of)));
+            }
             (Native::Slider(slider), Show::Slider { value, least, most }) => {
                 slider.setMinValue(f64::from(*least));
                 slider.setMaxValue(f64::from(*most.max(least)));
@@ -633,6 +641,7 @@ impl Native {
             Native::Divider(v) => v,
             Native::Button(v) | Native::Toggle(v) => v,
             Native::Slider(v) => v,
+            Native::Progress(v) => v,
             Native::Popup(v) => v,
             Native::Tabs(v) => v,
             Native::Drawing(v) => v,
@@ -695,6 +704,7 @@ impl Native {
             Native::Button(v) | Native::Toggle(v) => v.intrinsicContentSize(),
             Native::Grip(v) => v.intrinsicContentSize(),
             Native::Slider(v) => v.intrinsicContentSize(),
+            Native::Progress(v) => v.intrinsicContentSize(),
             Native::Popup(v) => v.intrinsicContentSize(),
             Native::Tabs(v) => v.intrinsicContentSize(),
             // A symbol's. A picture's is in its node.
@@ -789,6 +799,23 @@ impl Native {
                 let button = button(title, true);
                 button.setState(state(*on));
                 Native::Toggle(button)
+            }
+            Show::Spinner => {
+                let spinner = NSProgressIndicator::new(mtm);
+                spinner.setStyle(NSProgressIndicatorStyle::Spinning);
+                spinner.setControlSize(NSControlSize::Small);
+                // SAFETY: no sender. It turns until it's gone.
+                unsafe { spinner.startAnimation(None) };
+                Native::Progress(spinner)
+            }
+            Show::Progress { .. } => {
+                let bar = NSProgressIndicator::new(mtm);
+                bar.setStyle(NSProgressIndicatorStyle::Bar);
+                bar.setIndeterminate(false);
+                bar.setMinValue(0.0);
+                let native = Native::Progress(bar);
+                native.show(node);
+                native
             }
             Show::Slider { .. } => {
                 let target = Target::new(id, item, 0, mtm);

@@ -31,6 +31,8 @@ pub fn fits(old: &Node, new: &Node) -> bool {
             (Show::PictureButton { .. }, Show::PictureButton { .. }) => true,
             (Show::Toggle { .. }, Show::Toggle { .. }) => true,
             (Show::Slider { .. }, Show::Slider { .. }) => true,
+            (Show::Spinner, Show::Spinner) => true,
+            (Show::Progress { .. }, Show::Progress { .. }) => true,
             (Show::Popup { .. }, Show::Popup { .. }) => true,
             (Show::Tabs { .. }, Show::Tabs { .. }) => true,
             (Show::Drawing { .. }, Show::Drawing { .. }) => true,

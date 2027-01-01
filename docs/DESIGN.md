@@ -326,6 +326,14 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `notes` drags its divider past both ends and finds it again in the next run. `scripts/checks/splits` has a split inside another, across and down. `rk shake` drags every divider to anywhere, also far outside the window.
 
+### A spinner and a bar. Done December 31, 2026
+
+- Both are views like a label: the app shows a spinner while its own data says it's waiting, and a bar says how far it is by two numbers. Nothing starts or stops them. When the wait is over, the app leaves the spinner out.
+- The bar jumps to its value. AppKit can animate it, but then what is on the screen isn't what the app says for a while, and `rk shake` compares the two.
+- They have no `id`, since the user can't do anything to them. Checks ask whether a spinner turns anywhere, and whether some bar shows two numbers, as `Shows` asks for a text.
+
+**Check:** `weather` has a spinner while it waits for its server, and `countdown` a bar for the time that is gone. `rk shake` compares every bar with the view.
+
 ## License and name
 
 The license is Apache 2.0, the same as Rattle's. It doesn't cover the video or its music (see `NOTICE`). No code from Rattle or Ferrokit is copied here.

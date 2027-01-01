@@ -62,7 +62,7 @@ fn control(show: &Show, own: Size) -> Need {
         // Long text is cut short, with an ellipsis.
         Show::Text { .. } | Show::Toggle { .. } => (size(own.width.min(40), own.height), own, false, false),
         Show::Picture { width, height, .. } | Show::PictureButton { width, height, .. } | Show::Drawing { width, height, .. } => (size(*width, *height), size(*width, *height), false, false),
-        Show::Field { .. } | Show::Slider { .. } => (size(80, own.height), size(200, own.height), true, false),
+        Show::Field { .. } | Show::Slider { .. } | Show::Progress { .. } => (size(80, own.height), size(200, own.height), true, false),
         Show::Editor { .. } => (size(120, 60), size(320, 160), true, true),
         Show::Table { .. } => (size(160, 80), size(320, 160), true, true),
         Show::Outline { .. } => (size(120, 80), size(200, 160), true, true),

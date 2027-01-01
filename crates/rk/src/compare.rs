@@ -600,6 +600,12 @@ impl Out {
                 self.text(title);
                 self.yes(*on);
             }
+            Show::Spinner => self.word("spinner"),
+            Show::Progress { done, of } => {
+                self.word("progress");
+                self.number(*done as u64);
+                self.number(*of as u64);
+            }
             Show::Slider { value, least, most } => {
                 self.word("slider");
                 self.number(*value as u64);
@@ -1063,6 +1069,15 @@ impl Out {
             Step::Divide { id, item, at } => {
                 self.both("divide", *id, *item);
                 self.number(*at as u64);
+            }
+            Step::Spins { spins } => {
+                self.word("spins");
+                self.yes(*spins);
+            }
+            Step::Progress { done, of } => {
+                self.word("progress");
+                self.number(*done as u64);
+                self.number(*of as u64);
             }
             Step::Divided { id, item, at } => {
                 self.both("divided", *id, *item);

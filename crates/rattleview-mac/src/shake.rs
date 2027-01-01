@@ -321,6 +321,10 @@ impl Driver {
                 (Native::Toggle(b), Show::Toggle { title, on }) if b.title().to_string() != *title || (b.state() == NSControlStateValueOn) != *on => {
                     format!("{} {}", b.title(), b.state())
                 }
+                (Native::Progress(it), Show::Spinner) if !it.isIndeterminate() => "a bar".to_string(),
+                (Native::Progress(bar), Show::Progress { done, of }) if bar.isIndeterminate() || bar.doubleValue() != f64::from((*done).min(*of)) || bar.maxValue() != f64::from((*of).max(1)) => {
+                    format!("{} of {}", bar.doubleValue(), bar.maxValue())
+                }
                 (Native::Slider(s), Show::Slider { value, least, most }) if s.doubleValue() != f64::from((*value).min(*most).max(*least)) => s.doubleValue().to_string(),
                 (Native::Popup(p), Show::Popup { titles, chosen }) if popup_titles(p) != *titles || p.indexOfSelectedItem() != place_in(titles, *chosen) => {
                     format!("{:?} {}", popup_titles(p), p.indexOfSelectedItem())

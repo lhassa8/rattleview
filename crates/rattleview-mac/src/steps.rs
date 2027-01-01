@@ -426,6 +426,17 @@ impl Driver {
                 let now: Vec<String> = self.shell.web.open().into_iter().map(|fetch| fetch.url).collect();
                 (now == *urls, format!("{now:?}"))
             }
+            Step::Spins { spins } => {
+                let now = self.natives().iter().any(|n| matches!(n, Native::Progress(it) if it.isIndeterminate()));
+                (now == *spins, format!("{now}"))
+            }
+            Step::Progress { done, of } => {
+                let bars: Vec<(f64, f64)> = self.natives().iter().filter_map(|n| match n {
+                    Native::Progress(bar) if !bar.isIndeterminate() => Some((bar.doubleValue(), bar.maxValue())),
+                    _ => None,
+                }).collect();
+                (bars.contains(&(f64::from((*done).min(*of)), f64::from((*of).max(1)))), format!("{bars:?}"))
+            }
             Step::Value { id, item, value } => {
                 let now = match native(id, item) {
                     Some(Native::Slider(slider)) => Some(slider.doubleValue()),

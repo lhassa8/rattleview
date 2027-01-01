@@ -47,6 +47,8 @@ Text arguments are `&str` unless marked `String`.
 | `button(id, title, enabled)` | a button | `Click` |
 | `toggle(id, title, on)` | a checkbox | `Toggle` |
 | `slider(id, value, least, most)` | a slider over whole numbers, all `u32` | `Slide` |
+| `spinner()` | a small wheel that turns for as long as it's shown, for waits of unknown length | |
+| `progress(done, of)` | a bar filled as far as `done` is of `of`, both `u32`. More than `of` fills it, and an `of` of 0 leaves it empty | |
 | `popup(id, titles, chosen)` | a pop-up menu. `titles` is a `Vec<String>`, and `chosen` is a `usize` starting at 0 | `Choose` |
 | `tabs(id, titles, chosen)` | a row of tabs. Your `view` decides what goes below them | `Choose` |
 | `drawing(id, words, width, height, shapes)` | [custom graphics](#drawing) at exactly this size | `Press`, `Drag`, `Release`, `Key` |
@@ -226,6 +228,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Enabled { id, item, enabled }`, `On { id, item, on }` | whether a button is enabled, or a checkbox is on |
 | `Fetches { urls }` | the app is waiting on exactly these URLs |
 | `Value { id, item, value }`, `Chosen { id, item, title }` | a slider's value, or the title selected in a pop-up menu or tabs |
+| `Spins { spins }`, `Progress { done, of }` | whether any window shows a `spinner`; some window has a `progress` bar given these numbers |
 | `Paints { id, item, x, y, color }` | a drawing has this color at this point |
 | `Status { title }` | the app's text in the menu bar |
 | `Picture { words }` | a picture or symbol with this description is showing, and its file exists |

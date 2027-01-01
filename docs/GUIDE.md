@@ -50,6 +50,7 @@ pub struct Spending {
 |---|---|
 | `text(string)`, `styled(string, font, color)` | |
 | `picture(name, words, width, height)`, `symbol(name, words, font, color)` | |
+| `spinner()` for a wait, `progress(done, of)` for how far something is | |
 | `button(id, title, enabled)` | `Click` |
 | `picture_button(id, name, words, width, height, enabled)`, a clickable picture | `Click` |
 | `toggle(id, title, on)`, a checkbox | `Toggle` |
