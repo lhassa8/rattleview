@@ -58,6 +58,9 @@ pub fn pages(books: &[Book], shown: &[usize]) -> Paper {
             y = FIRST;
         }
         if let Some(book) = books.get(*place) {
+            if book.read {
+                page.push(words("✓", LEFT - 6, y, Align::Right, Font::Body, Color::Quiet));
+            }
             page.push(words(&short(&book.title, 44), LEFT, y, Align::Left, Font::Body, Color::Normal));
             page.push(words(&short(&book.author, 34), MIDDLE, y, Align::Left, Font::Body, Color::Normal));
             if book.year > 0 {

@@ -14,6 +14,7 @@ fn main() {
     let _windows = app.windows();
     let _drops = app.drops(None);
     let _cell = app.cell(1, 0, 0);
+    let _mark = app.mark(1, 0, 0);
     let _menus = app.menus();
     let _status = app.status();
     let _dialog = app.dialog();

@@ -13,9 +13,10 @@ use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint};
-use rattleview::{App, Dialog, Drops, Event, Extra, Fetch, Menu, Sound, Status, Time, View};
+use rattleview::{App, Dialog, Drops, Event, Extra, Fetch, Mark, Menu, Sound, Status, Time, View};
 
 mod canvas;
+mod cells;
 pub mod checks;
 mod clock;
 mod dates;
@@ -47,6 +48,7 @@ trait Core {
     fn update(&mut self, event: Event);
     fn view(&self) -> View;
     fn cell(&self, table: u32, row: usize, column: usize) -> String;
+    fn mark(&self, table: u32, row: usize, column: usize) -> Mark;
     fn menus(&self) -> Vec<Menu>;
     fn dialog(&self) -> Option<Dialog>;
     fn status(&self) -> Option<Status>;
@@ -73,6 +75,10 @@ impl<A: App> Core for A {
 
     fn cell(&self, table: u32, row: usize, column: usize) -> String {
         App::cell(self, table, row, column)
+    }
+
+    fn mark(&self, table: u32, row: usize, column: usize) -> Mark {
+        App::mark(self, table, row, column)
     }
 
     fn menus(&self) -> Vec<Menu> {
@@ -407,6 +413,10 @@ impl Shell {
 
     pub(crate) fn cell(&self, table: u32, row: usize, column: usize) -> String {
         self.core.borrow().cell(table, row, column)
+    }
+
+    pub(crate) fn mark(&self, table: u32, row: usize, column: usize) -> Mark {
+        self.core.borrow().mark(table, row, column)
     }
 }
 

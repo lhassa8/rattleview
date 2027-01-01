@@ -6,7 +6,7 @@
 //! library's way to show a string matters.
 
 use myapp::Main;
-use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Menu, Node, Paper, Point, Shape, Shortcut, Show, Size, Sound, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
+use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Mark, Menu, Node, Paper, Point, Shape, Shortcut, Show, Size, Sound, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;
@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(33) {
+        match self.below(34) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -118,6 +118,7 @@ impl Random {
             30 => Event::PickDay { id, item, day: self.number() },
             28 => Event::SelectRows { id, item, rows: (0..self.below(4)).map(|_| self.place()).collect() },
             31 => Event::Printed { id },
+            32 => Event::Mark { id, item, row: self.place(), column: self.place(), on: self.one_in(2) },
             _ => Event::Failed { id, message: self.text() },
         }
     }
@@ -229,6 +230,10 @@ impl Random {
             }
             Show::Table { rows, movable: true, .. } if *rows > 0 && self.one_in(2) => {
                 Some(Event::MoveRow { id, item, row: self.below(*rows as u64) as usize, to: self.below(*rows as u64) as usize })
+            }
+            // A click on a cell's checkbox, if it has one. The app hears the same of a cell that has none.
+            Show::Table { rows, titles, .. } if *rows > 0 && !titles.is_empty() && self.one_in(4) => {
+                Some(Event::Mark { id, item, row: self.below(*rows as u64) as usize, column: self.below(titles.len() as u64) as usize, on: self.one_in(2) })
             }
             Show::Table { titles, sorted: Some(_), .. } if !titles.is_empty() && self.one_in(3) => {
                 Some(Event::SortBy { id, item, column: self.below(titles.len() as u64) as usize })
@@ -540,6 +545,12 @@ impl Out {
                 self.both("sort by", *id, *item);
                 self.number(*column as u64);
             }
+            Event::Mark { id, item, row, column, on } => {
+                self.both("mark", *id, *item);
+                self.number(*row as u64);
+                self.number(*column as u64);
+                self.yes(*on);
+            }
             Event::Tick { ms } => {
                 self.word("tick");
                 self.number(*ms);
@@ -668,8 +679,11 @@ impl Out {
                 self.word("editor");
                 self.text(text);
             }
-            Show::Table { titles, rows, version, movable, sorted, several, follows, selected } => {
+            Show::Table { titles, rows, version, movable, sorted, several, follows, selected, widths } => {
                 self.word("table");
+                for width in widths.iter() {
+                    self.number(*width as u64);
+                }
                 for title in titles.iter() {
                     self.text(title);
                 }
@@ -764,6 +778,27 @@ impl Out {
             Font::Code => "code",
         });
         self.color(color);
+    }
+
+    fn mark(&mut self, mark: &Mark) {
+        match mark {
+            Mark::None => self.word("no mark"),
+            Mark::Check { on } => {
+                self.word("check");
+                self.yes(*on);
+            }
+            Mark::Symbol { name, words, color } => {
+                self.word("symbol");
+                self.text(name);
+                self.text(words);
+                self.color(*color);
+            }
+            Mark::Picture { name, words } => {
+                self.word("picture");
+                self.text(name);
+                self.text(words);
+            }
+        }
     }
 
     fn color(&mut self, color: Color) {
@@ -1258,6 +1293,22 @@ impl Out {
                 self.number(*column as u64);
                 self.text(text);
             }
+            Step::Wide { id, item, column, points } => {
+                self.both("wide", *id, *item);
+                self.number(*column as u64);
+                self.number(*points as u64);
+            }
+            Step::Mark { id, item, row, column } => {
+                self.both("mark", *id, *item);
+                self.number(*row as u64);
+                self.number(*column as u64);
+            }
+            Step::Marked { id, item, row, column, mark } => {
+                self.both("marked", *id, *item);
+                self.number(*row as u64);
+                self.number(*column as u64);
+                self.mark(mark);
+            }
             Step::Apart { id, item, other, other_item } => {
                 self.both("apart", *id, *item);
                 self.both("from", *other, *other_item);
@@ -1363,8 +1414,21 @@ fn main() {
             out.text(saved);
         }
         out.end();
+        // Of any table and cell at all, and of the first cells of each table that shows.
         out.word("cell");
-        out.text(&app.cell(random.number(), random.place(), random.place()));
+        let (table, row, column) = (random.number(), random.place(), random.place());
+        out.text(&app.cell(table, row, column));
+        out.mark(&app.mark(table, row, column));
+        for node in next.nodes().iter() {
+            if let Show::Table { rows, titles, .. } = &node.show {
+                for row in 0..(*rows).min(3) {
+                    for column in 0..titles.len().min(6) {
+                        out.text(&app.cell(node.id, row, column));
+                        out.mark(&app.mark(node.id, row, column));
+                    }
+                }
+            }
+        }
         out.end();
         out.print();
         view = next;

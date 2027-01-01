@@ -1,13 +1,19 @@
 //! What `rk check` does to the app.
 
-use crate::{ADD, AUTHOR, DELETE, DONE, LIST, LOOK_UP, SEARCH, TITLE, YEAR};
-use rattleview::{Color, Step};
+use crate::{ADD, AUTHOR, DELETE, DONE, LIST, LOOK_UP, READ, READ_COLUMN, SEARCH, TITLE, YEAR};
+use rattleview::{Color, Mark, Step};
 
 const FEW: &str = "sort\t0\tfalse\n1897\tDracula\tBram Stoker\n1813\tPride and Prejudice\tJane Austen\n1815\tEmma\tJane Austen\n1851\tMoby-Dick\tHerman Melville\n";
 
 #[total]
 fn row_is(row: usize, title: &str) -> Step {
     Step::Cell { id: LIST, item: 0, row, column: 0, text: title.to_string() }
+}
+
+/// Whether the box of the book in this row is ticked.
+#[total]
+fn read(row: usize, on: bool) -> Step {
+    Step::Marked { id: LIST, item: 0, row, column: READ_COLUMN, mark: Mark::Check { on } }
 }
 
 #[total]
@@ -91,6 +97,25 @@ pub fn steps() -> Vec<Step> {
         sorted(0, false),
         row_is(0, "Dracula"),
         row_is(3, "Pride and Prejudice"),
+        // The last two columns are narrow, and all four fit in the window.
+        Step::Wide { id: LIST, item: 0, column: 2, points: 70 },
+        Step::Wide { id: LIST, item: 0, column: READ_COLUMN, points: 60 },
+        Step::Wide { id: LIST, item: 0, column: 1, points: 160 },
+        // What was saved before there were boxes to tick has no book that is read. A click on a box says that one
+        // is, and the title over the boxes sorts by them: those still to read come first.
+        read(0, false),
+        Step::Mark { id: LIST, item: 0, row: 0, column: READ_COLUMN },
+        read(0, true),
+        read(1, false),
+        sort(3),
+        sorted(3, false),
+        row_is(0, "Emma"),
+        row_is(3, "Dracula"),
+        read(3, true),
+        read(0, false),
+        sort(0),
+        sorted(0, false),
+        read(0, true),
         // The selection stays on the book, and not on the row.
         Step::SelectRow { id: LIST, item: 0, row: 0 },
         selected(Some(0)),
@@ -132,6 +157,11 @@ pub fn steps() -> Vec<Step> {
         row_is(3, "Walden"),
         focus(AUTHOR, 5),
         typed("Henry David Thoreau"),
+        // The box in the book's window is the same as the one in its row.
+        read(3, false),
+        click(READ, 5),
+        Step::On { id: READ, item: 5, on: true },
+        read(3, true),
         Step::Return,
         windows(&[]),
         // Opened twice, it still has one window.
@@ -151,7 +181,7 @@ pub fn steps() -> Vec<Step> {
         selected(Some(2)),
         Step::Offers { titles: vec!["Open".to_string(), "Delete".to_string(), "Copy".to_string()] },
         Step::Choose { title: "Copy".to_string() },
-        Step::Copied { text: "Moby-Dick\tHerman Melville\t1851".to_string() },
+        Step::Copied { text: "Moby-Dick\tHerman Melville\t1851\t".to_string() },
         Step::RightClick { id: LIST, item: 0, row: Some(1) },
         Step::Choose { title: "Open".to_string() },
         windows(&["Pride and Prejudice", "Emma"]),
@@ -170,7 +200,7 @@ pub fn steps() -> Vec<Step> {
         Step::RightClick { id: LIST, item: 0, row: Some(3) },
         selected_rows(vec![3, 4]),
         Step::Choose { title: "Copy".to_string() },
-        Step::Copied { text: "Emma\tJane Austen\t1815\nPride and Prejudice\tJane Austen\t1813".to_string() },
+        Step::Copied { text: "Emma\tJane Austen\t1815\t\nPride and Prejudice\tJane Austen\t1813\t".to_string() },
         // Only those that the search finds are deleted, and the other is selected again afterward.
         focus(SEARCH, 0),
         typed("emma"),
@@ -204,10 +234,15 @@ pub fn steps() -> Vec<Step> {
         rows(1),
         sorted(2, false),
         row_is(0, "Walden"),
+        // That it's read is saved too, and a copy of the row says so.
+        read(0, true),
+        Step::RightClick { id: LIST, item: 0, row: Some(0) },
+        Step::Choose { title: "Copy".to_string() },
+        Step::Copied { text: "Walden\tHenry David Thoreau\t1854\t✓".to_string() },
         // Lines that aren't books, a column that isn't there, and thousands of books.
         Step::OpenWith { saved: "sort\t9\tmaybe\nnonsense\n12\n99999\tToo late\tNobody\n\tNo year\tSomebody".to_string() },
         rows(1),
-        sorted(2, false),
+        sorted(3, false),
         Step::Cell { id: LIST, item: 0, row: 0, column: 2, text: String::new() },
         Step::OpenWith { saved: many() },
         rows(5000),

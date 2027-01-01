@@ -4,7 +4,7 @@ use crate::check::Step;
 use crate::draw::{Key, Paper};
 use crate::sound::Sound;
 use crate::time::Time;
-use crate::view::View;
+use crate::view::{Mark, View};
 use crate::web::Fetch;
 
 /// Something the user did. `id` and `item` are the ones the view was given
@@ -80,6 +80,8 @@ pub enum Event {
     OpenRow { id: u32, item: u32, row: usize },
     /// The user clicked the title of a `sorted` table's column, which can be the one it's sorted by.
     SortBy { id: u32, item: u32, column: usize },
+    /// The user clicked the checkbox in a table's cell (`Mark::Check`), which would then be `on`, or off.
+    Mark { id: u32, item: u32, row: usize, column: usize, on: bool },
     /// Edit > Undo, or ⌘Z, while `App::undoes` says that there is something to take back.
     Undo,
     /// Edit > Redo, or ⇧⌘Z, while `App::redoes` says that there is something to do again.
@@ -191,6 +193,13 @@ pub trait App: Drop {
     #[total]
     fn cell(&self, _table: u32, _row: usize, _column: usize) -> String {
         String::new()
+    }
+
+    /// What that cell shows before its text: a checkbox, a symbol or a picture. It's asked whenever `cell` is, and
+    /// has to answer for any row too.
+    #[total]
+    fn mark(&self, _table: u32, _row: usize, _column: usize) -> Mark {
+        Mark::None
     }
 
     #[total]

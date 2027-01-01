@@ -62,11 +62,12 @@ pub enum Show {
     Field { text: String, hint: String, search: bool },
     /// Text of many lines.
     Editor { text: String },
-    /// A table asks the app for each cell it shows. It asks again when
-    /// `rows` or `version` changes. If it's `movable`, the user can drag its rows. If it's `sorted`,
+    /// A table asks the app for each cell it shows: its text (`App::cell`), and what is before that
+    /// (`App::mark`). It asks again when `rows` or `version` changes. If it's `movable`, the user can drag its rows. If it's `sorted`,
     /// the user can click its titles. If `several`, they can select more than one row. If it `follows` the
-    /// app, the selected rows are `selected`, and otherwise they're the user's.
-    Table { titles: Vec<String>, rows: usize, version: u64, movable: bool, sorted: Option<Sorted>, several: bool, follows: bool, selected: Vec<usize> },
+    /// app, the selected rows are `selected`, and otherwise they're the user's. `widths` has how many points wide
+    /// each column is, and 0 or nothing for one of the usual width.
+    Table { titles: Vec<String>, rows: usize, version: u64, movable: bool, sorted: Option<Sorted>, several: bool, follows: bool, selected: Vec<usize>, widths: Vec<u32> },
     /// What the app draws, as large as said. The user can only use it if it has an `id`. What
     /// `words` say is for those who can't see it.
     Drawing { words: String, width: u32, height: u32, shapes: Vec<Shape> },
@@ -90,6 +91,20 @@ pub struct Sorted {
     pub column: usize,
     /// From the last to the first.
     pub down: bool,
+}
+
+/// What a table's cell shows before its text, as `App::mark` says.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub enum Mark {
+    None,
+    /// A checkbox, with the cell's text beside it. A click on it is an `Event::Mark`, and it stays as it was unless
+    /// the app then says otherwise.
+    Check { on: bool },
+    /// One of the Mac's symbols, as `symbol` has them. What `words` say is for those who can't see it, and may be
+    /// empty if the cell's text says it already.
+    Symbol { name: String, words: String, color: Color },
+    /// A picture, as `picture` has it, as high as the row.
+    Picture { name: String, words: String },
 }
 
 /// Sizes and weights that go together, as on the rest of the Mac.
@@ -262,6 +277,29 @@ impl View {
         for node in nodes.iter_mut() {
             if let Show::Table { sorted, .. } = &mut node.show {
                 *sorted = Some(Sorted { column, down });
+            }
+        }
+        View { nodes }
+    }
+
+    /// Makes a table's column this many points wide, in place of the usual 160. The first column takes the room
+    /// that is left, whatever it's given, and the user can drag them all. A column that the user dragged stays so
+    /// until the app gives it another width than before.
+    #[total]
+    pub fn wide(self, column: usize, points: u32) -> View {
+        let View { mut nodes } = self;
+        for node in nodes.iter_mut() {
+            if let Show::Table { titles, widths, .. } = &mut node.show {
+                // One for each column that there is, so a column that there isn't gets none.
+                let mut all = Vec::new();
+                for at in 0..titles.len() {
+                    let before = match widths.get(at) {
+                        Some(width) => *width,
+                        None => 0,
+                    };
+                    all.push(if at == column { points } else { before });
+                }
+                *widths = all;
             }
         }
         View { nodes }
@@ -484,13 +522,13 @@ pub fn editor(id: u32, text: &str) -> View {
 
 #[total]
 pub fn table(id: u32, titles: Vec<String>, rows: usize, version: u64) -> View {
-    View::leaf(id, Show::Table { titles, rows, version, movable: false, sorted: None, several: false, follows: false, selected: Vec::new() })
+    View::leaf(id, Show::Table { titles, rows, version, movable: false, sorted: None, several: false, follows: false, selected: Vec::new(), widths: Vec::new() })
 }
 
 /// A table whose rows the user can drag to another place, which is an `Event::MoveRow`.
 #[total]
 pub fn movable_table(id: u32, titles: Vec<String>, rows: usize, version: u64) -> View {
-    View::leaf(id, Show::Table { titles, rows, version, movable: true, sorted: None, several: false, follows: false, selected: Vec::new() })
+    View::leaf(id, Show::Table { titles, rows, version, movable: true, sorted: None, several: false, follows: false, selected: Vec::new(), widths: Vec::new() })
 }
 
 #[total]

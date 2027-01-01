@@ -44,7 +44,7 @@ scripts/agree.sh                                    # Rattle's build and the Mac
   - `view.rt`, `app.rt` or `check.rt`, and the exports in `lib.rt`
   - `change.rt` (`fits`) and `place.rt` (`control`)
   - `web.rs`, if it's about the network
-  - `views.rs` (`new`, `show`, `call`, `size`), `steps.rs`, and `shake.rs` (`random_step`, `view_differs`)
+  - `views.rs` (`new`, `show`, `call`, `size`), `steps.rs`, and `shake.rs` (`random_step`, `view_differs`). A table's cells are in `cells.rs`
   - `crates/rk/src/compare.rs` (what a user could do to it, and how it's printed)
   - `docs/REFERENCE.md`, and an example that uses and checks it
 - **A new method of `App` has to be called in `scripts/prove/main.rt`,** or an app whose version of it runs forever is still proved. Add a broken copy for it to `scripts/prove/kit.sh`, and the method to `crates/rk/src/compare.rs`.

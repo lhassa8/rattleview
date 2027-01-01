@@ -1,0 +1,184 @@
+//! A table whose cells have a checkbox, a symbol or a picture before their text, also as the rows move and as a cell
+//! gets a mark or loses it. This is here for `scripts/gate.sh`, and it isn't proved.
+
+#![total(derives)]
+
+use rattleview::{App, Color, Event, Mark, Step, View, Window, button, column, movable_table, row, text};
+
+const LIST: u32 = 1;
+const SWAP: u32 = 2;
+
+#[derive(Clone, Drop)]
+struct Task {
+    name: String,
+    done: bool,
+    starred: bool,
+}
+
+#[derive(Drop)]
+pub struct Cells {
+    tasks: Vec<Task>,
+    /// Whether the rows with an odd number have the picture, and not the even ones. The stars' column is narrow then.
+    odd: bool,
+    version: u64,
+    heard: String,
+}
+
+pub type Main = Cells;
+
+#[total]
+fn task(name: &str, starred: bool) -> Task {
+    Task { name: name.to_string(), done: false, starred }
+}
+
+#[total]
+fn check(row: usize, on: bool) -> Step {
+    Step::Marked { id: LIST, item: 0, row, column: 0, mark: Mark::Check { on } }
+}
+
+#[total]
+fn star(row: usize, starred: bool) -> Step {
+    let mark = if starred {
+        Mark::Symbol { name: "star.fill".to_string(), words: "Starred".to_string(), color: Color::Yellow }
+    } else {
+        Mark::Symbol { name: "star".to_string(), words: String::new(), color: Color::Quiet }
+    };
+    Step::Marked { id: LIST, item: 0, row, column: 1, mark }
+}
+
+#[total]
+fn cover(row: usize, there: bool) -> Step {
+    let mark = if there { Mark::Picture { name: "wide.png".to_string(), words: "Cover".to_string() } } else { Mark::None };
+    Step::Marked { id: LIST, item: 0, row, column: 2, mark }
+}
+
+#[total]
+fn name(row: usize, name: &str) -> Step {
+    Step::Cell { id: LIST, item: 0, row, column: 0, text: name.to_string() }
+}
+
+#[total]
+fn shows(text: &str) -> Step {
+    Step::Shows { text: text.to_string() }
+}
+
+impl App for Cells {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Cells".to_string(), width: 520, height: 260 }
+    }
+
+    #[total]
+    fn new() -> Cells {
+        let tasks = vec![task("Write", false), task("Read", true), task("Count", false), task("Stubborn", false), task("Rest", true)];
+        Cells { tasks, odd: false, version: 0, heard: "nothing".to_string() }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Mark { id: LIST, row, column, on, .. } => {
+                self.heard = format!("row {} column {} {}", row, column, if on { "on" } else { "off" });
+                if let Some(task) = self.tasks.get_mut(row) {
+                    // One of them takes no for an answer to nothing.
+                    if column == 0 && task.name != "Stubborn" {
+                        task.done = on;
+                        self.version = self.version.wrapping_add(1);
+                    }
+                }
+            }
+            Event::MoveRow { id: LIST, row, to, .. } => {
+                if row < self.tasks.len() && to < self.tasks.len() {
+                    let task = self.tasks.remove(row);
+                    self.tasks.insert(to, task);
+                    self.version = self.version.wrapping_add(1);
+                }
+            }
+            Event::OpenRow { id: LIST, row, .. } => self.heard = format!("opened {}", row),
+            Event::Click { id: SWAP, .. } => {
+                self.odd = !self.odd;
+                self.version = self.version.wrapping_add(1);
+            }
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let titles = vec!["Task".to_string(), "Star".to_string(), "Cover".to_string()];
+        column(vec![
+            text(self.heard.clone()),
+            movable_table(LIST, titles, self.tasks.len(), self.version).wide(1, if self.odd { 40 } else { 90 }).wide(7, 300),
+            row(vec![button(SWAP, "Swap", true)]),
+        ])
+    }
+
+    #[total]
+    fn cell(&self, _table: u32, row: usize, column: usize) -> String {
+        match (self.tasks.get(row), column) {
+            (Some(task), 0) => task.name.clone(),
+            (Some(_), 2) => format!("Cover {}", row),
+            _ => String::new(),
+        }
+    }
+
+    #[total]
+    fn mark(&self, _table: u32, row: usize, column: usize) -> Mark {
+        match (self.tasks.get(row), column) {
+            (Some(task), 0) => Mark::Check { on: task.done },
+            (Some(task), 1) if task.starred => Mark::Symbol { name: "star.fill".to_string(), words: "Starred".to_string(), color: Color::Yellow },
+            (Some(_), 1) => Mark::Symbol { name: "star".to_string(), words: String::new(), color: Color::Quiet },
+            (Some(_), 2) if (row % 2 == 1) == self.odd => Mark::Picture { name: "wide.png".to_string(), words: "Cover".to_string() },
+            _ => Mark::None,
+        }
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        vec![
+            name(0, "Write"),
+            check(0, false),
+            star(0, false),
+            star(1, true),
+            cover(0, true),
+            cover(1, false),
+            Step::Cell { id: LIST, item: 0, row: 1, column: 2, text: "Cover 1".to_string() },
+            // A click on the box is the app's to take.
+            Step::Mark { id: LIST, item: 0, row: 0, column: 0 },
+            shows("row 0 column 0 on"),
+            check(0, true),
+            check(1, false),
+            Step::Mark { id: LIST, item: 0, row: 0, column: 0 },
+            shows("row 0 column 0 off"),
+            check(0, false),
+            // Or to leave: the box then shows what it did before.
+            Step::Mark { id: LIST, item: 0, row: 3, column: 0 },
+            shows("row 3 column 0 on"),
+            check(3, false),
+            Step::Mark { id: LIST, item: 0, row: 2, column: 0 },
+            check(2, true),
+            // The marks go with their rows.
+            Step::MoveRow { id: LIST, item: 0, row: 2, to: 0 },
+            name(0, "Count"),
+            check(0, true),
+            check(1, false),
+            star(2, true),
+            // A cell gets a mark, and another loses its own, with the rows as they are.
+            cover(0, true),
+            // A column is as wide as the app says, also when that changes, and the others as wide as ever.
+            Step::Wide { id: LIST, item: 0, column: 1, points: 90 },
+            Step::Wide { id: LIST, item: 0, column: 2, points: 160 },
+            Step::Click { id: SWAP, item: 0 },
+            Step::Wide { id: LIST, item: 0, column: 1, points: 40 },
+            Step::Wide { id: LIST, item: 0, column: 2, points: 160 },
+            cover(0, false),
+            cover(1, true),
+            Step::Cell { id: LIST, item: 0, row: 0, column: 2, text: "Cover 0".to_string() },
+            Step::Cell { id: LIST, item: 0, row: 1, column: 2, text: "Cover 1".to_string() },
+            check(0, true),
+            // A double click on a row's text still opens the row.
+            Step::OpenRow { id: LIST, item: 0, row: 4 },
+            shows("opened 4"),
+        ]
+    }
+}

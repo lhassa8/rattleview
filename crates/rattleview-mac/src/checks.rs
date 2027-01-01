@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use objc2::MainThreadOnly;
 use objc2::rc::{Retained, autoreleasepool};
-use objc2_app_kit::{NSApplication, NSButton, NSEventMask, NSMenu, NSTableView, NSTextField};
+use objc2_app_kit::{NSApplication, NSButton, NSEventMask, NSMenu, NSTableView, NSView};
 use objc2_foundation::{NSDate, NSDefaultRunLoopMode, NSIndexSet, NSNotification, NSPoint, NSRect, NSSize, NSString};
 use objc2_quartz_core::CATransaction;
 use rattleview::{App, Time};
@@ -76,7 +76,7 @@ fn run_with<A: App + 'static>(start: Instant, store: Store, clock: Clock, pictur
 }
 
 /// Lays out and draws now, instead of when the run loop next gets there.
-fn draw(shell: &Shell) {
+pub(crate) fn draw(shell: &Shell) {
     for pane in shell.panes() {
         pane.content.layoutSubtreeIfNeeded();
         pane.window.displayIfNeeded();
@@ -131,8 +131,13 @@ impl Display for Times {
 pub(crate) fn cell(table: &NSTableView, shell: &Shell, row: usize, column: usize) -> Option<String> {
     table.scrollRowToVisible(row as isize);
     draw(shell);
-    let view = table.viewAtColumn_row_makeIfNecessary(column as isize, row as isize, false)?;
-    Some(view.downcast::<NSTextField>().ok()?.stringValue().to_string())
+    crate::cells::text_of(&*cell_view(table, row, column)?)
+}
+
+/// The view of a cell that shows, by the app's own number of its column.
+pub(crate) fn cell_view(table: &NSTableView, row: usize, column: usize) -> Option<Retained<NSView>> {
+    let place = table.columnWithIdentifier(&NSString::from_str(&column.to_string()));
+    table.viewAtColumn_row_makeIfNecessary(place, isize::try_from(row).ok()?, false)
 }
 
 impl Driver {

@@ -11,12 +11,13 @@ use objc2_app_kit::{
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSSortDescriptor, NSString, NSUndoManager};
-use rattleview::{Color, Event, Font, Node, Shortcut, Show, Size, Sorted};
+use rattleview::{Color, Event, Font, Mark, Node, Shortcut, Show, Size, Sorted};
 use std::cell::{Cell, OnceCell, RefCell};
 use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::canvas::Canvas;
+use crate::cells::{self, Marked};
 use crate::outline::{OutlineTarget, outline};
 use crate::drags::{self, Editor, Grip, Info};
 use crate::pane::Pane;
@@ -128,6 +129,8 @@ pub(crate) struct TargetIvars {
     follows: Cell<bool>,
     /// Whether the user can select more than one row.
     several: Cell<bool>,
+    /// How wide the app last said a table's columns are.
+    widths: RefCell<Vec<u32>>,
     /// What can be taken back of the typing in an editor.
     typed: OnceCell<Retained<NSUndoManager>>,
 }
@@ -178,6 +181,20 @@ define_class!(
         #[unsafe(method(tab:))]
         fn tab(&self, sender: &NSSegmentedControl) {
             self.chose(sender.selectedSegment());
+        }
+
+        /// A click on the checkbox in a table's cell. The box then shows what the app says, which may be what it
+        /// showed before.
+        #[unsafe(method(mark:))]
+        fn mark(&self, sender: &NSButton) {
+            let (id, item) = (self.ivars().id, self.ivars().item);
+            let Some(Native::Table(table, ..)) = shell().and_then(|shell| shell.native(id, item)) else { return };
+            // SAFETY: the cell that the checkbox is in, which the table has.
+            let column = unsafe { sender.superview() }.and_then(|cell| cells::column_of(&cell));
+            if let Some((column, row)) = column.zip(usize::try_from(table.rowForView(sender)).ok()) {
+                send(Event::Mark { id, item, row, column, on: sender.state() == NSControlStateValueOn });
+            }
+            self.refresh(&table);
         }
 
         /// A table's double click, which can also be on its titles or below its rows.
@@ -319,7 +336,7 @@ define_class!(
 
 impl Target {
     pub(crate) fn new(id: u32, item: u32, rows: usize, mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None), follows: Cell::new(false), several: Cell::new(false), typed: OnceCell::new() });
+        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None), follows: Cell::new(false), several: Cell::new(false), widths: RefCell::default(), typed: OnceCell::new() });
         // SAFETY: NSObject's init.
         unsafe { msg_send![super(this), init] }
     }
@@ -376,39 +393,78 @@ impl Target {
         to.is_some()
     }
 
-    /// A row's text in a column, in a view that has scrolled away if there is one.
+    /// A row's text in a column, and what is before it, in a view that has scrolled away if there is one.
     fn cell_view(&self, table: &NSTableView, column: &NSTableColumn, row: NSInteger) -> Option<Retained<NSView>> {
-        let name = column.identifier();
-        let text = shell()?.cell(self.ivars().id, usize::try_from(row).ok()?, name.to_string().parse().ok()?);
+        let (id, name) = (self.ivars().id, column.identifier());
+        let (row, own) = (usize::try_from(row).ok()?, name.to_string().parse().ok()?);
+        let shell = shell()?;
+        let (text, mark) = (shell.cell(id, row, own), shell.mark(id, row, own));
         // SAFETY: a look-up by identifier, whose owner may be nil.
-        let used = unsafe { table.makeViewWithIdentifier_owner(&name, None) }.and_then(|v| v.downcast::<NSTextField>().ok());
-        let label = used.unwrap_or_else(|| {
-            let label = NSTextField::labelWithString(&NSString::new(), self.mtm());
-            label.setIdentifier(Some(&name));
-            label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
-            label
-        });
-        label.setStringValue(&NSString::from_str(&text));
+        let used = |name: &NSString| unsafe { table.makeViewWithIdentifier_owner(name, None) };
+        let (view, label) = if matches!(mark, Mark::None) {
+            let label = used(&name).and_then(|v| v.downcast::<NSTextField>().ok()).unwrap_or_else(|| {
+                let label = NSTextField::labelWithString(&NSString::new(), self.mtm());
+                label.setIdentifier(Some(&name));
+                label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
+                label
+            });
+            label.setStringValue(&NSString::from_str(&text));
+            (Retained::into_super(Retained::into_super(label.clone())), label)
+        } else {
+            // The target lives as long as the table (`keep`), which has the cell.
+            let cell = used(&cells::name(own)).and_then(|v| v.downcast::<Marked>().ok()).unwrap_or_else(|| Marked::new(own, self, self.mtm()));
+            cell.show(&text, &mark, &column.title().to_string());
+            let label = cell.label().retain();
+            (Retained::into_super(Retained::into_super(cell)), label)
+        };
         if self.ivars().movable.get() && label.accessibilityCustomActions().is_none_or(|actions| actions.is_empty()) {
-            drags::let_move(&label, self.ivars().id, self.ivars().item);
+            drags::let_move(&label, id, self.ivars().item);
         }
-        Some(Retained::into_super(Retained::into_super(label)))
+        Some(view)
     }
 
-    /// Shows the app's text again in each cell that has a view. Reloading the
+    /// Shows what the app says again in each cell that has a view. Reloading the
     /// table instead makes every row's view anew, which takes a whole frame.
     fn refresh(&self, table: &NSTableView) {
         let id = self.ivars().id;
         let Some(shell) = shell() else { return };
-        table.enumerateAvailableRowViewsUsingBlock(&RcBlock::new(|_, row: NSInteger| {
-            for column in 0..table.numberOfColumns() {
-                let label = table.viewAtColumn_row_makeIfNecessary(column, row, false).and_then(|v| v.downcast::<NSTextField>().ok());
-                let Some((label, row)) = label.zip(usize::try_from(row).ok()) else { continue };
+        // The cells that got a mark or lost theirs, which need a view of the other kind.
+        let others = RefCell::new(Vec::new());
+        table.enumerateAvailableRowViewsUsingBlock(&RcBlock::new(|_, at: NSInteger| {
+            for place in 0..table.numberOfColumns() {
+                let Some((view, row)) = table.viewAtColumn_row_makeIfNecessary(place, at, false).zip(usize::try_from(at).ok()) else { continue };
                 // The user may have moved the columns: a cell's name is its own.
-                let Some(column) = label.identifier().and_then(|name| name.to_string().parse().ok()) else { continue };
-                label.setStringValue(&NSString::from_str(&shell.cell(id, row, column)));
+                let Some(column) = cells::column_of(&view) else { continue };
+                let (text, mark) = (shell.cell(id, row, column), shell.mark(id, row, column));
+                match (view.downcast_ref::<Marked>(), view.downcast_ref::<NSTextField>()) {
+                    (None, Some(label)) if matches!(mark, Mark::None) => label.setStringValue(&NSString::from_str(&text)),
+                    (Some(cell), _) if !matches!(mark, Mark::None) => {
+                        let title = table.tableColumns().objectAtIndex(place as usize).title().to_string();
+                        cell.show(&text, &mark, &title);
+                    }
+                    _ => others.borrow_mut().push((row, place as usize)),
+                }
             }
         }));
+        for (row, place) in others.into_inner() {
+            table.reloadDataForRowIndexes_columnIndexes(&NSIndexSet::indexSetWithIndex(row), &NSIndexSet::indexSetWithIndex(place));
+        }
+    }
+
+    /// Gives each column the width that the app says, if that's another than it said before: a column that the user
+    /// dragged since stays as it is.
+    fn widen(&self, table: &NSTableView, widths: &[u32]) {
+        let before = self.ivars().widths.replace(widths.to_vec());
+        for column in table.tableColumns().iter() {
+            let Ok(own) = column.identifier().to_string().parse::<usize>() else { continue };
+            let (was, is) = (before.get(own).copied().unwrap_or(0), widths.get(own).copied().unwrap_or(0));
+            if was != is {
+                let width = if is == 0 { USUAL } else { f64::from(is).min(10_000.0) };
+                // AppKit keeps a column at least as wide as its least width, which is 10 points unless one is narrower.
+                column.setMinWidth(column.minWidth().min(width));
+                column.setWidth(width);
+            }
+        }
     }
 
     /// Has the table's titles, its arrow and its selected rows be as the app says. The user's click may have
@@ -703,8 +759,9 @@ impl Native {
                     forget_typing(Some(editor));
                 }
             }
-            (Native::Table(table, target, _), Show::Table { rows, movable, sorted, several, follows, selected, .. }) => {
+            (Native::Table(table, target, _), Show::Table { rows, movable, sorted, several, follows, selected, widths, .. }) => {
                 target.ivars().follows.set(*follows);
+                target.widen(table, widths);
                 target.reload(table, *rows, *movable);
                 target.hold(table, *sorted, *several && !*movable, *follows, selected);
             }
@@ -1023,8 +1080,9 @@ impl Native {
                 keep(&editor, &target);
                 Native::Editor(editor, scroll)
             }
-            Show::Table { titles, rows, movable, sorted, several, follows, selected, .. } => {
+            Show::Table { titles, rows, movable, sorted, several, follows, selected, widths, .. } => {
                 let (table, target, scroll) = table(id, item, titles, *rows, mtm);
+                target.widen(&table, widths);
                 target.ivars().movable.set(*movable);
                 target.hold(&table, *sorted, *several && !*movable, *follows, selected);
                 Native::Table(table, target, scroll)
@@ -1075,12 +1133,15 @@ pub(crate) fn arrow(table: &NSTableView) -> Option<(usize, bool)> {
     Some((first.key()?.to_string().parse().ok()?, !first.ascending()))
 }
 
+/// How wide a table's column is, unless the app says.
+const USUAL: f64 = 160.0;
+
 fn table(id: u32, item: u32, titles: &[String], rows: usize, mtm: MainThreadMarker) -> (Retained<NSTableView>, Retained<Target>, Retained<NSScrollView>) {
     let table = Retained::into_super(Table::new(id, item, mtm));
     for (index, title) in titles.iter().enumerate() {
         let column = NSTableColumn::initWithIdentifier(NSTableColumn::alloc(mtm), &NSString::from_str(&index.to_string()));
         column.setTitle(&NSString::from_str(title));
-        column.setWidth(160.0);
+        column.setWidth(USUAL);
         table.addTableColumn(&column);
     }
     table.setStyle(NSTableViewStyle::FullWidth);

@@ -4,7 +4,7 @@
 use crate::draw::{Key, Point};
 use crate::sound::Sound;
 use crate::time::Time;
-use crate::view::{Color, Font};
+use crate::view::{Color, Font, Mark};
 
 #[derive(Clone, PartialEq, Debug, Drop)]
 pub enum Step {
@@ -44,6 +44,8 @@ pub enum Step {
     RightClick { id: u32, item: u32, row: Option<usize> },
     /// Clicks the title of a table's column, with the mouse's own events. The table has to be `sorted`.
     SortBy { id: u32, item: u32, column: usize },
+    /// Clicks the checkbox in a table's cell.
+    Mark { id: u32, item: u32, row: usize, column: usize },
     PickLine { id: u32, item: u32, line: u32 },
     /// Puts a slider's knob at a value.
     Slide { id: u32, item: u32, value: u32 },
@@ -157,8 +159,13 @@ pub enum Step {
     Divided { id: u32, item: u32, at: u32 },
     /// The column that has the arrow, and whether it points down.
     SortedBy { id: u32, item: u32, column: usize, down: bool },
+    /// A table's column is this many points wide on the screen, give or take one.
+    Wide { id: u32, item: u32, column: usize, points: u32 },
     /// What a table shows in a row's column.
     Cell { id: u32, item: u32, row: usize, column: usize, text: String },
+    /// What a table really shows in that cell before its text: a checkbox that is on or off, a symbol, a picture,
+    /// or nothing.
+    Marked { id: u32, item: u32, row: usize, column: usize, mark: Mark },
     /// The first view is above the other, in the same window.
     Above { id: u32, item: u32, other: u32, other_item: u32 },
     /// Neither view covers any of the other, and both are inside the same window.

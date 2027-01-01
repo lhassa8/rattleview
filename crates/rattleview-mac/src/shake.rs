@@ -240,6 +240,11 @@ impl Driver {
                     some.dedup();
                     Step::SelectRows { id, item, rows: some }
                 }
+                Show::Table { rows, titles, .. } if *rows > 0 && random.below(4) == 0 && !self.checkboxes(&native, id, titles.len()).is_empty() => {
+                    let boxes = self.checkboxes(&native, id, titles.len());
+                    let Some((row, column)) = random.pick(&boxes) else { continue };
+                    Step::Mark { id, item, row: *row, column: *column }
+                }
                 Show::Table { titles, sorted: Some(_), .. } if !titles.is_empty() && random.below(3) == 0 => Step::SortBy { id, item, column: random.below(titles.len()) },
                 Show::Table { rows, .. } if *rows > 0 && random.below(3) == 0 => Step::OpenRow { id, item, row: random.below(*rows) },
                 Show::Table { rows, .. } if *rows > 0 => Step::SelectRow { id, item, row: random.below(*rows) },
@@ -385,6 +390,14 @@ impl Driver {
         None
     }
 
+    /// The cells of a table's rows that show now in which the app has a checkbox: each one's row and column.
+    fn checkboxes(&self, native: &Option<Native>, id: u32, columns: usize) -> Vec<(usize, usize)> {
+        let Some(Native::Table(table, ..)) = native else { return Vec::new() };
+        let visible = table.rowsInRect(table.visibleRect());
+        let cells = (visible.location..visible.location + visible.length).flat_map(|row| (0..columns).map(move |column| (row, column)));
+        cells.filter(|(row, column)| matches!(self.shell.mark(id, *row, *column), rattleview::Mark::Check { .. })).collect()
+    }
+
     fn table_differs(&self, table: &objc2_app_kit::NSTableView, id: u32, rows: usize) -> Option<String> {
         if usize::try_from(table.numberOfRows()) != Ok(rows) {
             return Some(format!("{} rows", table.numberOfRows()));
@@ -392,11 +405,14 @@ impl Driver {
         let visible = table.rowsInRect(table.visibleRect());
         for row in visible.location..visible.location + visible.length {
             for column in 0..table.numberOfColumns() {
-                let label = table.viewAtColumn_row_makeIfNecessary(column, row as isize, false).and_then(|v| v.downcast::<NSTextField>().ok());
-                let Some((label, own)) = label.and_then(|l| Some((l.clone(), l.identifier()?.to_string().parse().ok()?))) else { continue };
-                let should = self.shell.cell(id, row, own);
-                if label.stringValue().to_string() != should {
-                    return Some(format!("{} at row {row}, column {own}, for {should}", label.stringValue()));
+                let Some(view) = table.viewAtColumn_row_makeIfNecessary(column, row as isize, false) else { continue };
+                let Some((text, own)) = crate::cells::text_of(&view).zip(crate::cells::column_of(&view)) else { continue };
+                let (should, mark) = (self.shell.cell(id, row, own), self.shell.mark(id, row, own));
+                if text != should {
+                    return Some(format!("{text} at row {row}, column {own}, for {should}"));
+                }
+                if !crate::cells::agrees(&view, &mark) {
+                    return Some(format!("{} before the text at row {row}, column {own}, for {mark:?}", crate::cells::seen(&view)));
                 }
             }
         }

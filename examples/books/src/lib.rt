@@ -1,4 +1,5 @@
-//! A list of books to search and sort, to select several of, and to print. Each book opens in a window of its own.
+//! A list of books to search and sort, to tick off as read, to select several of, and to print. Each book opens in
+//! a window of its own.
 
 #![total(derives)]
 
@@ -8,7 +9,7 @@ pub mod pages;
 
 use crate::list::{Book, digits, read, shown, write};
 use crate::pages::pages;
-use rattleview::{App, Color, Dialog, Event, Extra, Font, Item, Menu, Step, View, Window, button, column, encoded, extra, field, item, menu, row, search_field, separator, space, styled, table, text};
+use rattleview::{App, Color, Dialog, Event, Extra, Font, Item, Mark, Menu, Step, View, Window, button, column, encoded, extra, field, item, menu, row, search_field, separator, space, styled, table, text, toggle};
 
 pub const SEARCH: u32 = 1;
 pub const LIST: u32 = 2;
@@ -22,6 +23,10 @@ pub const OPEN: u32 = 9;
 pub const LOOK_UP: u32 = 10;
 pub const PRINT: u32 = 11;
 pub const PDF: u32 = 12;
+pub const READ: u32 = 13;
+
+/// The column that has a checkbox for each book that is read.
+pub const READ_COLUMN: usize = 3;
 
 /// Open takes so many books at once. Each gets a window.
 const MOST_OPENED: usize = 8;
@@ -50,7 +55,7 @@ pub struct Books {
     note: String,
     failed: bool,
     /// The table is sorted by one of its columns.
-    ghost known_column: { column ≤ 2 },
+    ghost known_column: { column ≤ 3 },
 }
 
 /// What `rk` runs.
@@ -116,7 +121,7 @@ impl Books {
         if self.next < u32::MAX {
             let key = self.next;
             self.next = key + 1;
-            self.books.push(Book { key, title: String::new(), author: String::new(), year: 0 });
+            self.books.push(Book { key, title: String::new(), author: String::new(), year: 0, read: false });
             self.chosen = vec![key];
             self.open.push(key);
             // Or the new one wouldn't show.
@@ -157,6 +162,17 @@ impl Books {
         }
         self.refresh();
     }
+
+    /// Says whether a book is read, from its checkbox in the table or the one in its window.
+    #[total]
+    fn mark_read(&mut self, key: u32, read: bool) {
+        for book in self.books.iter_mut() {
+            if book.key == key {
+                book.read = read;
+            }
+        }
+        self.refresh();
+    }
 }
 
 impl App for Books {
@@ -184,11 +200,17 @@ impl App for Books {
                 self.chosen = self.chosen_keys();
             }
             // Another click on the same title turns the order around.
-            Event::SortBy { id: LIST, column, .. } if column <= 2 => {
+            Event::SortBy { id: LIST, column, .. } if column <= 3 => {
                 self.down = column == self.column && !self.down;
                 self.column = column;
                 self.refresh();
             }
+            Event::Mark { id: LIST, row, column: READ_COLUMN, on, .. } => {
+                if let Some(key) = self.key_at(row) {
+                    self.mark_read(key, on);
+                }
+            }
+            Event::Toggle { id: READ, item, on } => self.mark_read(item, on),
             Event::OpenRow { id: LIST, row, .. } => {
                 if let Some(key) = self.key_at(row) {
                     self.open_book(key);
@@ -228,7 +250,7 @@ impl App for Books {
             Event::Printed { .. } | Event::Canceled { .. } => self.paper = 0,
             Event::Restored { text } => {
                 let saved = read(&text);
-                self.column = saved.column.min(2);
+                self.column = saved.column.min(3);
                 self.down = saved.down;
                 self.next = saved.next;
                 self.books = saved.books;
@@ -251,8 +273,9 @@ impl App for Books {
         if chosen > 1 {
             count.push_str(&format!(", {} selected", chosen));
         }
-        let titles = vec!["Title".to_string(), "Author".to_string(), "Year".to_string()];
+        let titles = vec!["Title".to_string(), "Author".to_string(), "Year".to_string(), "Read".to_string()];
         let books = table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).several().selected_rows(self.rows.clone());
+        let books = books.wide(2, 70).wide(READ_COLUMN, 60);
         column(vec![
             search_field(SEARCH, &self.search, "Search titles and authors"),
             books.called("Books").context_menu(vec![item(OPEN, "Open", "", chosen <= MOST_OPENED), item(DELETE, "Delete", "", true)]),
@@ -281,9 +304,10 @@ impl App for Books {
                         field(AUTHOR, &book.author, "").called("Author"),
                         text("Year".to_string()),
                         field(YEAR, &year, "").called("Year"),
+                        toggle(READ, "I’ve read it", book.read),
                         row(vec![button(LOOK_UP, "Look It Up", !book.title.is_empty()), space(), button(DONE, "Done", true).on_return()]),
                     ]);
-                    windows.push(extra(*key, title, 320, 220, view.of(*key)));
+                    windows.push(extra(*key, title, 320, 250, view.of(*key)));
                 }
             }
         }
@@ -311,6 +335,15 @@ impl App for Books {
             (Some(book), 1) => book.author.clone(),
             (Some(book), 2) if book.year > 0 => format!("{}", book.year),
             _ => String::new(),
+        }
+    }
+
+    /// The last column has a checkbox and no text.
+    #[total]
+    fn mark(&self, _table: u32, row: usize, column: usize) -> Mark {
+        match (self.book_at(row), column) {
+            (Some(book), READ_COLUMN) => Mark::Check { on: book.read },
+            _ => Mark::None,
         }
     }
 

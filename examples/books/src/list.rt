@@ -8,6 +8,8 @@ pub struct Book {
     pub author: String,
     /// 0 if it isn't known.
     pub year: u32,
+    /// Whether the user has read it.
+    pub read: bool,
 }
 
 /// What a row is sorted by: the number first, then the text.
@@ -30,7 +32,9 @@ pub fn shown(books: &[Book], search: &str, column: usize, down: bool) -> Vec<usi
             orders.push(match column {
                 0 => Order { number: 0, text: title, place },
                 1 => Order { number: 0, text: author, place },
-                _ => Order { number: book.year, text: title, place },
+                2 => Order { number: book.year, text: title, place },
+                // Those that aren't read yet come first.
+                _ => Order { number: if book.read { 1 } else { 0 }, text: title, place },
             });
         }
     }
@@ -66,12 +70,13 @@ pub struct Saved {
     pub next: u32,
 }
 
-/// A line for how they're sorted, and then one for each book, with tabs between its parts.
+/// A line for how they're sorted, and then one for each book, with tabs between its parts. The last part came
+/// later than the others: a line from before has none, and that book isn't read.
 #[total]
 pub fn write(books: &[Book], column: usize, down: bool) -> String {
     let mut text = format!("sort\t{}\t{}\n", column, down);
     for book in books.iter() {
-        text.push_str(&format!("{}\t{}\t{}\n", book.year, plain(&book.title), plain(&book.author)));
+        text.push_str(&format!("{}\t{}\t{}\t{}\n", book.year, plain(&book.title), plain(&book.author), if book.read { "read" } else { "" }));
     }
     text
 }
@@ -97,7 +102,11 @@ pub fn read(text: &str) -> Saved {
                 down = *third == "true";
             } else if let Some(year) = digits(first) {
                 if next < u32::MAX {
-                    books.push(Book { key: next, title: second.to_string(), author: third.to_string(), year });
+                    let read = match parts.get(3) {
+                        Some(fourth) => *fourth == "read",
+                        None => false,
+                    };
+                    books.push(Book { key: next, title: second.to_string(), author: third.to_string(), year, read });
                     next += 1;
                 }
             }

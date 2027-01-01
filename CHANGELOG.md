@@ -2,6 +2,8 @@
 
 ## Next
 
+- Table cells can show more than text. Write `mark` to put a checkbox, a symbol or a picture before a cell's text: `Mark::Check { on }`, `Mark::Symbol` or `Mark::Picture`. A click on a checkbox sends the new `Event::Mark`. `rk example books` ticks off the books that are read. In checks, use `Step::Mark` and `Marked`. ⌘C copies a checked box as ✓.
+- `.wide(column, points)` sets the width of a table's column, which was always 160 points. With four columns or more, the last ones used to be cut off. `Step::Wide` checks it.
 - Printing and PDFs. An app draws its pages with the shapes of a `drawing`: `letter(pages)` or `a4(pages)` makes a `Paper`, `Dialog::Pdf` saves it as a PDF, and `Dialog::Print` shows the Mac's print dialog, which answers with the new `Event::Printed`. `rk example books` prints its list. In checks, use `Step::Pages`, `Prints` and `Print`.
 - `search_field(id, text, hint)` is a field with the Mac's magnifying glass and a button that clears it. It sends the same events as `field`. `rk example books` searches with one. `Step::Clear` clicks its button. `Show::Field` has a new field for it, `search`.
 - `.tip("Drag to move")` on any control shows those words when the mouse rests on it. `rk example vale` has tips on its picture buttons. `Step::Tip` checks one. `Node` has a new field for it, `tip`.
@@ -12,7 +14,7 @@
 - `spinner()` shows that something is going on, and `progress(done, of)` shows how far it is. `rk example weather` and `rk example countdown` use them. In checks, use `Step::Spins` and `Progress`.
 - Labels are faster to change. The kit remembers how large a label is with a text, which took up to half of its share of the time for a long list.
 - Tables can have several rows selected. Add `.several()` to a table, handle `Event::SelectRows`, and use `.selected_rows(rows)` where you used `.selected(row)`. Copy and ⌘C then take every selected row. `rk example books` deletes and opens several books this way. In checks, use `Step::SelectRows` and `SelectedRows`.
-- `Show` has new kinds: `Split`, `Spinner`, `Progress` and `DatePicker`. `Show::Button` has a new field, `key`. `Show::Table` has a new field, `several`, and its `selected` is a `Vec<usize>` now. This only matters to code that reads a `View`'s nodes, which apps normally don't.
+- `Show` has new kinds: `Split`, `Spinner`, `Progress` and `DatePicker`. `Show::Button` has a new field, `key`. `Show::Table` has two new fields, `several` and `widths`, and its `selected` is a `Vec<usize>` now. This only matters to code that reads a `View`'s nodes, which apps normally don't.
 - Undo and redo for what your app does. Write `undoes` and `redoes` to say what Edit > Undo and Redo would act on, and handle `Event::Undo` and `Event::Redo`. `rk example todo` takes back deletions this way. In checks, use `Step::Undo`, `Redo`, `Undoes` and `Redoes`.
 - Fixed: ⌘Z in a field or an editor changed the text on screen but didn't tell the app, so what you had taken back returned with the next event.
 - The Edit menu has a line between Redo and Cut, as on the rest of the Mac.

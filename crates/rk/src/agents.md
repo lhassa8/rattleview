@@ -54,6 +54,8 @@ Codex runs commands in a sandbox by default, and Claude Code can.
 - To make a sound, return `Sound::Alert` or `sound("Glass")` from `sound` for as long as something rings. It plays once.
 - For a sidebar or a list beside what it selects, use `split(id, at, first, second)`, so the user can set the width. Keep `at` in your app and save it. `rk example notes` does this.
 - In a window that is a form, give its main button `.on_return()` and its Cancel `.on_escape()`. Return in a field is still `Event::Submit`, so handle that like the click.
+- For a checkbox, a status symbol or a small picture in a table, write `mark` beside `cell` and return `Mark::Check { on }`, `Mark::Symbol` or `Mark::Picture`. Handle `Event::Mark` for the checkbox, and change the table's `version`. `rk example books` does this.
+- A table's columns are 160 points wide, and the first takes the room that's left. With more than three columns, or a column of numbers or checkboxes, set widths with `.wide(column, points)`.
 - For what can be done to one row, use `.context_menu(items)`, but keep a button or a menu bar item for it too. Tables and outlines offer Copy by themselves.
 - To print or to save a PDF, draw the pages with shapes, make a `Paper` with `letter(pages)` or `a4(pages)`, and return `Dialog::Print` or `Dialog::Pdf` from `dialog`. Decide in your own code what goes on which page. `rk example books` does this.
 - For a text that filters a list, use `search_field(id, text, hint)` in place of `field`: the user can clear it with one click or Escape.

@@ -11,7 +11,7 @@ use objc2_app_kit::{
     NSValidatedUserInterfaceItem, NSView,
 };
 use objc2_foundation::{NSDefaultRunLoopMode, NSIndexSet, NSMutableIndexSet, NSNotFound, NSPoint, NSProcessInfo, NSRect, NSSize, NSString};
-use rattleview::Event;
+use rattleview::{Event, Mark};
 
 use crate::{send, shell};
 
@@ -55,7 +55,16 @@ define_class!(
             }
             // In the order that the user has them in.
             let columns = self.tableColumns().iter().filter_map(|column| column.identifier().to_string().parse().ok()).collect::<Vec<usize>>();
-            let line = |row: usize| columns.iter().map(|column| plain(&shell.cell(self.ivars().0, row, *column))).collect::<Vec<_>>().join("\t");
+            let cell = |row: usize, column: usize| {
+                let text = plain(&shell.cell(self.ivars().0, row, column));
+                // A checkbox that is on is a check mark on the clipboard, where a spreadsheet may take it.
+                match shell.mark(self.ivars().0, row, column) {
+                    Mark::Check { on: true } if text.is_empty() => "✓".to_string(),
+                    Mark::Check { on: true } => format!("✓ {text}"),
+                    _ => text,
+                }
+            };
+            let line = |row: usize| columns.iter().map(|column| cell(row, *column)).collect::<Vec<_>>().join("\t");
             copy(&rows.into_iter().map(line).collect::<Vec<_>>().join("\n"));
         }
 

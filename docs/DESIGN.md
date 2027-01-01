@@ -391,6 +391,28 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `books` saves 5,000 books as 125 pages, and prints the two pages that a search leaves, whose second has its line under the titles. `rk shake` answers both dialogs at random.
 
+### Cells with a checkbox, a symbol or a picture. Done January 1, 2027
+
+- A cell is still text that the app is asked for. What comes before the text is a second question, `mark`, with the same row and column. An app that never answers it has the tables it had, and their cells are the same labels as before, made the same way.
+- A cell with a mark is a view of another kind: AppKit's own cell view, with a checkbox or an image view and a label in it. The row tells such a view when it's selected, so the text turns white there as everywhere else.
+- A checkbox is the app's data, as a `toggle` is. A click sends `Event::Mark` with what the user wants, and the box then shows what `mark` says. If the app takes the event and changes nothing, the box goes back.
+- The box and the text are two things. A click on the text selects the row, and a double click there opens it. The box takes its own clicks, so ticking one doesn't change the selection, and ticking it twice fast doesn't open anything.
+- A picture is made small once, at the size it shows, and kept. A table of photos would otherwise read each whole photo again whenever its row scrolled into view.
+- When a cell gets a mark or loses it while its row stays, only that cell is made anew.
+- Copy writes a checkbox that is on as ✓, so a pasted row still says it.
+- Every marked cell has its mark at the left. A column where only some rows have one doesn't line up its text, and an app that wants it to gives every row a symbol.
+
+**Check:** `books` ticks books as read in its table and in a book's own window, sorts by the boxes, and opens a saved list from before there were any. `scripts/checks/cells` has all three marks in a table whose rows move: a click the app refuses, and cells that gain and lose a picture in place. `rk shake` clicks boxes at random and compares every cell that shows with what the app says. With the refresh after a click left out, or the remake of a changed cell, the steps and shake both fail.
+
+### Column widths. Done January 1, 2027
+
+- Every column was 160 points wide, and a fourth one no longer fit in a window of 600. A column of checkboxes made that plain, but any table of numbers had the same trouble.
+- `.wide(column, points)` is all there is. The first column still takes the room that is left, so an app names only the columns that should be narrow, or wide.
+- The user can drag a column's edge, and that stays. The shell sets a width only when the app gives another one than it gave before, so a view that says the same thing again and again doesn't undo the drag.
+- The widths aren't saved between runs, and neither is the order of columns that the user moved.
+
+**Check:** `books` has a narrow year and a narrow column of boxes, and `Step::Wide` measures them. `scripts/checks/cells` changes a width while it runs, and the column beside it stays as it was.
+
 ### A check with a real server. Done January 1, 2027
 
 - An app's own checks answer for the server, so they never run the code that asks a real one. That code decides where an app's key may go, and it had only been tried by hand.

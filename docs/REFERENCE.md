@@ -18,6 +18,7 @@ Import everything on this page from `rattleview` by name. `src/lib.rt` starts wi
 | `fn view(&self) -> View` | what the first window shows | required |
 | `fn windows(&self) -> Vec<Extra>` | any other windows that should be open | none |
 | `fn cell(&self, table: u32, row: usize, column: usize) -> String` | the text for a table cell. It may be called for a row that was just removed | empty |
+| `fn mark(&self, table: u32, row: usize, column: usize) -> Mark` | what that cell shows before its text: a checkbox, a symbol or a picture. See [the views](#views) | `Mark::None` |
 | `fn menus(&self) -> Vec<Menu>` | the app's own menus, in addition to the standard ones | none |
 | `fn status(&self) -> Option<Status>` | its item at the right of the menu bar: see [Menus](#menus-the-menu-bar-and-windows) | nothing |
 | `fn dialog(&self) -> Option<Dialog>` | the dialog to show, until this returns `None` | none |
@@ -57,8 +58,8 @@ Text arguments are `&str` unless marked `String`.
 | `field(id, text, hint)` | one line to type in | `Edit`, `Submit` |
 | `search_field(id, text, hint)` | a field that looks like the Mac's search fields, with a button that clears it. Escape clears it too, and only reaches an `.on_escape()` button once it's empty | `Edit`, `Submit` |
 | `editor(id, text)` | many lines to type in | `Edit` |
-| `table(id, titles, rows, version)` | rows that get their text from `cell`. `titles` is a `Vec<String>` | `Select`, or `SelectRows` with `.several()`, and `OpenRow` |
-| `movable_table(id, titles, rows, version)` | the same, with rows the user can drag | `Select`, `OpenRow`, `MoveRow` |
+| `table(id, titles, rows, version)` | rows that get their text from `cell`, and what is before the text from `mark`. `titles` is a `Vec<String>` | `Select`, or `SelectRows` with `.several()`, `OpenRow`, and `Mark` for a checkbox |
+| `movable_table(id, titles, rows, version)` | the same, with rows the user can drag | `Select`, `OpenRow`, `MoveRow`, `Mark` |
 | `outline(id, lines)` | lines that expand and collapse, made with `line(number, level, title)` | `Pick` |
 | `grip(id)` | a handle for dragging a row of views | `Move` |
 | `row(views)`, `column(views)` | a `Vec<View>`, side by side or stacked | |
@@ -72,18 +73,28 @@ In a table or an outline, a right click first selects the row under the mouse, s
 
 Two are for buttons. `.on_return()` makes a button its window's default: Return clicks it, and the Mac draws it in the accent color. Use it once per window. `.on_escape()` has Escape click a button, as for Cancel. The view the user is in gets the key first: Return in a field still sends that field's `Submit`, in an editor it starts a new line, and in a table with exactly one row selected it sends `OpenRow`. A button that isn't enabled ignores its key. In a view's nodes the key is a `Shortcut`: `None`, `Return` or `Escape`.
 
-Four more are for tables:
+Five more are for tables:
 
 - `.sorted(column, down)` lets the user click the column titles, and draws an arrow on this column, pointing down if `down` is `true`. A click only sends `SortBy`. Your app sorts its rows and changes `version`.
 - `.selected(row)` takes an `Option<usize>` and keeps that row selected. Use it for any table whose rows can change order or be filtered, and store the selected item's own number instead of its row. Without it, the table keeps the same position selected, and after a search that could be a different item.
 - `.several()` lets the user select more than one row: with ⌘ or ⇧ and a click, with ⇧ and an arrow key, or with Edit > Select All. The table then sends `SelectRows` with all of them after each change, and never `Select`. Return opens a row only while exactly one is selected. A `movable_table` ignores it.
 - `.selected_rows(rows)` is `.selected` for such a table. It takes a `Vec<usize>` and keeps exactly those rows selected.
+- `.wide(column, points)` sets a column's width, which is 160 points otherwise. Use it for a narrow column of numbers or checkboxes, so that more columns fit. The first column takes whatever room is left, and the user can still drag any column's edge.
+
+A table cell can show something before its text. Whenever the table asks for `cell`, it also asks for `mark`, which returns one of these:
+
+- `Mark::None` is text alone, and the default.
+- `Mark::Check { on }` is a checkbox. A click sends `Mark { id, item, row, column, on }`, where `on` is what the user wants it to be. Store that and change `version`. If your app doesn't, the box goes back to what `mark` says. A click on the box doesn't select its row, and a double click on it doesn't send `OpenRow`. For a column of boxes alone, leave the cell's text empty: VoiceOver then names each box after its column's title.
+- `Mark::Symbol { name, words, color }` is an SF Symbol, as in `symbol`. `words` is what VoiceOver says for it, and can be `""` if the cell's text already says it.
+- `Mark::Picture { name, words }` is a picture, as in `picture`, as high as the row and at most three times as wide.
+
+⌘C copies a checkbox that is on as ✓ before the cell's text.
 
 - **`Font`:** `Body`, `Large`, `Title`, `Heading`, `Small`, `Code`.
 - **`Color`:** `Normal`, `Quiet`, `Faint` (for lines), `Accent`, `Paper` (a writing background), `Red`, `Orange`, `Yellow`, `Green`, `Teal`, `Blue`, `Purple`, `Pink`, `Brown`, `Gray`. These all adapt to light and dark mode. `Rgb { red, green, blue }`, with `u8` values, stays the same in both.
 - **Layout:** views are 8 points apart. Fields, sliders, editors, tables, outlines and `space()` share whatever room is left. There are no other sizes to set. Use `space()` wherever you want a gap.
 - **`words`** describes a picture, for VoiceOver and for `Step::Picture`. If the picture is missing, a gray placeholder shows instead.
-- **`version`** is a `u64`. Change it whenever a table's text changes, or the table keeps showing the old text.
+- **`version`** is a `u64`. Change it whenever a table's text or marks change, or the table keeps showing the old ones.
 - **`chosen`** can be past the end, which means nothing is selected.
 
 ## Drawing
@@ -144,6 +155,7 @@ To print, or to save a PDF, an app draws pages with the same shapes. `letter(pag
 | `MoveRow { id, item, row, to }` | a table row was dragged: remove it from `row` and insert it at `to`. A `Select` for it follows, unless the table uses `.selected` |
 | `OpenRow { id, item, row }` | a table row was double-clicked, or Return was pressed with it selected |
 | `SortBy { id, item, column }` | a column title was clicked in a table that uses `.sorted`. It can be the column it's already sorted by |
+| `Mark { id, item, row, column, on }` | the checkbox in a table cell was clicked, and the user wants it on, or off |
 | `Undo`, `Redo` | Edit > Undo or ⌘Z, and Edit > Redo or ⇧⌘Z, while `undoes` or `redoes` returns something. While the user can take back typing in a field or editor, ⌘Z does that instead, and the app gets the `Edit` |
 | `Tick { ms }` | the timer fired. `ms: u64` is the time that really passed, which can be hours if the Mac was asleep |
 | `Time { now }` | the current time, sent at launch, at the start of each minute, and before any other event in a new second |
@@ -231,6 +243,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `SelectRows { id, item, rows }` | selects exactly these rows in a table with `.several()`. An empty `Vec` selects none |
 | `OpenRow { id, item, row }` | double-clicks a row in a table. A `Return` right after it goes to the table |
 | `SortBy { id, item, column }` | clicks a column title |
+| `Mark { id, item, row, column }` | clicks the checkbox in a table cell |
 | `Move { id, item, to }`, `MoveRow { id, item, row, to }` | drags a grip, or a table row |
 | `Answer { title }` | picks an answer in the dialog on screen |
 | `File { name }` | chooses this file in the open panel. Files the app saved during these checks are available, and so are its `pictures` |
@@ -261,6 +274,8 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Called { id, item, words }` | the control's VoiceOver name |
 | `Tip { id, item, words }` | the words from `.tip`, or `""` if the control has none |
 | `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table's row count, or the text in one cell |
+| `Wide { id, item, column, points }` | the width a table's column has on screen, to within a point |
+| `Marked { id, item, row, column, mark }` | what a cell shows before its text: `Mark::Check { on }` for its checkbox, a symbol or a picture with its `words` and the symbol's color, or `Mark::None` |
 | `Selected { id, item, row }`, `SortedBy { id, item, column, down }` | a table's selected row, as an `Option<usize>`, or where its arrow is |
 | `SelectedRows { id, item, rows }` | all of a table's selected rows, from the first to the last |
 | `Divided { id, item, at }` | the width, or height, that a `split`'s first part has on screen |

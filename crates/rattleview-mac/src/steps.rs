@@ -71,12 +71,24 @@ impl Driver {
         Some((pane, at))
     }
 
+    /// The view of a table's cell, once it's scrolled to.
+    fn cell_view(&self, id: u32, item: u32, row: usize, column: usize) -> Option<objc2::rc::Retained<objc2_app_kit::NSView>> {
+        let Some(Native::Table(table, ..)) = self.shell.native(id, item) else { return None };
+        if row as isize >= table.numberOfRows() {
+            return None;
+        }
+        table.scrollRowToVisible(row as isize);
+        crate::checks::draw(&self.shell);
+        crate::checks::cell_view(&table, row, column)
+    }
+
     pub(crate) fn step(&self, step: &Step, folder: &Path) -> (bool, String) {
         let native = |id: &u32, item: &u32| self.shell.native(*id, *item);
         let done = |done: bool, why: &str| (done, if done { String::new() } else { why.to_string() });
         if let Step::Click { id, item } | Step::Focus { id, item } | Step::SelectRow { id, item, .. } | Step::SelectRows { id, item, .. } | Step::PickLine { id, item, .. }
             | Step::Slide { id, item, .. } | Step::PickChoice { id, item, .. } | Step::Draw { id, item, .. } | Step::Press { id, item, .. }
-            | Step::OpenRow { id, item, .. } | Step::SortBy { id, item, .. } | Step::RightClick { id, item, .. } | Step::Divide { id, item, .. } | Step::PickDay { id, item, .. } = step
+            | Step::OpenRow { id, item, .. } | Step::SortBy { id, item, .. } | Step::RightClick { id, item, .. } | Step::Divide { id, item, .. } | Step::PickDay { id, item, .. }
+            | Step::Mark { id, item, .. } = step
             && let Some(pane) = self.shell.pane_of(*id, *item)
         {
             // As a click has it. The app may not be in front during checks, and then AppKit doesn't say.
@@ -86,7 +98,7 @@ impl Driver {
         if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::Escape | Step::SelectRow { .. } | Step::SelectRows { .. } | Step::OpenRow { .. }
             | Step::SortBy { .. } | Step::RightClick { .. } | Step::PickLine { .. } | Step::Slide { .. } | Step::PickChoice { .. } | Step::Draw { .. }
             | Step::Press { .. } | Step::Close { .. } | Step::Answer { .. } | Step::File { .. } | Step::Print | Step::Drop { .. } | Step::DropWeb { .. } | Step::Move { .. }
-            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } | Step::PickDay { .. } = step
+            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } | Step::PickDay { .. } | Step::Mark { .. } = step
         {
             self.offered.take();
         }
@@ -206,6 +218,15 @@ impl Driver {
                 let (Some(Native::Table(table, ..)), Some(pane)) = (native(id, item), self.shell.pane_of(*id, *item)) else { return done(false, "no such table") };
                 self.typing_in.replace(Some(pane));
                 done(crate::tables::open_row(&table, *row), "no such row")
+            }
+            Step::Mark { id, item, row, column } => {
+                let Some(view) = self.cell_view(*id, *item, *row, *column) else { return done(false, "no such cell") };
+                let check = view.downcast_ref::<crate::cells::Marked>().and_then(|cell| cell.check());
+                if let Some(check) = check {
+                    // SAFETY: no sender.
+                    unsafe { check.performClick(None) };
+                }
+                done(check.is_some(), "the cell has no checkbox")
             }
             Step::SortBy { id, item, column } => {
                 let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
@@ -572,6 +593,11 @@ impl Driver {
                 let now = crate::views::arrow(&table);
                 (now == Some((*column, *down)), format!("{now:?}"))
             }
+            Step::Wide { id, item, column, points } => {
+                let Some(Native::Table(table, ..)) = native(id, item) else { return done(false, "no such table") };
+                let Some(column) = table.tableColumnWithIdentifier(&NSString::from_str(&column.to_string())) else { return done(false, "no such column") };
+                ((column.width() - f64::from(*points)).abs() <= 1.0, format!("{} points", column.width()))
+            }
             Step::Cell { id, item, row, column, text } => {
                 let shown = match native(id, item) {
                     Some(Native::Table(table, ..)) if (*row as isize) < table.numberOfRows() && (*column as isize) < table.numberOfColumns() => {
@@ -581,6 +607,10 @@ impl Driver {
                 };
                 (shown.as_ref() == Some(text), format!("{shown:?}"))
             }
+            Step::Marked { id, item, row, column, mark } => match self.cell_view(*id, *item, *row, *column) {
+                Some(view) => (crate::cells::agrees(&view, mark), crate::cells::seen(&view)),
+                None => (false, "no such cell".into()),
+            },
             Step::Above { id, item, other, other_item } => {
                 let (one, two) = (self.shell.pane_of(*id, *item), self.shell.pane_of(*other, *other_item));
                 if !one.zip(two).is_some_and(|(one, two)| Rc::ptr_eq(&one, &two)) {

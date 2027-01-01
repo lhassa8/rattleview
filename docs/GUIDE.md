@@ -57,7 +57,7 @@ pub struct Spending {
 | `field(id, text, hint)`, one line | `Edit`, and `Submit` for Return |
 | `search_field(id, text, hint)`, a field to search with, which has a button that clears it | the same |
 | `editor(id, text)`, many lines | `Edit` |
-| `table(id, titles, rows, version)`, which gets its text from `cell` | `Select`, `OpenRow` for a double click |
+| `table(id, titles, rows, version)`, which gets its text from `cell` | `Select`, `OpenRow` for a double click, `Mark` for a checkbox in a cell |
 | `movable_table(id, titles, rows, version)`, whose rows the user can drag | `Select`, `OpenRow`, `MoveRow` |
 | `outline(id, lines)`, lines that expand and collapse | `Pick` |
 | `grip(id)`, a handle for dragging a row | `Move` |
@@ -80,10 +80,29 @@ The fonts are `Body`, `Large`, `Title`, `Heading`, `Small` and `Code`. The usual
 
 A table asks for its text through `cell(table, row, column)`, so a million rows is fine. Change `version` whenever that text changes. Use a table for long lists, because about 1,000 rows of controls gets slow.
 
+A cell can have a checkbox, a symbol or a picture before its text. The table asks `mark` for it, the same way it asks `cell`. `examples/books` has a column of checkboxes for the books that are read:
+
+```rattle
+    fn mark(&self, _table: u32, row: usize, column: usize) -> Mark {
+        match (self.book_at(row), column) {
+            (Some(book), READ_COLUMN) => Mark::Check { on: book.read },
+            _ => Mark::None,
+        }
+    }
+```
+
+A click on a box sends `Event::Mark` with the row, the column and whether the user wants it on. The box only changes if the app stores that, so an app can say no. `Mark::Symbol` and `Mark::Picture` put a symbol or a small picture there instead, for a status or a cover.
+
 Two methods help when a table can be sorted or searched. `.sorted(column, down)` makes the column titles clickable and shows the arrow, and `.selected(row)` keeps the right row selected. With `.several()` the user can select more than one row, and `.selected_rows(rows)` then does what `.selected` does. This is from `examples/books`:
 
 ```rattle
         let books = table(LIST, titles, self.shown.len(), self.version).sorted(self.column, self.down).several().selected_rows(self.rows.clone());
+```
+
+Every column starts 160 points wide, and the first one takes the room that's left. `.wide(column, points)` changes one, so that the short columns leave room for the long ones:
+
+```rattle
+        let books = books.wide(2, 70).wide(READ_COLUMN, 60);
 ```
 
 The app does the sorting itself when `Event::SortBy` arrives. It also remembers the selected books by their own numbers, not their rows, so Delete never removes a different book because the order changed.
