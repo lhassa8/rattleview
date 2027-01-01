@@ -41,7 +41,7 @@ checksum = "77ce24cb58228fbb8aa041425bb1050850ac19177686ea6e0f41a70416f56fdb"
 
 [[package]]
 name = "gate"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "rattle-erase",
  "rattleview",
@@ -271,11 +271,11 @@ dependencies = [
 
 [[package]]
 name = "rattle-erase"
-version = "0.2.1"
+version = "0.3.0"
 
 [[package]]
 name = "rattleview"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "rattle-erase",
  "serde_json",
@@ -283,7 +283,7 @@ dependencies = [
 
 [[package]]
 name = "rattleview-mac"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "block2",
  "libc",
@@ -296,7 +296,7 @@ dependencies = [
 
 [[package]]
 name = "rk"
-version = "0.2.1"
+version = "0.3.0"
 dependencies = [
  "rattle-erase",
 ]
