@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use objc2::MainThreadOnly;
 use objc2_app_kit::{NSAccessibility, NSControl, NSControlStateValueOn, NSEvent, NSEventModifierFlags, NSEventType, NSSearchField, NSSearchFieldCell, NSTableView, NSTextInputClient, NSTextView};
 use objc2_foundation::{NSIndexSet, NSNotFound, NSPoint, NSRange, NSRect, NSString};
-use rattleview::{Event, Show, Step};
+use rattleview::{Dialog, Event, Show, Step};
 
 use crate::checks::Driver;
 use crate::menus;
@@ -85,7 +85,7 @@ impl Driver {
         // What the user does anywhere else closes an open menu. Time goes on meanwhile, and servers answer.
         if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::Escape | Step::SelectRow { .. } | Step::SelectRows { .. } | Step::OpenRow { .. }
             | Step::SortBy { .. } | Step::RightClick { .. } | Step::PickLine { .. } | Step::Slide { .. } | Step::PickChoice { .. } | Step::Draw { .. }
-            | Step::Press { .. } | Step::Close { .. } | Step::Answer { .. } | Step::File { .. } | Step::Drop { .. } | Step::DropWeb { .. } | Step::Move { .. }
+            | Step::Press { .. } | Step::Close { .. } | Step::Answer { .. } | Step::File { .. } | Step::Print | Step::Drop { .. } | Step::DropWeb { .. } | Step::Move { .. }
             | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } | Step::PickDay { .. } = step
         {
             self.offered.take();
@@ -330,6 +330,7 @@ impl Driver {
             Step::File { name } => {
                 done(self.shell.dialogs.choose_file(&self.file(name, folder)), "no question for a file")
             }
+            Step::Print => done(self.shell.dialogs.print(), "no question to print"),
 
             Step::Time { now } => {
                 crate::send(Event::Time { now: *now });
@@ -499,6 +500,23 @@ impl Driver {
             Step::Paints { id, item, x, y, color } => match native(id, item) {
                 Some(Native::Drawing(canvas)) => canvas.paints(*x, *y, *color),
                 _ => done(false, "no such drawing"),
+            },
+            Step::Pages { pages } => match self.shell.dialogs.now() {
+                // As a PDF, which is how AppKit prints them too.
+                Some(Dialog::Pdf { paper, .. } | Dialog::Print { paper, .. }) => match crate::paper::pdf(&paper, self.shell.main.window.mtm()).map(|data| crate::paper::pages_of(&data)) {
+                    Ok(Some((count, size))) => {
+                        let fits = (size.width - f64::from(paper.width)).abs() < 1.5 && (size.height - f64::from(paper.height)).abs() < 1.5;
+                        (count == *pages && fits, format!("{count} pages of {} by {}", size.width, size.height))
+                    }
+                    Ok(None) => done(false, "what was made is no PDF"),
+                    Err(why) => (false, why),
+                },
+                _ => done(false, "no question with pages"),
+            },
+            Step::Prints { page, x, y, color } => match self.shell.dialogs.now() {
+                Some(Dialog::Pdf { paper, .. } | Dialog::Print { paper, .. }) if *page > 0 => crate::paper::paints(&paper, *page - 1, *x, *y, *color, self.shell.main.window.mtm()),
+                Some(Dialog::Pdf { .. } | Dialog::Print { .. }) => done(false, "pages count from 1"),
+                _ => done(false, "no question with pages"),
             },
             Step::Status { title } => {
                 let now = self.shell.bar.title(self.shell.main.window.mtm());

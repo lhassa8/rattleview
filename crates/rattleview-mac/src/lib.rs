@@ -27,6 +27,7 @@ mod live;
 mod menus;
 mod outline;
 mod pane;
+mod paper;
 mod pictures;
 mod shake;
 mod sounds;

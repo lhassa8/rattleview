@@ -157,7 +157,7 @@ fn rect(x: i32, y: i32, width: u32, height: u32) -> NSRect {
     NSRect::new(NSPoint::new(f64::from(x), f64::from(y)), NSSize::new(f64::from(width), f64::from(height)))
 }
 
-fn draw(shape: &Shape) {
+pub(crate) fn draw(shape: &Shape) {
     let along = |points: &[Point]| {
         let line = NSBezierPath::bezierPath();
         for (at, Point { x, y }) in points.iter().enumerate() {
@@ -230,6 +230,12 @@ fn draw(shape: &Shape) {
             unsafe { image.drawInRect_fromRect_operation_fraction_respectFlipped_hints(NSRect::new(corner, size), all, NSCompositingOperation::SourceOver, 1.0, true, None) };
         }
     }
+}
+
+/// Whether two colors are the same, give or take a little, and both of them in words.
+pub(crate) fn same(seen: Option<[f64; 4]>, wanted: Option<[f64; 4]>) -> (bool, String) {
+    let is_same = seen.zip(wanted).is_some_and(|(a, b)| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.03));
+    (is_same, format!("{seen:.2?}, and should be {wanted:.2?}"))
 }
 
 impl Canvas {
@@ -330,12 +336,11 @@ impl Canvas {
         let shapes = self.ivars().shapes.replace(vec![all]);
         let wanted = self.pixel(x, y);
         self.ivars().shapes.replace(shapes);
-        let is_same = seen.zip(wanted).is_some_and(|(a, b)| a.iter().zip(b).all(|(a, b)| (a - b).abs() < 0.03));
-        (is_same, format!("{seen:.2?}, and should be {wanted:.2?}"))
+        same(seen, wanted)
     }
 
     /// Red, green, blue, and how much it covers, at a point in it.
-    fn pixel(&self, x: i32, y: i32) -> Option<[f64; 4]> {
+    pub(crate) fn pixel(&self, x: i32, y: i32) -> Option<[f64; 4]> {
         let bounds = self.bounds();
         if x < 0 || y < 0 || f64::from(x) >= bounds.size.width || f64::from(y) >= bounds.size.height {
             return None;

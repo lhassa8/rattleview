@@ -143,6 +143,7 @@ The `words` argument describes the picture for VoiceOver and for `Step::Picture`
 
 - `Dialog::Ask` offers choices, and the answer arrives as `Event::Answer`.
 - `Dialog::Open` and `Dialog::Save` let the user choose a file, and send `Opened`, `Saved`, `Canceled` or `Failed`.
+- `Dialog::Pdf` and `Dialog::Print` take pages that the app draws, as it draws a `drawing`, and save them as a PDF or print them. The [reference](REFERENCE.md#pages) has the details, and `rk example books` prints a list.
 
 Apart from files dropped on a window, this is the only way an app can read or write files.
 

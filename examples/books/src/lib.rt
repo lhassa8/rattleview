@@ -1,12 +1,14 @@
-//! A list of books to search and sort, and to select several of. Each book opens in a window of its own.
+//! A list of books to search and sort, to select several of, and to print. Each book opens in a window of its own.
 
 #![total(derives)]
 
 pub mod checks;
 pub mod list;
+pub mod pages;
 
 use crate::list::{Book, digits, read, shown, write};
-use rattleview::{App, Color, Event, Extra, Font, Item, Menu, Step, View, Window, button, column, encoded, extra, field, item, menu, row, search_field, space, styled, table, text};
+use crate::pages::pages;
+use rattleview::{App, Color, Dialog, Event, Extra, Font, Item, Menu, Step, View, Window, button, column, encoded, extra, field, item, menu, row, search_field, separator, space, styled, table, text};
 
 pub const SEARCH: u32 = 1;
 pub const LIST: u32 = 2;
@@ -18,6 +20,8 @@ pub const YEAR: u32 = 7;
 pub const DONE: u32 = 8;
 pub const OPEN: u32 = 9;
 pub const LOOK_UP: u32 = 10;
+pub const PRINT: u32 = 11;
+pub const PDF: u32 = 12;
 
 /// Open takes so many books at once. Each gets a window.
 const MOST_OPENED: usize = 8;
@@ -40,6 +44,11 @@ pub struct Books {
     open: Vec<u32>,
     /// The next book's key.
     next: u32,
+    /// The question about the list on paper that shows: `PRINT`, `PDF`, or 0 for none.
+    paper: u32,
+    /// What came of the last PDF: that it's saved, or why it isn't.
+    note: String,
+    failed: bool,
     /// The table is sorted by one of its columns.
     ghost known_column: { column ≤ 2 },
 }
@@ -158,7 +167,7 @@ impl App for Books {
 
     #[total]
     fn new() -> Books {
-        Books { books: Vec::new(), shown: Vec::new(), version: 0, search: String::new(), column: 0, down: false, chosen: Vec::new(), rows: Vec::new(), open: Vec::new(), next: 1 }
+        Books { books: Vec::new(), shown: Vec::new(), version: 0, search: String::new(), column: 0, down: false, chosen: Vec::new(), rows: Vec::new(), open: Vec::new(), next: 1, paper: 0, note: String::new(), failed: false }
     }
 
     #[total]
@@ -197,6 +206,26 @@ impl App for Books {
             Event::Click { id: DELETE, .. } => self.delete(),
             Event::Click { id: DONE, item } | Event::Submit { item, .. } => self.open.retain(|open| *open != item),
             Event::Close { window } => self.open.retain(|open| *open != window),
+            Event::Click { id: PRINT, .. } => {
+                self.paper = PRINT;
+                self.note = String::new();
+            }
+            Event::Click { id: PDF, .. } => {
+                self.paper = PDF;
+                self.note = String::new();
+            }
+            // However it ended, the question is answered.
+            Event::Saved { name, .. } => {
+                self.paper = 0;
+                self.note = format!("Saved {name}");
+                self.failed = false;
+            }
+            Event::Failed { message, .. } => {
+                self.paper = 0;
+                self.note = message;
+                self.failed = true;
+            }
+            Event::Printed { .. } | Event::Canceled { .. } => self.paper = 0,
             Event::Restored { text } => {
                 let saved = read(&text);
                 self.column = saved.column.min(2);
@@ -227,7 +256,13 @@ impl App for Books {
         column(vec![
             search_field(SEARCH, &self.search, "Search titles and authors"),
             books.called("Books").context_menu(vec![item(OPEN, "Open", "", chosen <= MOST_OPENED), item(DELETE, "Delete", "", true)]),
-            row(vec![styled(count, Font::Small, Color::Quiet), space(), button(DELETE, "Delete", chosen > 0), button(ADD, "Add", true)]),
+            row(vec![
+                styled(count, Font::Small, Color::Quiet),
+                styled(self.note.clone(), Font::Small, if self.failed { Color::Red } else { Color::Quiet }),
+                space(),
+                button(DELETE, "Delete", chosen > 0),
+                button(ADD, "Add", true),
+            ]),
         ])
     }
 
@@ -281,8 +316,26 @@ impl App for Books {
 
     #[total]
     fn menus(&self) -> Vec<Menu> {
-        let items: Vec<Item> = vec![item(ADD, "New Book", "n", true), item(DELETE, if self.rows.len() > 1 { "Delete Books" } else { "Delete Book" }, "", !self.rows.is_empty())];
+        let items: Vec<Item> = vec![
+            item(ADD, "New Book", "n", true),
+            item(DELETE, if self.rows.len() > 1 { "Delete Books" } else { "Delete Book" }, "", !self.rows.is_empty()),
+            separator(),
+            item(PDF, "Save as PDF…", "", true),
+            item(PRINT, "Print…", "p", true),
+        ];
         vec![menu("File", items)]
+    }
+
+    /// The books that the table shows, in its order, on paper.
+    #[total]
+    fn dialog(&self) -> Option<Dialog> {
+        if self.paper == PRINT {
+            Some(Dialog::Print { id: PRINT, paper: pages(&self.books, &self.shown) })
+        } else if self.paper == PDF {
+            Some(Dialog::Pdf { id: PDF, name: "Books.pdf".to_string(), paper: pages(&self.books, &self.shown) })
+        } else {
+            None
+        }
     }
 
     #[total]

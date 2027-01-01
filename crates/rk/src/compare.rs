@@ -6,7 +6,7 @@
 //! library's way to show a string matters.
 
 use myapp::Main;
-use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Menu, Node, Point, Shape, Shortcut, Show, Size, Sound, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
+use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Menu, Node, Paper, Point, Shape, Shortcut, Show, Size, Sound, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;
@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(32) {
+        match self.below(33) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -117,6 +117,7 @@ impl Random {
             29 => Event::Divide { id, item, at: self.number() },
             30 => Event::PickDay { id, item, day: self.number() },
             28 => Event::SelectRows { id, item, rows: (0..self.below(4)).map(|_| self.place()).collect() },
+            31 => Event::Printed { id },
             _ => Event::Failed { id, message: self.text() },
         }
     }
@@ -267,6 +268,10 @@ impl Random {
             Dialog::Save { id, name, text } if !self.one_in(3) => Event::Opened { id: *id, name: name.clone(), text: text.clone() },
             Dialog::Save { id, .. } if self.one_in(3) => Event::Failed { id: *id, message: self.text() },
             Dialog::Save { id, name, .. } => Event::Saved { id: *id, name: name.clone() },
+            Dialog::Pdf { id, .. } if self.one_in(4) => Event::Failed { id: *id, message: self.text() },
+            Dialog::Pdf { id, .. } | Dialog::Print { id, .. } if self.one_in(3) => Event::Canceled { id: *id },
+            Dialog::Pdf { id, name, .. } => Event::Saved { id: *id, name: name.clone() },
+            Dialog::Print { id, .. } => Event::Printed { id: *id },
         }
     }
 
@@ -501,6 +506,7 @@ impl Out {
                 self.text(name);
             }
             Event::Canceled { id } => self.both("canceled", *id, 0),
+            Event::Printed { id } => self.both("printed", *id, 0),
             Event::Failed { id, message } => {
                 self.both("failed", *id, 0);
                 self.text(message);
@@ -842,6 +848,17 @@ impl Out {
         self.end();
     }
 
+    fn paper(&mut self, paper: &Paper) {
+        self.number(paper.width as u64);
+        self.number(paper.height as u64);
+        for page in paper.pages.iter() {
+            self.word("page");
+            for shape in page.iter() {
+                self.shape(shape);
+            }
+        }
+    }
+
     fn dialog(&mut self, dialog: &Option<Dialog>) {
         match dialog {
             None => self.word("no dialog"),
@@ -859,6 +876,15 @@ impl Out {
                 self.both("save", *id, 0);
                 self.text(name);
                 self.text(text);
+            }
+            Some(Dialog::Pdf { id, name, paper }) => {
+                self.both("pdf", *id, 0);
+                self.text(name);
+                self.paper(paper);
+            }
+            Some(Dialog::Print { id, paper }) => {
+                self.both("print", *id, 0);
+                self.paper(paper);
             }
         }
         self.end();
@@ -1008,6 +1034,16 @@ impl Out {
             }
             Step::Paints { id, item, x, y, color } => {
                 self.both("paints", *id, *item);
+                self.point(*x, *y);
+                self.color(*color);
+            }
+            Step::Pages { pages } => {
+                self.word("pages");
+                self.number(*pages as u64);
+            }
+            Step::Prints { page, x, y, color } => {
+                self.word("prints");
+                self.number(*page as u64);
                 self.point(*x, *y);
                 self.color(*color);
             }
@@ -1178,6 +1214,7 @@ impl Out {
                 self.word("file");
                 self.text(name);
             }
+            Step::Print => self.word("print"),
             Step::Shows { text } => {
                 self.word("shows");
                 self.text(text);

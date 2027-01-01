@@ -18,7 +18,7 @@ pub mod web;
 pub use crate::app::{App, Dialog, Drops, Event, Extra, Item, Menu, Status, Window, extra, item, menu, separator, status};
 pub use crate::change::{Difference, apply, difference};
 pub use crate::check::Step;
-pub use crate::draw::{Align, Key, Point, Shape, area, image, oval, path, point, rectangle, rounded, words};
+pub use crate::draw::{Align, Key, Paper, Point, Shape, a4, area, image, letter, oval, paper, path, point, rectangle, rounded, words};
 pub use crate::json::{Json, quoted};
 pub use crate::place::{Layout, Place, Size, place};
 pub use crate::sound::{Sound, sound};

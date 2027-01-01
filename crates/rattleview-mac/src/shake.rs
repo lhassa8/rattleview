@@ -122,6 +122,8 @@ impl Driver {
                 return Step::Answer { title: random.pick(&choices).cloned().unwrap_or_else(|| "OK".into()) };
             }
             Some(Dialog::Save { .. }) => return Step::File { name: FILES[random.below(2)].into() },
+            Some(Dialog::Pdf { .. }) => return Step::File { name: "a.pdf".into() },
+            Some(Dialog::Print { .. }) => return Step::Print,
             Some(_) => return Step::File { name },
             None => {}
         }

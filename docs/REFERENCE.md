@@ -108,6 +108,17 @@ Four more are for tables:
 - To animate, use `timer` and move things in `update`.
 - `examples/sketch` supports drawing with the mouse and keyboard, and `examples/water` has a chart.
 
+### Pages
+
+To print, or to save a PDF, an app draws pages with the same shapes. `letter(pages)` and `a4(pages)` make a `Paper` from a `Vec<Vec<Shape>>`, one `Vec<Shape>` for each page, and `paper(width, height, pages)` makes one of any size.
+
+- Places are in points from a page's top left corner, 72 to an inch. US Letter is 612 by 792, and A4 is 595 by 842.
+- Nothing is added: no margins, no page numbers. Draw what you want on each page, and keep about 36 points from the edges, as most printers can't reach them.
+- Paper is white, so colors are the light-mode ones whatever the screen shows. `Color::Normal` is black.
+- A line of `words` isn't wrapped or cut off. Shorten a text that could be too long for its column.
+- Text in a PDF stays text: it can be selected and searched.
+- Hand the `Paper` to `Dialog::Pdf` or `Dialog::Print`. `examples/books` prints its list, forty books to a page.
+
 ## Events
 
 `id` and `item` are the ones you gave the view, and `item` is 0 if you didn't use `of`. End the `match` with `_ => {}`.
@@ -143,7 +154,8 @@ Four more are for tables:
 | `Saved { id, name }` | the file was written |
 | `Pictured { id, name }` | the user chose or dropped a picture. Pass `name` to `picture`, and save it, because it still works the next time the app runs |
 | `Fetched { id, status, text }` | a server's answer. `status` is a `u32`, and 200 means success |
-| `Canceled { id }` | the user closed the panel without choosing a file |
+| `Canceled { id }` | the user closed the panel without choosing a file, or the print dialog without printing |
+| `Printed { id }` | the pages of `Dialog::Print` went to the printer |
 | `Failed { id, message }` | the file couldn't be read or written, or the server couldn't be reached. You can show `message` as is |
 
 ## Dialogs and files
@@ -154,6 +166,8 @@ Four more are for tables:
 - `Dialog::Open { id }`: opens a text file, which arrives as `Opened`.
 - `Dialog::Picture { id }`: chooses a picture, which arrives as `Pictured`.
 - `Dialog::Save { id, name, text }`: writes `text` where the user chooses, then sends `Saved`. `name` is the suggested file name.
+- `Dialog::Pdf { id, name, paper }`: writes [pages](#pages) as a PDF where the user chooses, then sends `Saved`.
+- `Dialog::Print { id, paper }`: shows the Mac's print dialog for those pages, then sends `Printed` or `Canceled`.
 
 For files dropped on a window, `drops` returns `Drops::Nothing`, `Drops::Text { id }` or `Drops::Picture { id }`.
 
@@ -220,6 +234,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Move { id, item, to }`, `MoveRow { id, item, row, to }` | drags a grip, or a table row |
 | `Answer { title }` | picks an answer in the dialog on screen |
 | `File { name }` | chooses this file in the open panel. Files the app saved during these checks are available, and so are its `pictures` |
+| `Print` | answers `Dialog::Print` as if the user printed. Checks never show the print dialog, and nothing reaches a printer |
 | `Drop { id, item, name }`, `DropWeb { id, item, name }` | drops a file on a view, or a picture from a web page |
 | `Fetched { id, status, text }`, `Unreachable { id }` | simulates a server's answer, or no answer. Checks never use the network |
 | `Tick { ms }` | lets time pass. The timer doesn't run on its own in checks |
@@ -239,6 +254,8 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Value { id, item, value }`, `Chosen { id, item, title }` | a slider's value, or the title selected in a pop-up menu or tabs |
 | `Spins { spins }`, `Progress { done, of }` | whether any window shows a `spinner`; some window has a `progress` bar given these numbers |
 | `Paints { id, item, x, y, color }` | a drawing has this color at this point |
+| `Pages { pages }` | the dialog on screen is a `Pdf` or `Print` whose pages, made into a real PDF, are this many and of the paper's size |
+| `Prints { page, x, y, color }` | a page of that dialog, counting from 1, has this color at this point |
 | `Status { title }` | the app's text in the menu bar |
 | `Picture { words }` | a picture or symbol with this description is showing, and its file exists |
 | `Called { id, item, words }` | the control's VoiceOver name |

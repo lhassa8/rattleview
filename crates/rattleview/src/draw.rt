@@ -33,6 +33,15 @@ pub enum Shape {
     Image { name: String, x: i32, y: i32, width: u32, height: u32 },
 }
 
+/// Pages to print, or to save as a PDF. Each page is a drawing of its own, with places in points from its top left
+/// corner: 72 to an inch. Colors are those of light mode, as the paper is white.
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub struct Paper {
+    pub width: u32,
+    pub height: u32,
+    pub pages: Vec<Vec<Shape>>,
+}
+
 /// A key that the user pressed in a drawing. The Tab key goes to the next control instead, and
 /// those with ⌘ are the menus'.
 #[derive(Clone, PartialEq, Debug, Drop)]
@@ -87,4 +96,22 @@ pub fn words(text: &str, x: i32, y: i32, align: Align, font: Font, color: Color)
 #[total]
 pub fn image(name: &str, x: i32, y: i32, width: u32, height: u32) -> Shape {
     Shape::Image { name: name.to_string(), x, y, width, height }
+}
+
+/// Pages of any size, in points.
+#[total]
+pub fn paper(width: u32, height: u32, pages: Vec<Vec<Shape>>) -> Paper {
+    Paper { width, height, pages }
+}
+
+/// Pages of US Letter paper: 612 by 792 points, which is 8.5 by 11 inches.
+#[total]
+pub fn letter(pages: Vec<Vec<Shape>>) -> Paper {
+    Paper { width: 612, height: 792, pages }
+}
+
+/// Pages of A4 paper: 595 by 842 points, which is 210 by 297 mm.
+#[total]
+pub fn a4(pages: Vec<Vec<Shape>>) -> Paper {
+    Paper { width: 595, height: 842, pages }
 }

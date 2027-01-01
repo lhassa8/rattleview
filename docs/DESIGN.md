@@ -379,6 +379,18 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `books` searches with one and clears it. `scripts/checks/form` has one beside a default button and an Escape button: Return is only a `Submit`, Escape empties it before it cancels, and the clear button works from another field. `rk shake` found that last case. It clears search fields at random, and compares the kind of each field with the view.
 
+### Pages: a PDF, and the printer. Done January 1, 2027
+
+- An app draws its pages, with the shapes it already draws a `drawing` with. `Paper` is a size and a `Vec<Shape>` for each page, so where a page ends is the app's to decide, in code that can be proved. `books` proves that forty lines to a page never overflows and always ends.
+- We didn't print views. A window is laid out for a screen, and what a user wants on paper (an invoice, a list, a report) rarely looks like the window that it came from.
+- `Dialog::Pdf` and `Dialog::Print` are two more answers of `dialog`, so nothing new is asked of the shell: the app says what it wants for as long as it wants it.
+- Both go through AppKit's print operation, which is the one way to get a PDF of several pages with text that stays text. The PDF is made in a temporary file and then written where the user chose, all at once, as a text is.
+- The pages are drawn in light mode. A color such as `Normal` is white on a dark screen, which paper has no use for.
+- The kit adds nothing to a page: no margins and no page numbers.
+- Checks never show the print dialog, which would go and look for printers. `Step::Pages` does make the PDF, and counts its pages and measures them.
+
+**Check:** `books` saves 5,000 books as 125 pages, and prints the two pages that a search leaves, whose second has its line under the titles. `rk shake` answers both dialogs at random.
+
 ### A check with a real server. Done January 1, 2027
 
 - An app's own checks answer for the server, so they never run the code that asks a real one. That code decides where an app's key may go, and it had only been tried by hand.

@@ -1,0 +1,72 @@
+//! The list on paper, for the printer or a PDF. No views here.
+
+use crate::list::Book;
+use rattleview::{Align, Color, Font, Paper, Shape, letter, rectangle, words};
+
+/// Lines on a page.
+const LINES: usize = 40;
+/// Where the first line is, and how far apart the lines are.
+const FIRST: i32 = 116;
+const APART: i32 = 16;
+const LEFT: i32 = 54;
+const MIDDLE: i32 = 320;
+const RIGHT: i32 = 558;
+
+/// As much of a text as its column has room for.
+#[total]
+fn short(text: &str, most: usize) -> String {
+    let mut out = String::new();
+    let mut count = 0usize;
+    for letter in text.chars() {
+        if count < most {
+            out.push(letter);
+        }
+        count = count.saturating_add(1);
+    }
+    if count > most {
+        out.push('…');
+    }
+    out
+}
+
+/// The top of a page: what it is, which page of how many, and the columns' titles over a line.
+#[total]
+fn top(number: usize, of: usize, count: usize) -> Vec<Shape> {
+    vec![
+        words("Books", LEFT, 48, Align::Left, Font::Title, Color::Normal),
+        words(&format!("{count} books, page {number} of {of}"), RIGHT, 58, Align::Right, Font::Small, Color::Quiet),
+        words("Title", LEFT, 90, Align::Left, Font::Small, Color::Quiet),
+        words("Author", MIDDLE, 90, Align::Left, Font::Small, Color::Quiet),
+        words("Year", RIGHT, 90, Align::Right, Font::Small, Color::Quiet),
+        rectangle(LEFT, 108, 504, 1, Color::Faint),
+    ]
+}
+
+/// The books at these places, forty to a page, on US Letter paper.
+#[total]
+pub fn pages(books: &[Book], shown: &[usize]) -> Paper {
+    let of = shown.len().saturating_sub(1) / LINES + 1;
+    let mut pages = Vec::new();
+    let mut page = top(1, of, shown.len());
+    let mut lines = 0usize;
+    let mut y = FIRST;
+    for place in shown.iter() {
+        if lines >= LINES {
+            pages.push(page);
+            page = top(pages.len().saturating_add(1), of, shown.len());
+            lines = 0;
+            y = FIRST;
+        }
+        if let Some(book) = books.get(*place) {
+            page.push(words(&short(&book.title, 44), LEFT, y, Align::Left, Font::Body, Color::Normal));
+            page.push(words(&short(&book.author, 34), MIDDLE, y, Align::Left, Font::Body, Color::Normal));
+            if book.year > 0 {
+                page.push(words(&format!("{}", book.year), RIGHT, y, Align::Right, Font::Body, Color::Normal));
+            }
+        }
+        lines = lines.saturating_add(1);
+        y = y.saturating_add(APART);
+    }
+    pages.push(page);
+    letter(pages)
+}

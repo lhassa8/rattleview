@@ -1,7 +1,7 @@
 //! An app, what happens to it, and what it asks for besides its views.
 
 use crate::check::Step;
-use crate::draw::Key;
+use crate::draw::{Key, Paper};
 use crate::sound::Sound;
 use crate::time::Time;
 use crate::view::View;
@@ -46,8 +46,10 @@ pub enum Event {
     Opened { id: u32, name: String, text: String },
     /// The file is written.
     Saved { id: u32, name: String },
-    /// The user chose no file.
+    /// The user chose no file, or didn't print.
     Canceled { id: u32 },
+    /// The pages of `Dialog::Print` went to the printer.
+    Printed { id: u32 },
     /// A server's answer to one of `App::fetches`. `status` is 200 if all is well, and 404, for one, if there
     /// is no such page. The text can be anything, whatever the server is.
     Fetched { id: u32, status: u32, text: String },
@@ -160,6 +162,10 @@ pub enum Dialog {
     Picture { id: u32 },
     /// Has the user choose where to write `text`, and writes it.
     Save { id: u32, name: String, text: String },
+    /// Has the user choose where to write these pages as a PDF, and writes it. The answer is `Event::Saved`, as for `Save`.
+    Pdf { id: u32, name: String, paper: Paper },
+    /// Shows the Mac's own print dialog for these pages. The answer is `Event::Printed`, or `Canceled`.
+    Print { id: u32, paper: Paper },
 }
 
 /// No method has a `requires`, so the shell can't call one wrongly: what an

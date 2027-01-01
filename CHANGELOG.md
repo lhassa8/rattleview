@@ -2,6 +2,7 @@
 
 ## Next
 
+- Printing and PDFs. An app draws its pages with the shapes of a `drawing`: `letter(pages)` or `a4(pages)` makes a `Paper`, `Dialog::Pdf` saves it as a PDF, and `Dialog::Print` shows the Mac's print dialog, which answers with the new `Event::Printed`. `rk example books` prints its list. In checks, use `Step::Pages`, `Prints` and `Print`.
 - `search_field(id, text, hint)` is a field with the Mac's magnifying glass and a button that clears it. It sends the same events as `field`. `rk example books` searches with one. `Step::Clear` clicks its button. `Show::Field` has a new field for it, `search`.
 - `.tip("Drag to move")` on any control shows those words when the mouse rests on it. `rk example vale` has tips on its picture buttons. `Step::Tip` checks one. `Node` has a new field for it, `tip`.
 - A divider the user can drag: `split(id, at, first, second)` puts two views side by side, and `split_down` one above the other. Handle `Event::Divide` by storing its `at`. `rk example notes` has one between its outline and the note. In checks, use `Step::Divide` and `Divided`.

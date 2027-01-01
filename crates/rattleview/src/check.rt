@@ -64,6 +64,8 @@ pub enum Step {
     /// around AppKit's own file panel, which can't be worked from here. The app's own
     /// `pictures` are there too, to choose from.
     File { name: String },
+    /// Prints, as the button in the print dialog does. No printer gets anything.
+    Print,
     /// Drops this file, as for `File`, on the middle of a view. Its window has to take it.
     Drop { id: u32, item: u32, name: String },
     /// Drops this picture as a web page gives one: what it holds, with no file.
@@ -115,6 +117,10 @@ pub enum Step {
     Chosen { id: u32, item: u32, title: String },
     /// A drawing really has this color at this point, give or take a little.
     Paints { id: u32, item: u32, x: i32, y: i32, color: Color },
+    /// The question that shows is a `Dialog::Pdf` or `Print` of this many pages.
+    Pages { pages: usize },
+    /// A page of that question, counted from 1, really has this color at this point.
+    Prints { page: usize, x: i32, y: i32, color: Color },
     /// The menu bar shows this beside the app's symbol.
     Status { title: String },
     /// A button can be clicked, or not.

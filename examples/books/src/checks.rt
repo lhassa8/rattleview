@@ -1,7 +1,7 @@
 //! What `rk check` does to the app.
 
 use crate::{ADD, AUTHOR, DELETE, DONE, LIST, LOOK_UP, SEARCH, TITLE, YEAR};
-use rattleview::Step;
+use rattleview::{Color, Step};
 
 const FEW: &str = "sort\t0\tfalse\n1897\tDracula\tBram Stoker\n1813\tPride and Prejudice\tJane Austen\n1815\tEmma\tJane Austen\n1851\tMoby-Dick\tHerman Melville\n";
 
@@ -212,9 +212,21 @@ pub fn steps() -> Vec<Step> {
         Step::OpenWith { saved: many() },
         rows(5000),
         sort(1),
+        // On paper: forty to a page, and the file is a real PDF.
+        Step::Choose { title: "Save as PDF…".to_string() },
+        Step::Pages { pages: 125 },
+        Step::File { name: "Books.pdf".to_string() },
+        shows("Saved Books.pdf"),
         focus(SEARCH, 0),
         typed("author 69"),
         rows(71),
+        // Only what the search finds is printed. The second page has its titles over a line too, on white.
+        Step::Choose { title: "Print…".to_string() },
+        Step::Pages { pages: 2 },
+        Step::Prints { page: 2, x: 300, y: 108, color: Color::Faint },
+        Step::Prints { page: 2, x: 300, y: 400, color: Color::Paper },
+        Step::Hides { text: "Saved Books.pdf".to_string() },
+        Step::Print,
         click(ADD, 0),
         rows(5001),
     ]
