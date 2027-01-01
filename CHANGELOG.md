@@ -1,6 +1,6 @@
 # Changelog
 
-## Next
+## 0.3.0, January 1, 2027
 
 - Table cells can show more than text. Write `mark` to put a checkbox, a symbol or a picture before a cell's text: `Mark::Check { on }`, `Mark::Symbol` or `Mark::Picture`. A click on a checkbox sends the new `Event::Mark`. `rk example books` ticks off the books that are read. In checks, use `Step::Mark` and `Marked`. ⌘C copies a checked box as ✓.
 - `.wide(column, points)` sets the width of a table's column, which was always 160 points. With four columns or more, the last ones used to be cut off. `Step::Wide` checks it.
