@@ -12,7 +12,8 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSArray, NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSSortDescriptor, NSString, NSUndoManager};
 use rattleview::{Color, Event, Font, Node, Shortcut, Show, Size, Sorted};
-use std::cell::{Cell, OnceCell};
+use std::cell::{Cell, OnceCell, RefCell};
+use std::collections::HashMap;
 use std::rc::Rc;
 
 use crate::canvas::Canvas;
@@ -518,6 +519,28 @@ fn forget_typing(editor: Option<&NSTextView>) {
     }
 }
 
+thread_local! {
+    /// How large a label is with a text in a font. AppKit lays the text out to say so, which for the 200 labels of a
+    /// list takes longer than to change them. A list's labels are often the same ones as before, or as each other.
+    static LABELS: RefCell<HashMap<(u8, String), NSSize>> = RefCell::new(HashMap::new());
+}
+
+fn label_size(label: &NSTextField, text: &str, font: Font) -> NSSize {
+    const MOST: usize = 4096;
+    let known = LABELS.with_borrow(|sizes| sizes.get(&(font as u8, text.to_string())).copied());
+    known.unwrap_or_else(|| {
+        let size = label.intrinsicContentSize();
+        LABELS.with_borrow_mut(|sizes| {
+            // An app can show any number of texts, and this isn't for keeping them all.
+            if sizes.len() >= MOST {
+                sizes.clear();
+            }
+            sizes.insert((font as u8, text.to_string()), size);
+        });
+        size
+    })
+}
+
 /// What AppKit calls the key that clicks a button.
 pub(crate) fn key_of(key: Shortcut) -> &'static str {
     match key {
@@ -718,10 +741,14 @@ impl Native {
         }
     }
 
-    /// What AppKit says the control's size is, for those that have one.
-    pub(crate) fn size(&self) -> Size {
+    /// What AppKit says the control's size is, for those that have one, when it shows this.
+    pub(crate) fn size(&self, show: &Show) -> Size {
         let own = match self {
-            Native::Text(v) | Native::Field(v, _) => v.intrinsicContentSize(),
+            Native::Text(label) => match show {
+                Show::Text { text, font, .. } => label_size(label, text, *font),
+                _ => label.intrinsicContentSize(),
+            },
+            Native::Field(v, _) => v.intrinsicContentSize(),
             Native::Button(v) | Native::Toggle(v) => v.intrinsicContentSize(),
             Native::Grip(v) => v.intrinsicContentSize(),
             Native::Slider(v) => v.intrinsicContentSize(),

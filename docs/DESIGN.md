@@ -145,7 +145,9 @@ Each phase ends with a check that either passes or fails.
 | Opening a window with a million rows | 500 ms | about 175 ms |
 | Scrolling the table by a page | 8.3 ms | 6.5 to 7.4 ms |
 | Reloading a million rows, many times in a row | 8.3 ms | 5.8 ms. The first one after a pause takes 25 to 40 ms |
-| What the toolkit adds to changing 200 labels at once | 1 ms | 0 to 0.6 ms |
+| What the toolkit adds to changing 200 labels at once | 1 ms | 0.1 to 0.8 ms |
+
+Our share of the 200 labels is mostly two things: asking AppKit how large each label is with its new text, and moving those that follow it in the row. The first is remembered by text and font, since a list's labels repeat. Before that, the share was 0.1 ms on some evenings and 1.1 ms on others with the same code, and the check failed at random.
 
 **Known miss:** changing 200 labels at once takes 13 to 15 ms, which fits in a 60 Hz frame but not a 120 Hz one. Our original budget was 8.3 ms for the whole operation. AppKit alone takes that long for the same labels, so the budget now covers only our share, and the gate prints the miss each time. A screen like that should use a table or a drawing.
 

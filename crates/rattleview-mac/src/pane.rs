@@ -164,7 +164,7 @@ impl Pane {
                     if node.menu != old.nodes()[at].menu {
                         natives[at].offer(&node);
                     }
-                    let size = natives[at].size();
+                    let size = natives[at].size(&node.show);
                     moved |= std::mem::replace(&mut self.sizes.borrow_mut()[at], size) != size;
                     // Its divider is elsewhere now.
                     moved |= matches!(node.show, Show::Split { .. });
@@ -221,7 +221,7 @@ impl Pane {
                     native
                 }
             };
-            sizes.push(native.size());
+            sizes.push(native.size(&node.show));
             natives.push(native);
         }
         let natives = Rc::new(natives);
