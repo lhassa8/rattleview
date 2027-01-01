@@ -58,8 +58,8 @@ Text arguments are `&str` unless marked `String`.
 | `field(id, text, hint)` | one line to type in | `Edit`, `Submit` |
 | `search_field(id, text, hint)` | a field that looks like the Mac's search fields, with a button that clears it. Escape clears it too, and only reaches an `.on_escape()` button once it's empty | `Edit`, `Submit` |
 | `editor(id, text)` | many lines to type in | `Edit` |
-| `table(id, titles, rows, version)` | rows that get their text from `cell`, and what is before the text from `mark`. `titles` is a `Vec<String>` | `Select`, or `SelectRows` with `.several()`, `OpenRow`, and `Mark` for a checkbox |
-| `movable_table(id, titles, rows, version)` | the same, with rows the user can drag | `Select`, `OpenRow`, `MoveRow`, `Mark` |
+| `table(id, titles, rows, version)` | rows that get their text from `cell`, and what is before the text from `mark`. `titles` is a `Vec<String>` | `Select`, or `SelectRows` with `.several()`, `OpenRow`, `Mark` for a checkbox, and `EditCell` with `.editable` |
+| `movable_table(id, titles, rows, version)` | the same, with rows the user can drag | `Select`, `OpenRow`, `MoveRow`, `Mark`, `EditCell` |
 | `outline(id, lines)` | lines that expand and collapse, made with `line(number, level, title)` | `Pick` |
 | `grip(id)` | a handle for dragging a row of views | `Move` |
 | `row(views)`, `column(views)` | a `Vec<View>`, side by side or stacked | |
@@ -73,13 +73,14 @@ In a table or an outline, a right click first selects the row under the mouse, s
 
 Two are for buttons. `.on_return()` makes a button its window's default: Return clicks it, and the Mac draws it in the accent color. Use it once per window. `.on_escape()` has Escape click a button, as for Cancel. The view the user is in gets the key first: Return in a field still sends that field's `Submit`, in an editor it starts a new line, and in a table with exactly one row selected it sends `OpenRow`. A button that isn't enabled ignores its key. In a view's nodes the key is a `Shortcut`: `None`, `Return` or `Escape`.
 
-Five more are for tables:
+Six more are for tables:
 
 - `.sorted(column, down)` lets the user click the column titles, and draws an arrow on this column, pointing down if `down` is `true`. A click only sends `SortBy`. Your app sorts its rows and changes `version`.
 - `.selected(row)` takes an `Option<usize>` and keeps that row selected. Use it for any table whose rows can change order or be filtered, and store the selected item's own number instead of its row. Without it, the table keeps the same position selected, and after a search that could be a different item.
 - `.several()` lets the user select more than one row: with ⌘ or ⇧ and a click, with ⇧ and an arrow key, or with Edit > Select All. The table then sends `SelectRows` with all of them after each change, and never `Select`. Return opens a row only while exactly one is selected. A `movable_table` ignores it.
 - `.selected_rows(rows)` is `.selected` for such a table. It takes a `Vec<usize>` and keeps exactly those rows selected.
 - `.wide(column, points)` sets a column's width, which is 160 points otherwise. Use it for a narrow column of numbers or checkboxes, so that more columns fit. The first column takes whatever room is left, and the user can still drag any column's edge.
+- `.editable(column)` lets the user change the text in that column's cells. A double click on a cell starts it, and so does Return, for the first such cell of the selected row, or a click on the text of a row that is already selected. Return, Tab or a click elsewhere then sends `EditCell` with the new text, and Escape leaves the cell alone. Store the text and change `version`. The cell shows what `cell` says afterward, so an app that stores nothing, or something else, has the last word. A double click anywhere else on the row still sends `OpenRow`, but Return no longer does. If `rows` or `version` changes while the user is typing in a cell, the typing is dropped: the row under it may be a different one by then.
 
 A table cell can show something before its text. Whenever the table asks for `cell`, it also asks for `mark`, which returns one of these:
 
@@ -153,9 +154,10 @@ To print, or to save a PDF, an app draws pages with the same shapes. `letter(pag
 | `Pick { id, item, line }` | an outline's selected line: `Option<u32>` |
 | `Move { id, item, to }` | a `grip` was dragged past another: the row of `item` takes the place of that of `to`. Sent during the drag |
 | `MoveRow { id, item, row, to }` | a table row was dragged: remove it from `row` and insert it at `to`. A `Select` for it follows, unless the table uses `.selected` |
-| `OpenRow { id, item, row }` | a table row was double-clicked, or Return was pressed with it selected |
+| `OpenRow { id, item, row }` | a table row was double-clicked, or Return was pressed with it selected. In a table with an `.editable` column, Return and a double click on such a cell are for the text instead |
 | `SortBy { id, item, column }` | a column title was clicked in a table that uses `.sorted`. It can be the column it's already sorted by |
 | `Mark { id, item, row, column, on }` | the checkbox in a table cell was clicked, and the user wants it on, or off |
+| `EditCell { id, item, row, column, text }` | the user typed new text into a cell of an `.editable` column and pressed Return or Tab, or clicked elsewhere. Not sent if the text is the same as before |
 | `Undo`, `Redo` | Edit > Undo or ⌘Z, and Edit > Redo or ⇧⌘Z, while `undoes` or `redoes` returns something. While the user can take back typing in a field or editor, ⌘Z does that instead, and the app gets the `Edit` |
 | `Tick { ms }` | the timer fired. `ms: u64` is the time that really passed, which can be hours if the Mac was asleep |
 | `Time { now }` | the current time, sent at launch, at the start of each minute, and before any other event in a new second |
@@ -241,9 +243,10 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Compose { texts }` | types the way an input method does |
 | `SelectRow { id, item, row }`, `PickLine { id, item, line }` | selects a row in a table, or a line in an outline |
 | `SelectRows { id, item, rows }` | selects exactly these rows in a table with `.several()`. An empty `Vec` selects none |
-| `OpenRow { id, item, row }` | double-clicks a row in a table. A `Return` right after it goes to the table |
+| `OpenRow { id, item, row }` | double-clicks a row in a table, beside any text that is `.editable`. A `Return` right after it goes to the table |
 | `SortBy { id, item, column }` | clicks a column title |
 | `Mark { id, item, row, column }` | clicks the checkbox in a table cell |
+| `EditCell { id, item, row, column }` | double-clicks a cell of an `.editable` column. Its text is then selected, so `Type` replaces it, `Return` sends it to the app, and `Escape` leaves the cell as it was |
 | `Move { id, item, to }`, `MoveRow { id, item, row, to }` | drags a grip, or a table row |
 | `Answer { title }` | picks an answer in the dialog on screen |
 | `File { name }` | chooses this file in the open panel. Files the app saved during these checks are available, and so are its `pictures` |

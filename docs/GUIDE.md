@@ -41,7 +41,7 @@ pub struct Spending {
             row(vec![styled(money::write(total), Font::Title, Color::Normal), space(), styled(left, Font::Heading, color)]),
             styled(format!("of {} this month", money::write(BUDGET)), Font::Small, Color::Quiet),
             row(vec![field(WHAT, &self.what, "What for?"), field(AMOUNT, &self.amount, "0.00").called("Amount"), button(ADD, "Add", ready)]),
-            movable_table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version),
+            movable_table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version).editable(0).editable(1),
             row(vec![space(), button(DELETE, "Delete", self.chosen.is_some())]),
         ])
 ```
@@ -58,7 +58,7 @@ pub struct Spending {
 | `search_field(id, text, hint)`, a field to search with, which has a button that clears it | the same |
 | `editor(id, text)`, many lines | `Edit` |
 | `table(id, titles, rows, version)`, which gets its text from `cell` | `Select`, `OpenRow` for a double click, `Mark` for a checkbox in a cell |
-| `movable_table(id, titles, rows, version)`, whose rows the user can drag | `Select`, `OpenRow`, `MoveRow` |
+| `movable_table(id, titles, rows, version)`, whose rows the user can drag | `Select`, `OpenRow`, `MoveRow`, and `EditCell` with `.editable` |
 | `outline(id, lines)`, lines that expand and collapse | `Pick` |
 | `grip(id)`, a handle for dragging a row | `Move` |
 | `row(views)`, `column(views)`, `scroll(id, view)`, `space()` | |
@@ -253,6 +253,31 @@ This event arrives once, when the user lets go. Remove the row, insert it again 
 ```
 
 You don't have to check `at`. Whatever it is, the kit gives both sides the room their views need, so the divider stops at the edge of what fits. `notes` also writes the width into what it saves, so the window looks the same the next time. VoiceOver users get Move Left and Move Right on the divider.
+
+## Editing a table in place
+
+`.editable(column)` lets the user change the text in a column's cells, as they rename a file in the Finder: with a double click on the cell, or with Return for the selected row. `examples/spending` allows it for both of its columns:
+
+```rattle
+            movable_table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version).editable(0).editable(1),
+```
+
+Nothing reaches the app while the user types. When they press Return or Tab, or click elsewhere, one event arrives with the new text. Escape sends none.
+
+```rattle
+            Event::EditCell { id: LIST, row, column, text, .. } => self.change(row, column, &text),
+```
+
+The cell then shows whatever `cell` returns, so the app decides what the text becomes. Spending trims a name and ignores an empty one, and it takes an amount only if it reads as one:
+
+```rattle
+                if column == 0 && !what.is_empty() {
+                    entry.what = what.clone();
+                    changed = true;
+                }
+```
+
+An amount of "a lot" changes nothing, and the cell goes back to what it showed. Change `version` when you store the text, as for any other change to the rows.
 
 ## Timers
 

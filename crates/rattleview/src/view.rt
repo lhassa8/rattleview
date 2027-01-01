@@ -66,8 +66,9 @@ pub enum Show {
     /// (`App::mark`). It asks again when `rows` or `version` changes. If it's `movable`, the user can drag its rows. If it's `sorted`,
     /// the user can click its titles. If `several`, they can select more than one row. If it `follows` the
     /// app, the selected rows are `selected`, and otherwise they're the user's. `widths` has how many points wide
-    /// each column is, and 0 or nothing for one of the usual width.
-    Table { titles: Vec<String>, rows: usize, version: u64, movable: bool, sorted: Option<Sorted>, several: bool, follows: bool, selected: Vec<usize>, widths: Vec<u32> },
+    /// each column is, and 0 or nothing for one of the usual width. `editable` has whether the user can change the
+    /// text in each column's cells, and nothing for a column means that they can't.
+    Table { titles: Vec<String>, rows: usize, version: u64, movable: bool, sorted: Option<Sorted>, several: bool, follows: bool, selected: Vec<usize>, widths: Vec<u32>, editable: Vec<bool> },
     /// What the app draws, as large as said. The user can only use it if it has an `id`. What
     /// `words` say is for those who can't see it.
     Drawing { words: String, width: u32, height: u32, shapes: Vec<Shape> },
@@ -305,6 +306,30 @@ impl View {
         View { nodes }
     }
 
+    /// Lets the user change the text in the cells of a table's column: with a double click on one, or with Return
+    /// for the selected row's first such cell. Return or a click elsewhere then sends an `Event::EditCell` with the
+    /// new text, and Escape leaves the cell as it was. The cell shows what `App::cell` says afterwards, so an app
+    /// that doesn't store the text says no to it.
+    #[total]
+    pub fn editable(self, column: usize) -> View {
+        let View { mut nodes } = self;
+        for node in nodes.iter_mut() {
+            if let Show::Table { titles, editable, .. } = &mut node.show {
+                // One for each column that there is, so a column that there isn't gets none.
+                let mut all = Vec::new();
+                for at in 0..titles.len() {
+                    let before = match editable.get(at) {
+                        Some(can) => *can,
+                        None => false,
+                    };
+                    all.push(at == column || before);
+                }
+                *editable = all;
+            }
+        }
+        View { nodes }
+    }
+
     /// Selects this row of a table, or none, each time the app shows its views. Without it, the
     /// table keeps the same place selected, though another row may be there after sorting or a search.
     #[total]
@@ -522,13 +547,13 @@ pub fn editor(id: u32, text: &str) -> View {
 
 #[total]
 pub fn table(id: u32, titles: Vec<String>, rows: usize, version: u64) -> View {
-    View::leaf(id, Show::Table { titles, rows, version, movable: false, sorted: None, several: false, follows: false, selected: Vec::new(), widths: Vec::new() })
+    View::leaf(id, Show::Table { titles, rows, version, movable: false, sorted: None, several: false, follows: false, selected: Vec::new(), widths: Vec::new(), editable: Vec::new() })
 }
 
 /// A table whose rows the user can drag to another place, which is an `Event::MoveRow`.
 #[total]
 pub fn movable_table(id: u32, titles: Vec<String>, rows: usize, version: u64) -> View {
-    View::leaf(id, Show::Table { titles, rows, version, movable: true, sorted: None, several: false, follows: false, selected: Vec::new(), widths: Vec::new() })
+    View::leaf(id, Show::Table { titles, rows, version, movable: true, sorted: None, several: false, follows: false, selected: Vec::new(), widths: Vec::new(), editable: Vec::new() })
 }
 
 #[total]

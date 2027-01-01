@@ -89,6 +89,34 @@ impl Spending {
         }
     }
 
+    /// New text for an entry, typed into its row. What isn't a name or an amount is left out, and the row then shows
+    /// what it did before.
+    #[total]
+    fn change(&mut self, row: usize, column: usize, text: &str) {
+        let what = text.trim().to_string();
+        let cents = money::read(text.trim());
+        let mut at = 0usize;
+        let mut changed = false;
+        for entry in self.entries.iter_mut() {
+            if at == row {
+                if column == 0 && !what.is_empty() {
+                    entry.what = what.clone();
+                    changed = true;
+                }
+                if let Some(cents) = cents {
+                    if column == 1 {
+                        entry.cents = cents;
+                        changed = true;
+                    }
+                }
+            }
+            at = at.saturating_add(1);
+        }
+        if changed {
+            self.version = self.version.wrapping_add(1);
+        }
+    }
+
     #[total]
     fn total(&self) -> u64 {
         let mut total = 0u64;
@@ -128,6 +156,7 @@ impl App for Spending {
                 };
             }
             Event::MoveRow { id: LIST, row, to, .. } => self.move_to(row, to),
+            Event::EditCell { id: LIST, row, column, text, .. } => self.change(row, column, &text),
             Event::Click { id: DELETE, .. } => self.delete(),
             Event::Click { id: DELETE_ALL, .. } => self.asking = true,
             Event::Answer { id: DELETE_ALL, choice } => {
@@ -159,7 +188,7 @@ impl App for Spending {
             row(vec![styled(money::write(total), Font::Title, Color::Normal), space(), styled(left, Font::Heading, color)]),
             styled(format!("of {} this month", money::write(BUDGET)), Font::Small, Color::Quiet),
             row(vec![field(WHAT, &self.what, "What for?"), field(AMOUNT, &self.amount, "0.00").called("Amount"), button(ADD, "Add", ready)]),
-            movable_table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version),
+            movable_table(LIST, vec!["What".to_string(), "Amount".to_string()], self.entries.len(), self.version).editable(0).editable(1),
             row(vec![space(), button(DELETE, "Delete", self.chosen.is_some())]),
         ])
     }
@@ -224,6 +253,7 @@ impl App for Spending {
         let shows = |text: &str| Step::Shows { text: text.to_string() };
         let cell = |row: usize, column: usize, text: &str| Step::Cell { id: LIST, item: 0, row, column, text: text.to_string() };
         let moves = |row: usize, to: usize| Step::MoveRow { id: LIST, item: 0, row, to };
+        let edit = |row: usize, column: usize| Step::EditCell { id: LIST, item: 0, row, column };
         let click = |id: u32| Step::Click { id, item: 0 };
         let focus = |id: u32| Step::Focus { id, item: 0 };
         vec![
@@ -263,6 +293,35 @@ impl App for Spending {
             focus(AMOUNT),
             typed("5"),
             click(ADD),
+            // A double click on a cell, and new text for it. The total follows an amount.
+            edit(2, 0),
+            typed("Green tea"),
+            Step::Return,
+            cell(2, 0, "Green tea"),
+            edit(2, 1),
+            typed("7.5"),
+            Step::Return,
+            cell(2, 1, "7.50"),
+            shows("18.00 over"),
+            // What is no amount isn't taken, and neither is an empty name. Escape takes the typing back.
+            edit(2, 1),
+            typed("a lot"),
+            Step::Return,
+            cell(2, 1, "7.50"),
+            edit(2, 0),
+            typed(" "),
+            Step::Return,
+            cell(2, 0, "Green tea"),
+            edit(0, 0),
+            typed("Maps"),
+            Step::Escape,
+            cell(0, 0, "Rent"),
+            edit(2, 1),
+            typed("5"),
+            Step::Return,
+            edit(2, 0),
+            typed("Tea"),
+            Step::Return,
             moves(0, 2),
             cell(0, 0, "Books"),
             cell(1, 0, "Tea"),

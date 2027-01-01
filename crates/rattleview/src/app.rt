@@ -82,6 +82,9 @@ pub enum Event {
     SortBy { id: u32, item: u32, column: usize },
     /// The user clicked the checkbox in a table's cell (`Mark::Check`), which would then be `on`, or off.
     Mark { id: u32, item: u32, row: usize, column: usize, on: bool },
+    /// The user typed another text into a table's cell, in a column that is `editable`, and then pressed Return or
+    /// went elsewhere. None comes for a text that is the same as before.
+    EditCell { id: u32, item: u32, row: usize, column: usize, text: String },
     /// Edit > Undo, or ⌘Z, while `App::undoes` says that there is something to take back.
     Undo,
     /// Edit > Redo, or ⇧⌘Z, while `App::redoes` says that there is something to do again.

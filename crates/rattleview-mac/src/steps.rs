@@ -94,7 +94,7 @@ impl Driver {
         if let Step::Click { id, item } | Step::Focus { id, item } | Step::SelectRow { id, item, .. } | Step::SelectRows { id, item, .. } | Step::PickLine { id, item, .. }
             | Step::Slide { id, item, .. } | Step::PickChoice { id, item, .. } | Step::Draw { id, item, .. } | Step::Press { id, item, .. }
             | Step::OpenRow { id, item, .. } | Step::SortBy { id, item, .. } | Step::RightClick { id, item, .. } | Step::Divide { id, item, .. } | Step::PickDay { id, item, .. }
-            | Step::Mark { id, item, .. } = step
+            | Step::Mark { id, item, .. } | Step::EditCell { id, item, .. } = step
             && let Some(pane) = self.shell.pane_of(*id, *item)
         {
             // As a click has it. The app may not be in front during checks, and then AppKit doesn't say.
@@ -104,7 +104,7 @@ impl Driver {
         if let Step::Click { .. } | Step::Focus { .. } | Step::Type { .. } | Step::Compose { .. } | Step::Return | Step::Escape | Step::SelectRow { .. } | Step::SelectRows { .. } | Step::OpenRow { .. }
             | Step::SortBy { .. } | Step::RightClick { .. } | Step::PickLine { .. } | Step::Slide { .. } | Step::PickChoice { .. } | Step::Draw { .. }
             | Step::Press { .. } | Step::Close { .. } | Step::Answer { .. } | Step::File { .. } | Step::Print | Step::Drop { .. } | Step::DropWeb { .. } | Step::Move { .. }
-            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } | Step::PickDay { .. } | Step::Mark { .. } = step
+            | Step::MoveRow { .. } | Step::Reopen | Step::OpenWith { .. } | Step::Undo | Step::Redo | Step::Divide { .. } | Step::PickDay { .. } | Step::Mark { .. } | Step::EditCell { .. } = step
         {
             self.offered.take();
         }
@@ -221,9 +221,14 @@ impl Driver {
                 done(self.table_in_use().is_some_and(|table| crate::tables::press_return(&table)), "the table doesn't take keys")
             }
             Step::OpenRow { id, item, row } => {
-                let (Some(Native::Table(table, ..)), Some(pane)) = (native(id, item), self.shell.pane_of(*id, *item)) else { return done(false, "no such table") };
+                let (Some(Native::Table(table, target, _)), Some(pane)) = (native(id, item), self.shell.pane_of(*id, *item)) else { return done(false, "no such table") };
                 self.typing_in.replace(Some(pane));
-                done(crate::tables::open_row(&table, *row), "no such row")
+                // A double click on text that the user can change is for the text, so this one is beside it.
+                match (target.first_edited(&table, true), target.first_edited(&table, false)) {
+                    (None, _) => done(crate::tables::open_row(&table, *row), "no such row"),
+                    (Some(_), Some(place)) => done(crate::tables::open_cell(&table, *row, place), "no such row"),
+                    (Some(_), None) => done(false, "every column of this table is `editable`, so a double click is for a cell's text"),
+                }
             }
             Step::Mark { id, item, row, column } => {
                 let Some(view) = self.cell_view(*id, *item, *row, *column) else { return done(false, "no such cell") };
@@ -240,6 +245,16 @@ impl Driver {
                     return done(false, "its titles can't be clicked: give the table `.sorted(column, down)`");
                 }
                 done(crate::tables::click_title(&table, *column), "no such column")
+            }
+            Step::EditCell { id, item, row, column } => {
+                let Some((Native::Table(table, ..), pane)) = native(id, item).zip(self.shell.pane_of(*id, *item)) else { return done(false, "no such table") };
+                // Where the user has the column now.
+                let place = table.columnWithIdentifier(&NSString::from_str(&column.to_string()));
+                self.typing_in.replace(Some(pane));
+                if !crate::tables::open_cell(&table, *row, place) {
+                    return done(false, "no such cell");
+                }
+                done(self.caret().is_some(), "the text in this column's cells can't be changed: give the table `.editable(column)`")
             }
             Step::Return => {
                 match self.caret() {

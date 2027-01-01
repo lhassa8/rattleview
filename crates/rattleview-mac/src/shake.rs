@@ -245,8 +245,16 @@ impl Driver {
                     let Some((row, column)) = random.pick(&boxes) else { continue };
                     Step::Mark { id, item, row: *row, column: *column }
                 }
+                Show::Table { rows, titles, editable, .. } if *rows > 0 && random.below(4) == 0 && editable.iter().take(titles.len()).any(|can| *can) => {
+                    let columns: Vec<usize> = editable.iter().take(titles.len()).enumerate().filter(|(_, can)| **can).map(|(column, _)| column).collect();
+                    let Some(column) = random.pick(&columns) else { continue };
+                    Step::EditCell { id, item, row: random.below(*rows), column: *column }
+                }
                 Show::Table { titles, sorted: Some(_), .. } if !titles.is_empty() && random.below(3) == 0 => Step::SortBy { id, item, column: random.below(titles.len()) },
-                Show::Table { rows, .. } if *rows > 0 && random.below(3) == 0 => Step::OpenRow { id, item, row: random.below(*rows) },
+                // A double click opens a row where it isn't for a cell's text.
+                Show::Table { rows, titles, editable, .. } if *rows > 0 && random.below(3) == 0 && editable.iter().filter(|can| **can).count() < titles.len() => {
+                    Step::OpenRow { id, item, row: random.below(*rows) }
+                }
                 Show::Table { rows, .. } if *rows > 0 => Step::SelectRow { id, item, row: random.below(*rows) },
                 Show::Outline { lines } if !lines.is_empty() => {
                     // One that shows: a line in one that the user closed can't be clicked.
@@ -375,7 +383,7 @@ impl Driver {
                 {
                     format!("the arrow at {:?}", arrow(table))
                 }
-                (Native::Table(table, ..), Show::Table { rows, .. }) => match self.table_differs(table, node.id, *rows) {
+                (Native::Table(table, ..), Show::Table { rows, editable, .. }) => match self.table_differs(table, node.id, *rows, editable) {
                     Some(wrong) => wrong,
                     None => continue,
                 },
@@ -398,7 +406,7 @@ impl Driver {
         cells.filter(|(row, column)| matches!(self.shell.mark(id, *row, *column), rattleview::Mark::Check { .. })).collect()
     }
 
-    fn table_differs(&self, table: &objc2_app_kit::NSTableView, id: u32, rows: usize) -> Option<String> {
+    fn table_differs(&self, table: &objc2_app_kit::NSTableView, id: u32, rows: usize, editable: &[bool]) -> Option<String> {
         if usize::try_from(table.numberOfRows()) != Ok(rows) {
             return Some(format!("{} rows", table.numberOfRows()));
         }
@@ -406,10 +414,16 @@ impl Driver {
         for row in visible.location..visible.location + visible.length {
             for column in 0..table.numberOfColumns() {
                 let Some(view) = table.viewAtColumn_row_makeIfNecessary(column, row as isize, false) else { continue };
-                let Some((text, own)) = crate::cells::text_of(&view).zip(crate::cells::column_of(&view)) else { continue };
+                let Some((label, own)) = crate::cells::label_of(&view).zip(crate::cells::column_of(&view)) else { continue };
                 let (should, mark) = (self.shell.cell(id, row, own), self.shell.mark(id, row, own));
-                if text != should {
-                    return Some(format!("{text} at row {row}, column {own}, for {should}"));
+                // What the user is typing in a cell is theirs until they're done with it. And a field that is asked for
+                // its text meanwhile takes what was typed for its own, which Escape then couldn't take back.
+                if label.currentEditor().is_none() && label.stringValue().to_string() != should {
+                    return Some(format!("{} at row {row}, column {own}, for {should}", label.stringValue()));
+                }
+                let can = editable.get(own).copied().unwrap_or(false);
+                if label.isEditable() != can {
+                    return Some(format!("text that {} be changed at row {row}, column {own}", if can { "can't" } else { "can" }));
                 }
                 if !crate::cells::agrees(&view, &mark) {
                     return Some(format!("{} before the text at row {row}, column {own}, for {mark:?}", crate::cells::seen(&view)));

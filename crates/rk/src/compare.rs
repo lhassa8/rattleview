@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(34) {
+        match self.below(35) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -119,6 +119,7 @@ impl Random {
             28 => Event::SelectRows { id, item, rows: (0..self.below(4)).map(|_| self.place()).collect() },
             31 => Event::Printed { id },
             32 => Event::Mark { id, item, row: self.place(), column: self.place(), on: self.one_in(2) },
+            33 => Event::EditCell { id, item, row: self.place(), column: self.place(), text: self.text() },
             _ => Event::Failed { id, message: self.text() },
         }
     }
@@ -235,10 +236,19 @@ impl Random {
             Show::Table { rows, titles, .. } if *rows > 0 && !titles.is_empty() && self.one_in(4) => {
                 Some(Event::Mark { id, item, row: self.below(*rows as u64) as usize, column: self.below(titles.len() as u64) as usize, on: self.one_in(2) })
             }
+            // New text in a cell of a column that lets the user change it.
+            Show::Table { rows, titles, editable, .. } if *rows > 0 && editable.iter().take(titles.len()).any(|can| *can) && self.one_in(4) => {
+                let columns: Vec<usize> = editable.iter().take(titles.len()).enumerate().filter(|(_, can)| **can).map(|(column, _)| column).collect();
+                let column = columns[self.below(columns.len() as u64) as usize];
+                Some(Event::EditCell { id, item, row: self.below(*rows as u64) as usize, column, text: self.text() })
+            }
             Show::Table { titles, sorted: Some(_), .. } if !titles.is_empty() && self.one_in(3) => {
                 Some(Event::SortBy { id, item, column: self.below(titles.len() as u64) as usize })
             }
-            Show::Table { rows, .. } if *rows > 0 && self.one_in(3) => Some(Event::OpenRow { id, item, row: self.below(*rows as u64) as usize }),
+            // A double click opens a row where it isn't for a cell's text.
+            Show::Table { rows, titles, editable, .. } if *rows > 0 && editable.iter().filter(|can| **can).count() < titles.len() && self.one_in(3) => {
+                Some(Event::OpenRow { id, item, row: self.below(*rows as u64) as usize })
+            }
             // As the Mac says them: each once, from the first to the last.
             Show::Table { rows, movable: false, several: true, .. } if *rows > 0 => {
                 let mut some: Vec<usize> = (0..self.below(5)).map(|_| self.below(*rows as u64) as usize).collect();
@@ -551,6 +561,12 @@ impl Out {
                 self.number(*column as u64);
                 self.yes(*on);
             }
+            Event::EditCell { id, item, row, column, text } => {
+                self.both("edit cell", *id, *item);
+                self.number(*row as u64);
+                self.number(*column as u64);
+                self.text(text);
+            }
             Event::Tick { ms } => {
                 self.word("tick");
                 self.number(*ms);
@@ -679,10 +695,13 @@ impl Out {
                 self.word("editor");
                 self.text(text);
             }
-            Show::Table { titles, rows, version, movable, sorted, several, follows, selected, widths } => {
+            Show::Table { titles, rows, version, movable, sorted, several, follows, selected, widths, editable } => {
                 self.word("table");
                 for width in widths.iter() {
                     self.number(*width as u64);
+                }
+                for can in editable.iter() {
+                    self.yes(*can);
                 }
                 for title in titles.iter() {
                     self.text(title);
@@ -1300,6 +1319,11 @@ impl Out {
             }
             Step::Mark { id, item, row, column } => {
                 self.both("mark", *id, *item);
+                self.number(*row as u64);
+                self.number(*column as u64);
+            }
+            Step::EditCell { id, item, row, column } => {
+                self.both("edit cell", *id, *item);
                 self.number(*row as u64);
                 self.number(*column as u64);
             }

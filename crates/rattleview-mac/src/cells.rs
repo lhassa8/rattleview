@@ -5,17 +5,17 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 
 use objc2::rc::Retained;
-use objc2::runtime::AnyObject;
-use objc2::{AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, define_class, msg_send, sel};
+use objc2::runtime::{AnyObject, ProtocolObject};
+use objc2::{AllocAnyThread, DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
-    NSAccessibility, NSBitmapImageRep, NSButton, NSCalibratedRGBColorSpace, NSControlStateValueOff, NSControlStateValueOn, NSFont, NSFontWeightRegular, NSGraphicsContext, NSImage, NSImageScaling,
+    NSAccessibility, NSBitmapImageRep, NSButton, NSCalibratedRGBColorSpace, NSControl, NSControlStateValueOff, NSControlStateValueOn, NSFont, NSFontWeightRegular, NSGraphicsContext, NSImage, NSImageScaling,
     NSImageSymbolConfiguration, NSImageView, NSLineBreakMode, NSTableCellView, NSTextField, NSUserInterfaceItemIdentification, NSView,
 };
 use objc2_foundation::{NSInteger, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString};
 use rattleview::Mark;
 
 use crate::shell;
-use crate::views::{color_of, symbol_image};
+use crate::views::{Target, color_of, symbol_image};
 
 /// How high a symbol or a picture is, in a row of 20 points.
 const HIGH: f64 = 16.0;
@@ -186,13 +186,49 @@ pub(crate) fn column_of(view: &NSView) -> Option<usize> {
     name.strip_suffix(NAMED).unwrap_or(&name).parse().ok()
 }
 
+/// The app's own number of the column that a cell's label is in: the label is the cell's view, or is in it.
+pub(crate) fn column_around(label: &NSTextField) -> Option<usize> {
+    // SAFETY: reads the view's parent, on the main thread.
+    column_of(label).or_else(|| unsafe { label.superview() }.and_then(|cell| column_of(&cell)))
+}
+
+/// The label that has a cell's text, whichever kind the cell's view is.
+pub(crate) fn label_of(view: &NSView) -> Option<Retained<NSTextField>> {
+    match view.downcast_ref::<Marked>() {
+        Some(marked) => Some(marked.label().retain()),
+        None => view.downcast_ref::<NSTextField>().map(|label| label.retain()),
+    }
+}
+
 /// The text that a cell's view shows, whichever kind it is.
 pub(crate) fn text_of(view: &NSView) -> Option<String> {
-    let label = match view.downcast_ref::<Marked>() {
-        Some(marked) => marked.label(),
-        None => view.downcast_ref::<NSTextField>()?,
-    };
-    Some(label.stringValue().to_string())
+    label_of(view).map(|label| label.stringValue().to_string())
+}
+
+/// Lets the user change the text of a cell's label, or not. `target` then gets `editCell:` when they're done, is asked
+/// about Return and Escape, and has to live as long as the table.
+pub(crate) fn let_edit(label: &NSTextField, can: bool, target: &Target) {
+    if label.isEditable() == can {
+        return;
+    }
+    label.setEditable(can);
+    // A label that can only be selected would still take the clicks that are for its row.
+    label.setSelectable(can);
+    // SAFETY: the caller's promise about the target.
+    unsafe {
+        label.setTarget(can.then_some(target as &AnyObject));
+        label.setAction(can.then_some(sel!(editCell:)));
+        label.setDelegate(can.then_some(ProtocolObject::from_ref(target)));
+    }
+    if let Some(cell) = label.cell() {
+        // Tab and a click elsewhere are for the app too, as Return is.
+        cell.setSendsActionOnEndEditing(can);
+    }
+}
+
+/// Whether this is the label of a table's cell whose text the user can change.
+pub(crate) fn is_cell(control: &NSControl) -> bool {
+    control.action() == Some(sel!(editCell:))
 }
 
 /// Whether a cell's view really shows this mark before its text.

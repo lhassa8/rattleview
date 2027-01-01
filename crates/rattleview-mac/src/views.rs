@@ -131,6 +131,11 @@ pub(crate) struct TargetIvars {
     several: Cell<bool>,
     /// How wide the app last said a table's columns are.
     widths: RefCell<Vec<u32>>,
+    /// Whether the user can change the text in each of a table's columns, and the table's `version`.
+    editable: RefCell<Vec<bool>>,
+    version: Cell<u64>,
+    /// Set while a cell tells the app what the user typed in it.
+    telling: Cell<bool>,
     /// What can be taken back of the typing in an editor.
     typed: OnceCell<Retained<NSUndoManager>>,
 }
@@ -197,12 +202,34 @@ define_class!(
             self.refresh(&table);
         }
 
-        /// A table's double click, which can also be on its titles or below its rows.
+        /// A table's double click, which can also be on its titles or below its rows. On a cell whose text the user
+        /// can change, it's for that text.
         #[unsafe(method(openRow:))]
         fn open_row(&self, sender: &NSTableView) {
-            if let Ok(row) = usize::try_from(sender.clickedRow()) {
+            let Ok(row) = usize::try_from(sender.clickedRow()) else { return };
+            if !self.edit(sender, row, sender.clickedColumn()) {
                 send(Event::OpenRow { id: self.ivars().id, item: self.ivars().item, row });
             }
+        }
+
+        /// The user is done with the text in a table's cell: Return, Tab or a click elsewhere. The cell then shows
+        /// what the app says, which may be what it showed before.
+        #[unsafe(method(editCell:))]
+        fn edit_cell(&self, sender: &NSTextField) {
+            let (id, item) = (self.ivars().id, self.ivars().item);
+            let Some((shell, Native::Table(table, ..))) = shell().and_then(|shell| shell.native(id, item).map(|table| (shell, table))) else { return };
+            let Some((column, row)) = cells::column_around(sender).zip(usize::try_from(table.rowForView(sender)).ok()) else { return };
+            let text = sender.stringValue().to_string();
+            if self.edits(column) && shell.cell(id, row, column) != text {
+                let before = self.ivars().telling.replace(true);
+                send(Event::EditCell { id, item, row, column, text });
+                self.ivars().telling.set(before);
+            }
+            // Also if the app said nothing of it, and so nothing was shown again.
+            if table.rowForView(sender) == row as NSInteger && row < self.ivars().rows.get() {
+                sender.setStringValue(&NSString::from_str(&shell.cell(id, row, column)));
+            }
+            self.refresh(&table);
         }
 
         /// The menu bar's own item, for an app that lives there.
@@ -242,18 +269,24 @@ define_class!(
     unsafe impl NSControlTextEditingDelegate for Target {
         #[unsafe(method(controlTextDidChange:))]
         fn text_did_change(&self, notification: &NSNotification) {
-            if let Some(field) = notification.object().and_then(|o| o.downcast::<NSControl>().ok()) {
+            // A table's cell says what was typed once the user is done with it.
+            if let Some(field) = notification.object().and_then(|o| o.downcast::<NSControl>().ok()).filter(|field| !cells::is_cell(field)) {
                 send(Event::Edit { id: self.ivars().id, item: self.ivars().item, text: field.stringValue().to_string() });
             }
         }
 
-        /// Return in a search field. Whatever else a key does is left to AppKit.
+        /// Return in a search field, and Return and Escape in a table's cell. Whatever else a key does is left to
+        /// AppKit.
         #[unsafe(method(control:textView:doCommandBySelector:))]
         fn does(&self, control: &NSControl, _editor: &NSTextView, command: Sel) -> bool {
-            if command == sel!(insertNewline:) && control.downcast_ref::<NSSearchField>().is_some() {
-                send(Event::Submit { id: self.ivars().id, item: self.ivars().item });
+            if cells::is_cell(control) {
+                self.cell_does(control, command)
+            } else {
+                if command == sel!(insertNewline:) && control.downcast_ref::<NSSearchField>().is_some() {
+                    send(Event::Submit { id: self.ivars().id, item: self.ivars().item });
+                }
+                false
             }
-            false
         }
     }
 
@@ -336,7 +369,7 @@ define_class!(
 
 impl Target {
     pub(crate) fn new(id: u32, item: u32, rows: usize, mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None), follows: Cell::new(false), several: Cell::new(false), widths: RefCell::default(), typed: OnceCell::new() });
+        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None), follows: Cell::new(false), several: Cell::new(false), widths: RefCell::default(), editable: RefCell::default(), version: Cell::new(0), telling: Cell::new(false), typed: OnceCell::new() });
         // SAFETY: NSObject's init.
         unsafe { msg_send![super(this), init] }
     }
@@ -408,7 +441,10 @@ impl Target {
                 label.setLineBreakMode(NSLineBreakMode::ByTruncatingTail);
                 label
             });
-            label.setStringValue(&NSString::from_str(&text));
+            // One that the user types in is another's, or this one's in another row by now.
+            if label.currentEditor().is_none() {
+                label.setStringValue(&NSString::from_str(&text));
+            }
             (Retained::into_super(Retained::into_super(label.clone())), label)
         } else {
             // The target lives as long as the table (`keep`), which has the cell.
@@ -420,7 +456,70 @@ impl Target {
         if self.ivars().movable.get() && label.accessibilityCustomActions().is_none_or(|actions| actions.is_empty()) {
             drags::let_move(&label, id, self.ivars().item);
         }
+        cells::let_edit(&label, self.edits(own), self);
         Some(view)
+    }
+
+    /// Return and Escape in a table's cell end the typing there: the first for the app to hear of, and the other as
+    /// if there had been none. Whether this was either.
+    fn cell_does(&self, control: &NSControl, command: Sel) -> bool {
+        let table = shell().and_then(|shell| shell.native(self.ivars().id, self.ivars().item));
+        let (Some(Native::Table(table, ..)), true) = (table, command == sel!(insertNewline:) || command == sel!(cancelOperation:)) else { return false };
+        if command == sel!(cancelOperation:) {
+            control.abortEditing();
+        }
+        // The keys are the table's again, and a text that was left there goes to the app on the way.
+        if let Some(window) = table.window() {
+            window.makeFirstResponder(Some(&table));
+        }
+        // After Escape, the cell may still have what was typed: whoever asks a field for its text while the user
+        // types there makes that the field's own.
+        self.refresh(&table);
+        true
+    }
+
+    /// Whether the user can change the text in this column's cells.
+    fn edits(&self, column: usize) -> bool {
+        self.ivars().editable.borrow().get(column).copied().unwrap_or(false)
+    }
+
+    /// Puts the caret in a row's cell, with all its text selected, if the column at this place is one whose text
+    /// the user can change. Whether it did.
+    pub(crate) fn edit(&self, table: &NSTableView, row: usize, place: NSInteger) -> bool {
+        let columns = table.tableColumns();
+        let own = usize::try_from(place).ok().filter(|place| *place < columns.len()).and_then(|place| columns.objectAtIndex(place).identifier().to_string().parse::<usize>().ok());
+        if !own.is_some_and(|own| self.edits(own)) || row >= self.ivars().rows.get() {
+            return false;
+        }
+        table.scrollRowToVisible(row as NSInteger);
+        table.scrollColumnToVisible(place);
+        let label = table.viewAtColumn_row_makeIfNecessary(place, row as NSInteger, true).and_then(|view| cells::label_of(&view));
+        label.zip(table.window()).is_some_and(|(label, window)| label.isEditable() && window.makeFirstResponder(Some(&label)))
+    }
+
+    /// The first place, as the user has the columns, of one whose text they can change, or of one whose text
+    /// they can't.
+    pub(crate) fn first_edited(&self, table: &NSTableView, can: bool) -> Option<NSInteger> {
+        let place = table.tableColumns().iter().position(|column| column.identifier().to_string().parse().is_ok_and(|own: usize| self.edits(own) == can))?;
+        NSInteger::try_from(place).ok()
+    }
+
+    /// Ends the typing in a cell of the table without a word to the app, which says that its rows are others now, or
+    /// that the text in this column isn't the user's to change any more: what was typed belonged to the row that
+    /// was there. With `all`, in whichever column it is.
+    fn drop_typing(&self, table: &NSTableView, all: bool) {
+        if self.ivars().telling.get() {
+            return;
+        }
+        let Some(window) = table.window() else { return };
+        let editor = window.firstResponder().and_then(|first| first.downcast::<NSTextView>().ok()).filter(|editor| editor.isFieldEditor());
+        // A field editor's delegate is the field that it types for.
+        let field = editor.and_then(|editor| editor.delegate()).and_then(|field| AsRef::<AnyObject>::as_ref(&*field).downcast_ref::<NSTextField>().map(|field| field.retain()));
+        let Some(field) = field.filter(|field| cells::is_cell(field) && field.isDescendantOf(table)) else { return };
+        if all || !cells::column_around(&field).is_some_and(|column| self.edits(column)) {
+            field.abortEditing();
+            window.makeFirstResponder(Some(table));
+        }
     }
 
     /// Shows what the app says again in each cell that has a view. Reloading the
@@ -436,6 +535,9 @@ impl Target {
                 // The user may have moved the columns: a cell's name is its own.
                 let Some(column) = cells::column_of(&view) else { continue };
                 let (text, mark) = (shell.cell(id, row, column), shell.mark(id, row, column));
+                // What the user is typing stays until they're done with it.
+                let Some(label) = cells::label_of(&view).filter(|label| label.currentEditor().is_none()) else { continue };
+                cells::let_edit(&label, self.edits(column), self);
                 match (view.downcast_ref::<Marked>(), view.downcast_ref::<NSTextField>()) {
                     (None, Some(label)) if matches!(mark, Mark::None) => label.setStringValue(&NSString::from_str(&text)),
                     (Some(cell), _) if !matches!(mark, Mark::None) => {
@@ -759,8 +861,11 @@ impl Native {
                     forget_typing(Some(editor));
                 }
             }
-            (Native::Table(table, target, _), Show::Table { rows, movable, sorted, several, follows, selected, widths, .. }) => {
+            (Native::Table(table, target, _), Show::Table { rows, version, movable, sorted, several, follows, selected, widths, editable, .. }) => {
                 target.ivars().follows.set(*follows);
+                target.ivars().editable.replace(editable.clone());
+                let others = target.ivars().version.replace(*version) != *version || target.ivars().rows.get() != *rows;
+                target.drop_typing(table, others);
                 target.widen(table, widths);
                 target.reload(table, *rows, *movable);
                 target.hold(table, *sorted, *several && !*movable, *follows, selected);
@@ -1080,8 +1185,10 @@ impl Native {
                 keep(&editor, &target);
                 Native::Editor(editor, scroll)
             }
-            Show::Table { titles, rows, movable, sorted, several, follows, selected, widths, .. } => {
+            Show::Table { titles, rows, version, movable, sorted, several, follows, selected, widths, editable, .. } => {
                 let (table, target, scroll) = table(id, item, titles, *rows, mtm);
+                target.ivars().editable.replace(editable.clone());
+                target.ivars().version.set(*version);
                 target.widen(&table, widths);
                 target.ivars().movable.set(*movable);
                 target.hold(&table, *sorted, *several && !*movable, *follows, selected);

@@ -1,0 +1,242 @@
+//! A table with text that the user changes in its cells: beside a checkbox and on its own, with an app that says no to
+//! some of it, and with rows that go or change places meanwhile. This is here for `scripts/gate.sh`, and it isn't
+//! proved.
+
+#![total(derives)]
+
+use rattleview::{App, Event, Mark, Step, View, Window, button, column, row, table, text};
+
+const LIST: u32 = 1;
+const TURN: u32 = 2;
+const LOCK: u32 = 3;
+const HUSH: u32 = 4;
+
+#[derive(Clone, Drop)]
+struct Line {
+    name: String,
+    note: String,
+    done: bool,
+}
+
+#[derive(Drop)]
+pub struct Edits {
+    lines: Vec<Line>,
+    /// Whether the notes can't be changed for now.
+    locked: bool,
+    version: u64,
+    heard: String,
+}
+
+pub type Main = Edits;
+
+#[total]
+fn line(name: &str, note: &str) -> Line {
+    Line { name: name.to_string(), note: note.to_string(), done: false }
+}
+
+#[total]
+fn cell(row: usize, column: usize, text: &str) -> Step {
+    Step::Cell { id: LIST, item: 0, row, column, text: text.to_string() }
+}
+
+#[total]
+fn edit(row: usize, column: usize) -> Step {
+    Step::EditCell { id: LIST, item: 0, row, column }
+}
+
+#[total]
+fn typed(text: &str) -> Step {
+    Step::Type { text: text.to_string() }
+}
+
+#[total]
+fn shows(text: &str) -> Step {
+    Step::Shows { text: text.to_string() }
+}
+
+impl App for Edits {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Edits".to_string(), width: 520, height: 260 }
+    }
+
+    #[total]
+    fn new() -> Edits {
+        let lines = vec![line("Ash", "a tree"), line("Birch", ""), line("Cedar", "smells good"), line("Fixed", "stays"), line("Elm", "")];
+        Edits { lines, locked: false, version: 0, heard: "nothing".to_string() }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::EditCell { id: LIST, row, column, text, .. } => {
+                self.heard = format!("row {} column {}: {}", row, column, text);
+                let is_fixed = match self.lines.get(row) {
+                    Some(line) => line.name == "Fixed",
+                    None => true,
+                };
+                if is_fixed {
+                    // One of them takes no new text.
+                } else if column == 0 && text.is_empty() {
+                    // A line without a name goes.
+                    self.lines.remove(row);
+                    self.version = self.version.wrapping_add(1);
+                } else if let Some(line) = self.lines.get_mut(row) {
+                    // The app has the last word on the text: here it takes the spaces off its ends.
+                    if column == 0 {
+                        line.name = text.trim().to_string();
+                    } else if column == 1 {
+                        line.note = text.trim().to_string();
+                    }
+                    self.version = self.version.wrapping_add(1);
+                }
+            }
+            Event::Mark { id: LIST, row, on, .. } => {
+                if let Some(line) = self.lines.get_mut(row) {
+                    line.done = on;
+                    self.version = self.version.wrapping_add(1);
+                }
+            }
+            Event::OpenRow { id: LIST, row, .. } => self.heard = format!("opened {}", row),
+            Event::Click { id: TURN, .. } => {
+                self.lines.reverse();
+                self.version = self.version.wrapping_add(1);
+                self.heard = "turned".to_string();
+            }
+            Event::Click { id: LOCK, .. } => self.locked = !self.locked,
+            // Something else changes, and the table's rows are the same ones.
+            Event::Click { id: HUSH, .. } => self.heard = "hush".to_string(),
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let titles = vec!["Name".to_string(), "Note".to_string(), "Letters".to_string()];
+        let list = table(LIST, titles, self.lines.len(), self.version).editable(0).editable(7).wide(2, 70);
+        column(vec![
+            text(self.heard.clone()),
+            if self.locked { list } else { list.editable(1) },
+            row(vec![button(TURN, "Turn", true), button(LOCK, if self.locked { "Unlock" } else { "Lock" }, true), button(HUSH, "Hush", true)]),
+        ])
+    }
+
+    #[total]
+    fn cell(&self, _table: u32, row: usize, column: usize) -> String {
+        match (self.lines.get(row), column) {
+            (Some(line), 0) => line.name.clone(),
+            (Some(line), 1) => line.note.clone(),
+            (Some(line), 2) => format!("{}", line.name.chars().count()),
+            _ => String::new(),
+        }
+    }
+
+    #[total]
+    fn mark(&self, _table: u32, row: usize, column: usize) -> Mark {
+        match (self.lines.get(row), column) {
+            (Some(line), 0) => Mark::Check { on: line.done },
+            _ => Mark::None,
+        }
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        vec![
+            // A double click on a note, new text in place of the old, and Return.
+            edit(0, 1),
+            typed("an old tree"),
+            shows("nothing"),
+            Step::Undoes { what: Some("Typing".to_string()) },
+            Step::Return,
+            shows("row 0 column 1: an old tree"),
+            cell(0, 1, "an old tree"),
+            Step::Selected { id: LIST, item: 0, row: Some(0) },
+            // The typing is the app's now, and Edit > Undo has none of it left to take back.
+            Step::Undoes { what: None },
+            // The same for a text beside a checkbox, which stays as it is.
+            edit(1, 0),
+            typed("Beech"),
+            Step::Return,
+            shows("row 1 column 0: Beech"),
+            cell(1, 0, "Beech"),
+            cell(1, 2, "5"),
+            Step::Marked { id: LIST, item: 0, row: 1, column: 0, mark: Mark::Check { on: false } },
+            // Return is for the selected row's first such cell now, and Escape leaves it as it was.
+            Step::Return,
+            typed("Nothing"),
+            // Asking the cell what it shows meanwhile changes nothing about that.
+            cell(1, 0, "Nothing"),
+            Step::Escape,
+            shows("row 1 column 0: Beech"),
+            cell(1, 0, "Beech"),
+            Step::Undoes { what: None },
+            // The same text as before is no news to the app.
+            edit(2, 0),
+            typed("Cedar"),
+            Step::Return,
+            shows("row 1 column 0: Beech"),
+            // What the app makes of the text is what shows.
+            edit(2, 1),
+            typed("  smells  "),
+            Step::Return,
+            shows("row 2 column 1:   smells  "),
+            cell(2, 1, "smells"),
+            // What else the app shows meanwhile leaves the typing alone, as long as the rows are the same ones.
+            edit(2, 1),
+            typed("smells of "),
+            Step::Click { id: HUSH, item: 0 },
+            shows("hush"),
+            typed("pencils"),
+            Step::Return,
+            shows("row 2 column 1: smells of pencils"),
+            cell(2, 1, "smells of pencils"),
+            // An app that stores nothing says no.
+            edit(3, 1),
+            typed("goes"),
+            Step::Return,
+            shows("row 3 column 1: goes"),
+            cell(3, 1, "stays"),
+            // A double click beside such text opens the row, as before.
+            Step::OpenRow { id: LIST, item: 0, row: 4 },
+            shows("opened 4"),
+            // A click elsewhere that changes the rows ends the typing, and it's for no row.
+            edit(0, 0),
+            typed("Lost"),
+            Step::Click { id: TURN, item: 0 },
+            shows("turned"),
+            cell(4, 0, "Ash"),
+            cell(0, 0, "Elm"),
+            Step::Undoes { what: None },
+            // Another field takes the caret: what was typed is for the app.
+            edit(0, 1),
+            typed("tall"),
+            edit(1, 1),
+            shows("row 0 column 1: tall"),
+            cell(0, 1, "tall"),
+            Step::Escape,
+            // A row that goes for what was typed in it: nothing, which an input method leaves when the user gives up
+            // on a word.
+            edit(0, 0),
+            Step::Compose { texts: vec!["x".to_string(), String::new()] },
+            Step::Return,
+            shows("row 0 column 0: "),
+            Step::Rows { id: LIST, item: 0, rows: 4 },
+            cell(0, 0, "Fixed"),
+            // Notes that can't be changed for a while are where a double click opens the row. One that was being
+            // typed in is as it was, and the typing is nobody's.
+            edit(1, 1),
+            typed("too late"),
+            Step::Click { id: LOCK, item: 0 },
+            Step::Undoes { what: None },
+            cell(1, 1, "smells of pencils"),
+            shows("row 0 column 0: "),
+            Step::OpenRow { id: LIST, item: 0, row: 1 },
+            shows("opened 1"),
+            Step::Click { id: LOCK, item: 0 },
+            edit(1, 1),
+            typed("again"),
+            Step::Return,
+            shows("row 1 column 1: again"),
+        ]
+    }
+}

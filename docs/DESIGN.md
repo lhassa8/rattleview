@@ -413,6 +413,18 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `books` has a narrow year and a narrow column of boxes, and `Step::Wide` measures them. `scripts/checks/cells` changes a width while it runs, and the column beside it stays as it was.
 
+### Text that the user changes in a cell. Done January 1, 2027
+
+- A table was for reading. To change a row, an app had fields beside the table or a window for the row, which is a lot of app for fixing a typo in a name.
+- `.editable(column)` is per column, and not per cell. An app that wants to keep one cell as it is ignores the event for it, and the cell goes back. That needs no new method of `App`.
+- The app hears once, when the user is done: `Event::EditCell` with the whole text. A field tells the app of every key because the app holds the field's text. A cell's text is the app's answer to `cell`, and half a word in it is nobody's business yet. So there's nothing to take back on Escape either.
+- After the event the cell shows what `cell` says, whatever was typed. That's the same rule as for a checkbox: the app stores it or doesn't.
+- How it starts is the Finder's way: a double click on the text, Return with the row selected, or a click on the text of a row that is already selected. The last one is AppKit's own. Return therefore no longer opens a row in a table that has such a column, and a double click opens it only beside the text. A table without `.editable` is as it was.
+- If `rows` or `version` changes while the user types, the shell ends the typing and sends nothing. The event names a row by its place, and after a sort or a deletion that place holds another row. Dropping a few typed letters is the smaller harm. What else the app shows meanwhile, with the same `version`, leaves the typing alone. The same happens if the column stops being editable.
+- Asking a field for its text while the user types in it makes that text the field's own, and Escape then has nothing to go back to. The random check did exactly that and found it. The shell shows the app's text again after Escape, and the check now looks away from a cell that is being typed in.
+
+**Check:** `spending` renames an entry and changes an amount in place, with an amount that isn't one and a name that is empty. `scripts/checks/edits` has text beside a checkbox, a row that refuses, a row that goes for an empty name, rows that turn around under the typing, a column that locks, and Undo after each. `rk shake` starts typing in cells at random. With the text left as typed after Escape, or the typing kept when the rows change, the steps fail.
+
 ### A check with a real server. Done January 1, 2027
 
 - An app's own checks answer for the server, so they never run the code that asks a real one. That code decides where an app's key may go, and it had only been tried by hand.

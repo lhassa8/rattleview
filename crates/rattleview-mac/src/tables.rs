@@ -34,7 +34,15 @@ define_class!(
                 Ok(row) if is_return && self.numberOfSelectedRows() == 1 => {
                     if !event.isARepeat() {
                         let (id, item) = *self.ivars();
-                        send(Event::OpenRow { id, item, row });
+                        // As in the Finder: Return is for the row's text, if the user can change any of it.
+                        let target = match shell().and_then(|shell| shell.native(id, item)) {
+                            Some(crate::views::Native::Table(_, target, _)) => Some(target),
+                            _ => None,
+                        };
+                        let edits = target.is_some_and(|target| target.first_edited(self, true).is_some_and(|place| target.edit(self, row, place)));
+                        if !edits {
+                            send(Event::OpenRow { id, item, row });
+                        }
                     }
                 }
                 // SAFETY: NSTableView's own, with the same event.
@@ -249,7 +257,23 @@ fn mouse(view: &NSView, part: NSRect, count: isize) -> Option<(Retained<NSEvent>
 
 /// For checks: double-clicks a row, which has to be one of the table's.
 pub(crate) fn open_row(table: &NSTableView, row: usize) -> bool {
-    let Some(part) = row_of(table, row) else { return false };
+    row_of(table, row).is_some_and(|part| double_click(table, part))
+}
+
+/// For checks: double-clicks the cell of a row at this place among the columns, as the user has them.
+pub(crate) fn open_cell(table: &NSTableView, row: usize, place: isize) -> bool {
+    if row_of(table, row).is_none() || place < 0 || place >= table.numberOfColumns() {
+        return false;
+    }
+    table.scrollColumnToVisible(place);
+    // As much of the cell as shows, for a column that is wider than the window.
+    let (cell, shows) = (table.frameOfCellAtColumn_row(place, row as isize), table.visibleRect());
+    let left = cell.origin.x.max(shows.origin.x);
+    let right = (cell.origin.x + cell.size.width).min(shows.origin.x + shows.size.width);
+    double_click(table, NSRect::new(NSPoint::new(left, cell.origin.y), NSSize::new((right - left).max(0.0), cell.size.height)))
+}
+
+fn double_click(table: &NSTableView, part: NSRect) -> bool {
     if let Some(window) = table.window() {
         window.makeFirstResponder(Some(table));
     }
