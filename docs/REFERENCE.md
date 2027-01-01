@@ -164,8 +164,8 @@ For files dropped on a window, `drops` returns `Drops::Nothing`, `Drops::Text { 
 - You can also write it out as `Fetch { id, url, body, headers }`, where `body` is an `Option<String>`. The `id` can't be the same as a dialog's.
 - `encoded(text)` makes any text safe to use in a URL, such as something the user typed after `name=`.
 - URLs have to start with `https://`. `http://` only works for `localhost` and `127.0.0.1`. Anything else gives you `Failed`.
-- Answers are text, up to 10 MB. Cookies aren't kept.
-- If you send a key in a header, it only goes to that server. If the server redirects to a different one, the app receives the redirect itself, such as a 302, and nothing is sent on.
+- Answers are text, up to 10 MB. A byte order mark before one is dropped. Cookies aren't kept.
+- What you send in a header or a body only goes to that server. If the server redirects to a different one, the app receives the redirect itself, such as a 302, and nothing is sent on.
 - `save` writes a plain file. If you put a key or password in it, anyone who can read the user's files can read it. Tell the user, or don't save it.
 
 `Json::read(&text)` returns an `Option<Json>`, which is `None` if the text isn't JSON. Paths pick out values: `daily.max.0` is the first item of the list `max` inside `daily`, and `""` is the whole document. You can't reach a name that contains a period.

@@ -13,6 +13,9 @@
 - Undo and redo for what your app does. Write `undoes` and `redoes` to say what Edit > Undo and Redo would act on, and handle `Event::Undo` and `Event::Redo`. `rk example todo` takes back deletions this way. In checks, use `Step::Undo`, `Redo`, `Undoes` and `Redoes`.
 - Fixed: ⌘Z in a field or an editor changed the text on screen but didn't tell the app, so what you had taken back returned with the next event.
 - The Edit menu has a line between Redo and Cut, as on the rest of the Mac.
+- A byte order mark before a server's answer is dropped. Some servers send one, and `Json::read` then refused the answer.
+- A `Fetch` with an empty address fails with "The address is empty."
+- Fixed in `rk example weather`: when a city wasn't found, the message named what was typed by then, which could be another city than the one it had asked for.
 
 ## 0.2.1, December 31, 2026
 

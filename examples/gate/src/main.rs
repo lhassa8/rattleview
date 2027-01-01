@@ -1,4 +1,4 @@
-//! The phase 0 speed gate: `CHECK=1 cargo run --release -p gate`.
+//! The phase 0 speed gate: `CHECK=1 cargo run --release -p gate`. With `CHECK=net`, what `net.rs` checks instead.
 
 #[rustfmt::skip]
 #[allow(clippy::empty_line_after_doc_comments, clippy::vec_init_then_push, clippy::implicit_saturating_sub)] // blanked marks, and plain code that is easy to prove
@@ -7,12 +7,16 @@ mod erased {
 }
 use erased::*;
 
+mod net;
+
 use rattleview_mac::checks;
 use std::time::{Duration, Instant};
 
 fn main() {
-    if std::env::var_os("CHECK").is_none() {
-        return rattleview_mac::main::<Gate>("dev.rattleview.gate", "");
+    match std::env::var("CHECK").ok().as_deref() {
+        None => return rattleview_mac::main::<Gate>("dev.rattleview.gate", ""),
+        Some("net") => net::run(),
+        Some(_) => {}
     }
     checks::run::<Gate>(|d| {
         let ms = Duration::from_millis;

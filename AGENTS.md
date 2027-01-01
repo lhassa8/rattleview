@@ -14,7 +14,7 @@ This is a kit for native Mac apps whose logic is written in Rattle, Anthropic's 
 | `crates/rattleview-mac` | Rust, objc2 | The shell: windows, controls, menus, dialogs, files, checks, `shake` |
 | `crates/rattle-erase` | Rust | Blanks contracts out of `.rt`, so that rustc can build it |
 | `crates/rk` | Rust | The command. `src/agents.md` and `src/new.rt` are what `rk new` writes |
-| `examples` | Rattle | The apps. `examples/gate` is Rust too, and measures speed |
+| `examples` | Rattle | The apps. `examples/gate` is Rust too: it measures speed, and with `CHECK=net` asks a real server |
 | `scripts/checks` | Rattle | Small apps for `gate.sh` alone, which check the shell where no example does. They aren't proved |
 | `docs/DESIGN.md` | | Why it works this way. Read the section about whatever you're changing |
 

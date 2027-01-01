@@ -64,6 +64,12 @@ bundle > "$logs/bundle" 2>&1; status=$?
 finish bundle $status
 [ $status = 0 ] || grep -v ' PASS ' "$logs/bundle" | tail -30 | cut -c1-200
 
+# What the shell does with a real server: one in the same process, which misbehaves.
+CHECK=net target/release/gate > "$logs/net" 2>&1; status=$?
+finish net $status
+grep -c ' PASS ' "$logs/net" | sed 's/$/ checks passed/; s/^/      /'
+[ $status = 0 ] || grep -v ' PASS ' "$logs/net" | tail -30 | cut -c1-300
+
 # Last, once the machine is quiet: this one is timed.
 CHECK=1 target/release/gate > "$logs/gate" 2>&1; status=$?
 finish speed $status

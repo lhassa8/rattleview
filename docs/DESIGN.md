@@ -362,6 +362,13 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `diary` goes to any day with it, and to today for a day that hasn't come. `rk shake` sets it to days around the one it shows, also before 1970.
 
+### A check with a real server. Done January 1, 2027
+
+- An app's own checks answer for the server, so they never run the code that asks a real one. That code decides where an app's key may go, and it had only been tried by hand.
+- `CHECK=net` runs `examples/gate` as an app with 24 requests. Most go to a small server in the same process, and the rest are ones that must never be sent. The server sends data that isn't text, answers that are too large or come in pieces, hangs up, and redirects to another server. It records what it was asked, so the check can say that no other server saw the key.
+- `gate.sh` runs it each time. With the redirect rule taken out, three of its checks fail.
+- It found that a byte order mark before an answer reached the app, where `Json::read` refuses it. The shell drops it now: it says how a text is written, and is no part of the text.
+
 ## License and name
 
 The license is Apache 2.0, the same as Rattle's. It doesn't cover the video or its music (see `NOTICE`). No code from Rattle or Ferrokit is copied here.

@@ -29,7 +29,7 @@ This is 0.2.1, a beta. Every item checked off below passed on December 29, 2026,
 - [x] The standard Mac menus are there.
 
 **The network**
-- [x] However a server misbehaves, the app gets an answer it can show. *Nineteen cases against a local server, including data that isn't text, answers that are too large or too late, addresses that don't exist, and a redirect to another server, which never received the app's key.*
+- [x] However a server misbehaves, the app gets an answer it can show. *`gate.sh` runs an app with 24 requests against a server in the same process. They include data that isn't text, answers that are too large or that the app no longer waits for, addresses that don't exist, and a redirect to another server, which never receives the app's key.*
 
 **Proofs**
 - [x] On a Mac with nothing set up, the first proof finishes within 3 minutes. *21 seconds for `rk setup`, and 2 min 31 s for the proof.*

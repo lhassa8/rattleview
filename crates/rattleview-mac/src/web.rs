@@ -85,6 +85,9 @@ fn is_allowed(url: &NSURL) -> bool {
 
 /// The request for the Mac, or why there can't be one.
 fn request(fetch: &Fetch) -> Result<Retained<NSMutableURLRequest>, String> {
+    if fetch.url.trim().is_empty() {
+        return Err("The address is empty.".into());
+    }
     let url = NSURL::URLWithString(&NSString::from_str(&fetch.url)).ok_or_else(|| format!("This isn\u{2019}t a web address: {}", fetch.url))?;
     if !is_allowed(&url) {
         return Err(format!("An address has to start with https://, and this doesn\u{2019}t: {}", fetch.url));
@@ -102,6 +105,15 @@ fn request(fetch: &Fetch) -> Result<Retained<NSMutableURLRequest>, String> {
         request.setHTTPBody(Some(&NSData::with_bytes(body.as_bytes())));
     }
     Ok(request)
+}
+
+/// An answer's text, if it is one. A byte order mark before it says how it's written, and is no part of it:
+/// `Json::read` and most other readers would refuse the text for it.
+fn text(mut data: Vec<u8>) -> Option<String> {
+    if data.starts_with(&[0xEF, 0xBB, 0xBF]) {
+        data.drain(..3);
+    }
+    String::from_utf8(data).ok()
 }
 
 /// Sends an event once what happens now is done.
@@ -194,10 +206,10 @@ impl Web {
             return;
         };
         let status = task.response().and_then(|response| response.downcast::<NSHTTPURLResponse>().ok()).map_or(0, |response| response.statusCode());
-        send(match (error, String::from_utf8(data)) {
+        send(match (error, text(data)) {
             (Some(error), _) => Event::Failed { id, message: error.localizedDescription().to_string() },
-            (None, Ok(text)) => Event::Fetched { id, status: u32::try_from(status).unwrap_or(0), text },
-            (None, Err(_)) => Event::Failed { id, message: "The answer isn\u{2019}t text.".into() },
+            (None, Some(text)) => Event::Fetched { id, status: u32::try_from(status).unwrap_or(0), text },
+            (None, None) => Event::Failed { id, message: "The answer isn\u{2019}t text.".into() },
         });
     }
 
@@ -223,5 +235,21 @@ impl Web {
     /// For checks, as they open the app again.
     pub(crate) fn clear(&self) {
         self.calls.take();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::text;
+
+    #[test]
+    fn a_byte_order_mark_is_no_part_of_the_text() {
+        assert_eq!(text(b"\xEF\xBB\xBF{}".to_vec()).as_deref(), Some("{}"));
+        assert_eq!(text(b"\xEF\xBB\xBF".to_vec()).as_deref(), Some(""));
+        // Only the first, and only a whole one.
+        assert_eq!(text("\u{feff}\u{feff}a".into()).as_deref(), Some("\u{feff}a"));
+        assert_eq!(text(b"\xEF\xBBa".to_vec()), None);
+        assert_eq!(text("na\u{ef}ve".into()).as_deref(), Some("na\u{ef}ve"));
+        assert_eq!(text(vec![0xFF, 0xFE, 0x41, 0x00]), None);
     }
 }

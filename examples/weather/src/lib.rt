@@ -80,8 +80,10 @@ fn day(text: &str) -> Option<u32> {
 #[total]
 fn found(json: &Json) -> Option<Place> {
     let (name, country) = (json.text("results.0.name")?, json.text("results.0.country").unwrap_or(String::new()));
+    let name = if country.is_empty() { name } else { format!("{name}, {country}") };
     Some(Place {
-        name: if country.is_empty() { name } else { format!("{name}, {country}") },
+        // A line of the saved text is the name.
+        name: name.replace("\n", " "),
         latitude: json.text("results.0.latitude")?,
         longitude: json.text("results.0.longitude")?,
     })
@@ -162,17 +164,24 @@ impl App for Weather {
         match event {
             Event::Edit { id: CITY, text, .. } => self.typed = text,
             Event::Submit { id: CITY, .. } | Event::Click { id: GO, .. } => self.go(),
-            Event::Fetched { id: FIND, status: 200, text } => match Json::read(&text) {
-                None => self.stop("The server's answer makes no sense.".to_string()),
-                Some(json) => match found(&json) {
-                    None => self.stop(format!("There is no city called {}.", self.typed.trim())),
-                    Some(place) => {
-                        self.place = Some(place);
-                        self.report = None;
-                        self.wait = Wait::Forecast;
-                    }
-                },
-            },
+            Event::Fetched { id: FIND, status: 200, text } => {
+                // The city that was asked for, which may not be what is typed by now.
+                let asked = match &self.wait {
+                    Wait::Find { city } => city.clone(),
+                    _ => self.typed.trim().to_string(),
+                };
+                match Json::read(&text) {
+                    None => self.stop("The server's answer makes no sense.".to_string()),
+                    Some(json) => match found(&json) {
+                        None => self.stop(format!("There is no city called {asked}.")),
+                        Some(place) => {
+                            self.place = Some(place);
+                            self.report = None;
+                            self.wait = Wait::Forecast;
+                        }
+                    },
+                }
+            }
             Event::Fetched { id: FORECAST, status: 200, text } => {
                 let json = Json::read(&text);
                 self.report = match &json {
@@ -268,8 +277,13 @@ impl App for Weather {
             Step::Fetched { id: FIND, status: 500, text: "<html>".to_string() },
             Step::Shows { text: "The server says 500. Try again later.".to_string() },
             Step::Click { id: GO, item: 0 },
+            // The answer is about the city that was asked for, whatever is typed meanwhile.
+            Step::Focus { id: CITY, item: 0 },
+            Step::Type { text: "x".to_string() },
             Step::Fetched { id: FIND, status: 200, text: "{}".to_string() },
             Step::Shows { text: "There is no city called Zürich.".to_string() },
+            Step::Undo,
+            Step::Holds { id: CITY, item: 0, text: "Zürich".to_string() },
             Step::Click { id: GO, item: 0 },
             Step::Fetched { id: FIND, status: 200, text: answer },
             Step::Fetched { id: FORECAST, status: 200, text: r#"{"current":{"temperature_2m":21.5}}"#.to_string() },
