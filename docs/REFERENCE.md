@@ -57,10 +57,11 @@ Text arguments are `&str` unless marked `String`.
 | `outline(id, lines)` | lines that expand and collapse, made with `line(number, level, title)` | `Pick` |
 | `grip(id)` | a handle for dragging a row of views | `Move` |
 | `row(views)`, `column(views)` | a `Vec<View>`, side by side or stacked | |
+| `split(id, at, first, second)`, `split_down(id, at, first, second)` | two views with a divider the user can drag: side by side, or `first` above `second`. `first` is `at` points wide, or high | `Divide` |
 | `scroll(id, view)` | a view that can be taller than the space available | |
 | `space()` | empty space that fills the room available | |
 
-Three methods work on views. `.of(item)` says which of several it is, using a `u32` above 0, and applies to everything inside the view too. `.called("Delete Milk")` sets its VoiceOver name. `.context_menu(items)` takes a `Vec` of [`item`s](#menus-the-menu-bar-and-windows) to offer on a right click. Choosing one sends `Click` with the item's `id` and the view's own `item`. It has no effect on a `row`, `column`, `scroll`, `field`, `editor` or `popup`.
+Three methods work on views. `.of(item)` says which of several it is, using a `u32` above 0, and applies to everything inside the view too. `.called("Delete Milk")` sets its VoiceOver name. `.context_menu(items)` takes a `Vec` of [`item`s](#menus-the-menu-bar-and-windows) to offer on a right click. Choosing one sends `Click` with the item's `id` and the view's own `item`. It has no effect on a `row`, `column`, `scroll`, `split`, `field`, `editor` or `popup`.
 
 In a table or an outline, a right click first selects the row under the mouse, so the menu can act on the selected one. If that row is one of several selected rows, they all stay selected. The kit adds Copy to the end of that menu, unless yours has it. Copy and ⌘C copy the selected rows, one to a line, with tabs between the columns so that they paste into a spreadsheet, or the selected line of an outline. That works without a `.context_menu` too.
 
@@ -109,6 +110,7 @@ Four more are for tables:
 | `Click { id, item }` | a button, picture button or menu item was clicked |
 | `Toggle { id, item, on }` | a checkbox was clicked |
 | `Slide { id, item, value }` | a slider's value (`u32`), sent each time it changes |
+| `Divide { id, item, at }` | the user is dragging a `split`'s divider and wants the first part `at` points wide, or high. Sent at each step of the drag. Store it and pass it back to `split` |
 | `Choose { id, item, choice }` | the choice in a pop-up menu or tabs: a `usize` starting at 0 |
 | `Press { id, item, x, y }` | the mouse was pressed at this point in a drawing (`i32`) |
 | `Drag { id, item, x, y }` | it moved while pressed, possibly outside the drawing |
@@ -194,6 +196,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Choose { title }` | chooses a menu item: from the menu a `RightClick` opened, or from the menu bar or the app's `status` menu |
 | `RightClick { id, item, row }` | right-clicks a view. `row` is `Some(row)` for a table or an outline, counted from the top, and `None` for other views |
 | `Slide { id, item, value }`, `PickChoice { id, item, choice }` | moves a slider; chooses from a pop-up menu or tabs |
+| `Divide { id, item, at }` | drags a `split`'s divider until its first part would be `at` points |
 | `Draw { id, item, points }` | presses the mouse at the first `Point`, drags through the others, and releases |
 | `Press { id, item, key }` | presses a `Key` in a drawing |
 | `Focus { id, item }` | puts the caret at the end of a field or editor |
@@ -230,6 +233,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Rows { id, item, rows }`, `Cell { id, item, row, column, text }` | a table's row count, or the text in one cell |
 | `Selected { id, item, row }`, `SortedBy { id, item, column, down }` | a table's selected row, as an `Option<usize>`, or where its arrow is |
 | `SelectedRows { id, item, rows }` | all of a table's selected rows, from the first to the last |
+| `Divided { id, item, at }` | the width, or height, that a `split`'s first part has on screen |
 | `Offers { titles }` | the menu that a `RightClick` opened has exactly these items enabled, including Copy |
 | `Undoes { what }`, `Redoes { what }` | what Edit > Undo or Redo would act on now: `Some(name)` as `undoes` gives it, `Some("Typing")` while typing can be taken back, or `None` if it's disabled |
 | `Copied { text }` | the app copied this since the last `Copied` step. Checks never touch the user's clipboard |

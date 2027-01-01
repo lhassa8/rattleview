@@ -25,6 +25,9 @@ pub enum Show {
     Row { count: usize },
     /// The next view, which may be taller than there is room for.
     Scroll,
+    /// The next two views, with a divider between them that the user can drag: side by side, or the first above
+    /// the other if `down`. The first is `at` points wide, or high, as far as both still have the room they need.
+    Split { down: bool, at: u32 },
     /// Nothing, as large as there is room for.
     Space,
     Text { text: String, font: Font, color: Color },
@@ -174,7 +177,7 @@ impl View {
 
     /// Offers these when the user right-clicks the view, or clicks it with ⌃. Choosing one is an `Event::Click` with
     /// its `id`, and with the view's own `item`. In a table or an outline, the row under the mouse is selected first.
-    /// Fields and editors have the Mac's own menu, and a `popup`, a `scroll`, a `row` and a `column` have none.
+    /// Fields and editors have the Mac's own menu, and a `popup`, a `scroll`, a `split`, a `row` and a `column` have none.
     #[total]
     pub fn context_menu(self, items: Vec<Item>) -> View {
         let View { mut nodes } = self;
@@ -269,6 +272,35 @@ pub fn scroll(id: u32, child: View) -> View {
     nodes.push(Node { id, item: 0, called: String::new(), menu: Vec::new(), show: Show::Scroll });
     let View { nodes: below } = child;
     for node in below {
+        nodes.push(node);
+    }
+    View { nodes }
+}
+
+/// `first` and `second` side by side, with a divider between them that the user can drag. `first` is `at` points
+/// wide, unless one of the two would then be smaller than it can be. A drag is an `Event::Divide` at each step, with
+/// the width that the user wants: keep it, and give it back here.
+#[total]
+pub fn split(id: u32, at: u32, first: View, second: View) -> View {
+    divided(id, false, at, first, second)
+}
+
+/// As `split`, with `first` above `second`, and `at` points high.
+#[total]
+pub fn split_down(id: u32, at: u32, first: View, second: View) -> View {
+    divided(id, true, at, first, second)
+}
+
+#[total]
+fn divided(id: u32, down: bool, at: u32, first: View, second: View) -> View {
+    let mut nodes = Vec::new();
+    nodes.push(Node { id, item: 0, called: String::new(), menu: Vec::new(), show: Show::Split { down, at } });
+    let View { nodes: left } = first;
+    for node in left {
+        nodes.push(node);
+    }
+    let View { nodes: right } = second;
+    for node in right {
         nodes.push(node);
     }
     View { nodes }

@@ -28,6 +28,7 @@ mod outline;
 mod pane;
 mod pictures;
 mod shake;
+mod split;
 mod status;
 mod steps;
 mod store;

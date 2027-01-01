@@ -45,6 +45,30 @@ fn what_scrolls_is_placed_from_its_own_corner() {
     assert_eq!((last.y, last.inside), (49 * 28, Some(2)));
 }
 
+#[test]
+fn a_split_gives_the_first_what_it_asks_for_if_both_have_room() {
+    let sides = |at: u32, width: u32| {
+        let places = places(&split(1, at, editor(2, ""), table(3, vec![], 1, 0)), width, 300);
+        (places[1], places[2])
+    };
+    // 500 less the divider's 8 is 492. An editor needs 120, and a table 160.
+    assert_eq!(sides(200, 500), ((0, 0, 200, 300), (208, 0, 292, 300)));
+    assert_eq!(sides(0, 500), ((0, 0, 120, 300), (128, 0, 372, 300)));
+    assert_eq!(sides(u32::MAX, 500), ((0, 0, 332, 300), (340, 0, 160, 300)));
+    // The second gets what a wider window adds, and gives it back.
+    assert_eq!(sides(200, 900), ((0, 0, 200, 300), (208, 0, 692, 300)));
+    assert_eq!(sides(200, 300), ((0, 0, 132, 300), (140, 0, 160, 300)));
+    // With no room even for the first, it has what there is. A window never gets that small.
+    assert_eq!(sides(200, 100), ((0, 0, 92, 300), (100, 0, 0, 300)));
+
+    let view = split_down(1, 100, editor(2, ""), column(vec![label(), editor(3, "")]));
+    let layout = place(&view, &vec![OWN; view.nodes().len()], Size { width: 400, height: 300 });
+    assert_eq!(layout.least, Size { width: 120, height: 60 + 8 + 20 + 8 + 60 });
+    let at = |place: usize| (layout.places[place].x, layout.places[place].y, layout.places[place].width, layout.places[place].height);
+    assert_eq!((at(1), at(2)), ((0, 0, 400, 100), (0, 108, 400, 192)));
+    assert_eq!(at(4), (0, 136, 400, 164));
+}
+
 /// In any window with room for the least sizes, views that one row or column
 /// holds are inside it, in order and apart. And none panics in any window.
 #[test]
@@ -57,7 +81,7 @@ fn views_are_inside_and_apart() {
         seed % limit
     };
     fn any(below: &mut impl FnMut(u64) -> u64, depth: u32) -> View {
-        match below(if depth == 0 { 6 } else { 10 }) {
+        match below(if depth == 0 { 6 } else { 12 }) {
             0 => text("x".into()),
             1 => button(1, "x", true),
             2 => field(1, "", ""),
@@ -65,6 +89,12 @@ fn views_are_inside_and_apart() {
             4 => table(1, vec![], 1, 0),
             5 => space(),
             6 => scroll(1, any(below, depth - 1)),
+            kind @ (10 | 11) => {
+                // Anywhere, also where there's no room for it.
+                let at = if below(8) == 0 { u32::MAX } else { below(600) as u32 };
+                let (first, second) = (any(below, depth - 1), any(below, depth - 1));
+                if kind == 10 { split(1, at, first, second) } else { split_down(1, at, first, second) }
+            }
             kind => {
                 let children = (0..below(5)).map(|_| any(below, depth - 1)).collect();
                 if kind < 8 { row(children) } else { column(children) }
@@ -91,6 +121,7 @@ fn check(view: &View, places: &[Place], at: usize) -> usize {
     let (count, is_row) = match view.nodes()[at].show {
         Show::Row { count } => (count, true),
         Show::Column { count } => (count, false),
+        Show::Split { down, .. } => (2, !down),
         Show::Scroll => return check(view, places, at + 1),
         _ => return at + 1,
     };

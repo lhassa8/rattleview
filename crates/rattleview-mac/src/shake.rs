@@ -194,7 +194,7 @@ impl Driver {
             if rows.is_some_and(|rows| rows > 0) && random.below(6) == 0 {
                 return Step::RightClick { id, item, row: rows.map(|rows| random.below(rows)) };
             }
-            let has_menu = !node.menu.is_empty() && !matches!(node.show, Show::Column { .. } | Show::Row { .. } | Show::Space | Show::Scroll | Show::Popup { .. } | Show::Field { .. } | Show::Editor { .. });
+            let has_menu = !node.menu.is_empty() && !matches!(node.show, Show::Column { .. } | Show::Row { .. } | Show::Space | Show::Scroll | Show::Split { .. } | Show::Popup { .. } | Show::Field { .. } | Show::Editor { .. });
             if rows.is_none() && has_menu && random.below(6) == 0 {
                 return Step::RightClick { id, item, row: None };
             }
@@ -219,6 +219,8 @@ impl Driver {
                     let rest = (0..random.below(5)).map(|_| Point { x: place(random, *width), y: place(random, *height) }).collect::<Vec<_>>();
                     Step::Draw { id, item, points: std::iter::once(first).chain(rest).collect() }
                 }
+                // Also to where there's no room for it.
+                Show::Split { .. } => Step::Divide { id, item, at: random.below(1200) as u32 },
                 Show::Table { rows, movable: true, .. } if *rows > 1 && random.below(2) == 0 => {
                     let (row, to) = (random.below(*rows), random.below(*rows));
                     if row == to { Step::SelectRow { id, item, row } } else { Step::MoveRow { id, item, row, to } }
@@ -383,7 +385,7 @@ fn menu_differs(native: &Native, node: &Node) -> Option<Vec<(String, bool)>> {
         Native::Table(table, ..) => (table.menu(), true),
         Native::Outline(outline, ..) => (outline.menu(), true),
         // These have none of the app's.
-        Native::Nothing | Native::Scroll(..) | Native::Popup(_) | Native::Field(..) | Native::Editor(..) => return None,
+        Native::Nothing | Native::Scroll(..) | Native::Divider(_) | Native::Popup(_) | Native::Field(..) | Native::Editor(..) => return None,
         other => (other.outer().and_then(|view| view.menu()), false),
     };
     let offered: Vec<(String, bool)> = menu.iter().flat_map(|menu| menu.itemArray()).filter(|item| !item.isSeparatorItem()).map(|item| (item.title().to_string(), item.isEnabled())).collect();

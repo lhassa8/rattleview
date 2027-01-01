@@ -10,15 +10,16 @@ use objc2_app_kit::{
     NSOutlineView, NSPopUpButton, NSScrollView, NSSegmentSwitchTracking, NSSegmentedControl, NSSlider, NSTableColumn, NSTableView, NSTableViewColumnAutoresizingStyle, NSTableViewDataSource, NSTableViewDelegate, NSTableViewStyle, NSTextDelegate, NSTextField,
     NSTextFieldDelegate, NSTextInputClient, NSTextView, NSTextViewDelegate, NSUserInterfaceItemIdentification, NSView,
 };
-use objc2_foundation::{NSArray, NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSSortDescriptor, NSString};
+use objc2_foundation::{NSArray, NSIndexSet, NSInteger, NSNotification, NSObject, NSObjectProtocol, NSRange, NSRect, NSSize, NSSortDescriptor, NSString, NSUndoManager};
 use rattleview::{Color, Event, Font, Node, Show, Size, Sorted};
-use std::cell::Cell;
+use std::cell::{Cell, OnceCell};
 use std::rc::Rc;
 
 use crate::canvas::Canvas;
 use crate::outline::{OutlineTarget, outline};
 use crate::drags::{self, Editor, Grip, Info};
 use crate::pane::Pane;
+use crate::split::Divider;
 use crate::tables::{self, Table};
 use crate::{send, shell};
 
@@ -29,6 +30,8 @@ pub(crate) enum Native {
     Nothing,
     /// With the view that scrolls, which holds the controls.
     Scroll(Retained<NSScrollView>, Retained<Content>),
+    /// What the user drags between a split's two parts. Those are only places.
+    Divider(Retained<Divider>),
     Text(Retained<NSTextField>),
     Grip(Retained<Grip>),
     /// A picture or a symbol.
@@ -120,6 +123,8 @@ pub(crate) struct TargetIvars {
     follows: Cell<bool>,
     /// Whether the user can select more than one row.
     several: Cell<bool>,
+    /// What can be taken back of the typing in an editor.
+    typed: OnceCell<Retained<NSUndoManager>>,
 }
 
 define_class!(
@@ -215,7 +220,14 @@ define_class!(
         }
     }
 
-    unsafe impl NSTextViewDelegate for Target {}
+    unsafe impl NSTextViewDelegate for Target {
+        /// An editor's own, which goes when the editor does. The window's would keep what was typed in an editor
+        /// that is gone, and Undo would then crash. It also took back the typing in another editor than the user's.
+        #[unsafe(method_id(undoManagerForTextView:))]
+        fn undo_manager(&self, _editor: &NSTextView) -> Option<Retained<NSUndoManager>> {
+            Some(self.ivars().typed.get_or_init(|| NSUndoManager::new(self.mtm())).clone())
+        }
+    }
 
     unsafe impl NSTableViewDataSource for Target {
         #[unsafe(method(numberOfRowsInTableView:))]
@@ -276,7 +288,7 @@ define_class!(
 
 impl Target {
     pub(crate) fn new(id: u32, item: u32, rows: usize, mtm: MainThreadMarker) -> Retained<Self> {
-        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None), follows: Cell::new(false), several: Cell::new(false) });
+        let this = Self::alloc(mtm).set_ivars(TargetIvars { id, item, rows: Cell::new(rows), quiet: Cell::new(false), movable: Cell::new(false), dragged: Cell::new(None), follows: Cell::new(false), several: Cell::new(false), typed: OnceCell::new() });
         // SAFETY: NSObject's init.
         unsafe { msg_send![super(this), init] }
     }
@@ -504,7 +516,8 @@ impl Native {
     /// Shows `node`, which `fits` says this control can.
     pub(crate) fn show(&self, node: &Node) {
         match (self, &node.show) {
-            (Native::Nothing, _) | (Native::Scroll(..), Show::Scroll) => {}
+            // The pane puts the divider where the split's `at` has it.
+            (Native::Nothing, _) | (Native::Scroll(..), Show::Scroll) | (Native::Divider(_), Show::Split { .. }) => {}
             (Native::Text(label), Show::Text { text, font, color }) => {
                 label.setStringValue(&NSString::from_str(text));
                 label.setFont(Some(&font_of(*font)));
@@ -617,6 +630,7 @@ impl Native {
             Native::Text(v) | Native::Field(v, _) => v,
             Native::Picture(v) => v,
             Native::Grip(v) => v,
+            Native::Divider(v) => v,
             Native::Button(v) | Native::Toggle(v) => v,
             Native::Slider(v) => v,
             Native::Popup(v) => v,
@@ -643,6 +657,7 @@ impl Native {
         let own = match show {
             _ if !called.is_empty() => Some(called),
             Show::Grip => Some("Move"),
+            Show::Split { .. } => Some("Divider"),
             Show::Picture { words, .. } | Show::PictureButton { words, .. } | Show::Drawing { words, .. } | Show::Symbol { words, .. } => Some(words.as_str()),
             _ => None,
         };
@@ -662,7 +677,7 @@ impl Native {
             Native::Table(table, ..) => tables::offer(table, menu(table.mtm())),
             Native::Outline(outline, ..) => tables::offer(outline, menu(outline.mtm())),
             // These have a menu of AppKit's, or are only a place.
-            Native::Nothing | Native::Scroll(..) | Native::Popup(_) | Native::Field(..) | Native::Editor(..) => {}
+            Native::Nothing | Native::Scroll(..) | Native::Divider(_) | Native::Popup(_) | Native::Field(..) | Native::Editor(..) => {}
             _ => {
                 if let Some(view) = self.outer() {
                     let menu = Some(menu(view.mtm())).filter(|menu| menu.numberOfItems() > 0);
@@ -744,6 +759,7 @@ impl Native {
                 Native::Text(label)
             }
             Show::Grip => Native::Grip(Grip::new(id, item, mtm)),
+            Show::Split { down, .. } => Native::Divider(Divider::new(id, item, *down, mtm)),
             Show::Picture { .. } | Show::Symbol { .. } => {
                 let view = NSImageView::new(mtm);
                 view.setImageScaling(NSImageScaling::ScaleProportionallyUpOrDown);

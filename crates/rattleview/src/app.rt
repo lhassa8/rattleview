@@ -15,6 +15,9 @@ pub enum Event {
     Toggle { id: u32, item: u32, on: bool },
     /// The slider is at this value now. It comes at each step, while the user still drags.
     Slide { id: u32, item: u32, value: u32 },
+    /// The user drags a `split`'s divider, and wants its first part to be so many points wide, or high. It comes at
+    /// each step. The part can't get smaller than what is in it needs, whatever this says.
+    Divide { id: u32, item: u32, at: u32 },
     /// The place of what was chosen in `tabs` or a `popup`, from 0.
     Choose { id: u32, item: u32, choice: usize },
     /// The mouse went down in a drawing, here. Then come its `Drag`s, if any, and one `Release`.

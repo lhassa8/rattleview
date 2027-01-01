@@ -1,0 +1,102 @@
+//! A split inside another, one across and one down, and two editors in one window. No example has these, so this
+//! is here for `scripts/gate.sh`. It isn't proved.
+
+#![total(derives)]
+
+use rattleview::{App, Event, Step, View, Window, editor, split, split_down, table};
+
+const ACROSS: u32 = 1;
+const DOWN: u32 = 2;
+const LIST: u32 = 3;
+const TOP: u32 = 4;
+const BOTTOM: u32 = 5;
+
+#[derive(Drop)]
+pub struct Splits {
+    across: u32,
+    down: u32,
+    top: String,
+    bottom: String,
+}
+
+pub type Main = Splits;
+
+impl App for Splits {
+    #[total]
+    fn window() -> Window {
+        Window { title: "Splits".to_string(), width: 500, height: 400 }
+    }
+
+    #[total]
+    fn new() -> Splits {
+        Splits { across: 200, down: 150, top: String::new(), bottom: String::new() }
+    }
+
+    #[total]
+    fn update(&mut self, event: Event) {
+        match event {
+            Event::Divide { id: ACROSS, at, .. } => self.across = at,
+            Event::Divide { id: DOWN, at, .. } => self.down = at,
+            Event::Edit { id: TOP, text, .. } => self.top = text,
+            Event::Edit { id: BOTTOM, text, .. } => self.bottom = text,
+            _ => {}
+        }
+    }
+
+    #[total]
+    fn view(&self) -> View {
+        let right = split_down(DOWN, self.down, editor(TOP, &self.top).called("Top"), editor(BOTTOM, &self.bottom).called("Bottom"));
+        split(ACROSS, self.across, table(LIST, vec!["Row".to_string()], 3, 0).called("Rows"), right)
+    }
+
+    #[total]
+    fn cell(&self, _table: u32, row: usize, _column: usize) -> String {
+        format!("Row {}", row)
+    }
+
+    #[total]
+    fn checks() -> Vec<Step> {
+        vec![
+            // The window's 500 by 400 leave 460 by 360 inside its edges, and each divider takes 8.
+            Step::Divided { id: ACROSS, item: 0, at: 200 },
+            Step::Divided { id: DOWN, item: 0, at: 150 },
+            Step::Apart { id: LIST, item: 0, other: TOP, other_item: 0 },
+            Step::Above { id: TOP, item: 0, other: BOTTOM, other_item: 0 },
+            // Each part keeps the least that it needs: 160 for a table, and 120 by 60 for an editor.
+            Step::Divide { id: ACROSS, item: 0, at: 5000 },
+            Step::Divided { id: ACROSS, item: 0, at: 332 },
+            Step::Divide { id: ACROSS, item: 0, at: 0 },
+            Step::Divided { id: ACROSS, item: 0, at: 160 },
+            Step::Divide { id: DOWN, item: 0, at: 5000 },
+            Step::Divided { id: DOWN, item: 0, at: 292 },
+            Step::Divide { id: DOWN, item: 0, at: 0 },
+            Step::Divided { id: DOWN, item: 0, at: 60 },
+            // One doesn't move the other.
+            Step::Divide { id: ACROSS, item: 0, at: 250 },
+            Step::Divided { id: ACROSS, item: 0, at: 250 },
+            Step::Divided { id: DOWN, item: 0, at: 60 },
+            Step::Divide { id: DOWN, item: 0, at: 100 },
+            Step::Divided { id: DOWN, item: 0, at: 100 },
+            Step::Divided { id: ACROSS, item: 0, at: 250 },
+            Step::Apart { id: LIST, item: 0, other: BOTTOM, other_item: 0 },
+            Step::Above { id: TOP, item: 0, other: BOTTOM, other_item: 0 },
+            // What is typed stays where it is while the dividers move.
+            Step::Focus { id: BOTTOM, item: 0 },
+            Step::Type { text: "below".to_string() },
+            Step::Divide { id: DOWN, item: 0, at: 200 },
+            Step::Type { text: " the line".to_string() },
+            Step::Holds { id: BOTTOM, item: 0, text: "below the line".to_string() },
+            Step::Caret { id: BOTTOM, item: 0, after: 14 },
+            // Each editor takes back its own typing, and not the other's.
+            Step::Undoes { what: Some("Typing".to_string()) },
+            Step::Focus { id: TOP, item: 0 },
+            Step::Undoes { what: None },
+            Step::Type { text: "above".to_string() },
+            Step::Undo,
+            Step::Holds { id: TOP, item: 0, text: String::new() },
+            Step::Holds { id: BOTTOM, item: 0, text: "below the line".to_string() },
+            Step::Redo,
+            Step::Holds { id: TOP, item: 0, text: "above".to_string() },
+        ]
+    }
+}

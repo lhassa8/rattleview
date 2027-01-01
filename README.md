@@ -226,7 +226,7 @@ There are eleven, each between 90 and 560 lines, and all of them are proved. `rk
 | [`todo`](examples/todo) | draggable rows, files, menus, dialogs |
 | [`spending`](examples/spending) | a table, and fields that only accept numbers. [The guide](docs/GUIDE.md) builds this one |
 | [`books`](examples/books) | a table to search and sort, with several rows selected at once, where each row opens in its own window |
-| [`notes`](examples/notes) | an outline, a text editor, several windows |
+| [`notes`](examples/notes) | an outline, a text editor, a divider to drag between them, several windows |
 | [`countdown`](examples/countdown) | a timer that stays correct when the Mac sleeps |
 | [`diary`](examples/diary) | dates, and pictures the user picks or drops in |
 | [`vale`](examples/vale) | clickable pictures, a timer, and a game's rules written as invariants |
@@ -242,7 +242,7 @@ There are eleven, each between 90 and 560 lines, and all of them are proved. `rk
 | tables with a million rows, sorting and several selected rows at once, outlines, lists with draggable rows | dragging things out of an app |
 | custom drawing with mouse and keyboard input: charts, boards, games | automatic updates |
 | pictures, SF Symbols, clickable pictures | the App Store, Intel Macs |
-| multiple windows, menus with shortcuts, right-click menus, dialogs, opening and saving files | |
+| multiple windows, dividers to drag between parts of a window, menus with shortcuts, right-click menus, dialogs, opening and saving files | |
 | menu bar apps | |
 | HTTPS requests, and a proved JSON reader | |
 | copying text, opening web pages in the browser | |

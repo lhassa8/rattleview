@@ -303,6 +303,7 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 - Both trial apps had to invent undo, and one gave its own menu item ⌘Z, which fights with Edit > Undo. So the Edit menu's two items are the kit's now.
 - They ask the window's undo manager first, if the user is in a field or an editor and has typed. Otherwise they ask the app (`undoes`, `redoes`) and send `Event::Undo` or `Event::Redo`. The app keeps its own history, in whatever form suits its data, and its proofs cover it.
+- Each editor has its own history of typing, which goes when the editor does. With the window's shared one, Undo reached into an editor that had been replaced, and crashed. `rk shake` found that in the first app with two editors in a window.
 - AppKit changes a field's text on undo without telling its delegate. The app kept what was typed and put it back with the next event. The shell now reports the change itself. `rk shake` found this the first time it tried ⌘Z.
 
 **Check:** `todo` takes back a deletion and does it again in its steps, and `rk shake` chooses Undo and Redo at random, in text and out of it.
@@ -316,6 +317,14 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 - A `movable_table` stays with one row. Dragging several rows at once needs an event that says where each went, and nobody has asked for it yet.
 
 **Check:** `books` selects two books, turns the order around, copies both, and deletes several at once in its steps. `rk shake` selects none, one or a few rows at random and compares the table's selection with the view's. A shell that kept only two of the app's rows selected was caught within 65 steps. `scripts/checks/rows` is a small app for the gate, with a table that doesn't follow the app: its selection survives rows going away, and a change from several rows to one.
+
+### A divider to drag. Done December 31, 2026
+
+- The layout is the kit's, in proved code, and AppKit's split view would have taken a part of it away. So a `split` is two places with a gap, like a row of two, and the shell only adds a view in the gap that follows the mouse.
+- Where the divider is belongs to the app, as a slider's value does. A drag asks (`Event::Divide`), the app stores the number, and `place` keeps both parts at least as large as what is in them needs. An app can save the number, limit it, or ignore the drag.
+- The first part's size is the one that is given, and the second gets the rest. When the window grows, the second part grows, which is what a sidebar wants.
+
+**Check:** `notes` drags its divider past both ends and finds it again in the next run. `scripts/checks/splits` has a split inside another, across and down. `rk shake` drags every divider to anywhere, also far outside the window.
 
 ## License and name
 

@@ -1,6 +1,6 @@
-//! Notes in folders: an outline beside a text editor, and windows for single notes.
+//! Notes in folders: an outline beside a text editor, with a divider to drag between them, and windows for single notes.
 
-use rattleview::{App, Dialog, Event, Extra, Line, Menu, Step, View, Window, column, editor, extra, item, line, menu, outline, row, space, text};
+use rattleview::{App, Dialog, Event, Extra, Line, Menu, Step, View, Window, column, editor, extra, item, line, menu, outline, space, split, text};
 
 const NOTES: u32 = 1;
 const BODY: u32 = 2;
@@ -9,6 +9,7 @@ const OPEN: u32 = 4;
 const DELETE: u32 = 6;
 /// The text in a note's own window.
 const OWN_BODY: u32 = 5;
+const SIDE: u32 = 7;
 
 #[derive(Clone, PartialEq, Drop)]
 struct Note {
@@ -27,6 +28,8 @@ pub struct Notes {
     open: Vec<u32>,
     /// The note that the question is about.
     asking: Option<u32>,
+    /// How wide the user wants the outline.
+    side: u32,
 }
 
 pub type Main = Notes;
@@ -41,10 +44,10 @@ fn title(note: &Note) -> String {
 }
 
 /// All of the notes as text: a line that says which kind starts each, and its own lines follow,
-/// with a tab before every one.
+/// with a tab before every one. Before them, a line for the outline's width.
 #[total]
-fn write(notes: &[Note]) -> String {
-    let mut text = String::new();
+fn write(notes: &[Note], side: u32) -> String {
+    let mut text = format!("side {}\n", side);
     for note in notes.iter() {
         text.push_str(if note.level == 0 { "folder" } else { "note" });
         for line in note.body.split('\n') {
@@ -80,6 +83,20 @@ fn read(text: &str) -> Vec<Note> {
     notes
 }
 
+/// The outline's width in what `write` gave. An older version's text has none.
+#[total]
+fn read_side(text: &str) -> Option<u32> {
+    for line in text.split('\n') {
+        if let Some(width) = line.strip_prefix("side ") {
+            return match width.parse::<u32>() {
+                Ok(width) => Some(width),
+                Err(_) => None,
+            };
+        }
+    }
+    None
+}
+
 impl App for Notes {
     #[total]
     fn window() -> Window {
@@ -89,13 +106,15 @@ impl App for Notes {
     #[total]
     fn new() -> Notes {
         let note = |line: u32, level: u32, body: &str| Note { line, level, body: body.to_string() };
-        Notes { notes: vec![note(1, 0, "Home"), note(2, 1, "Shopping\nMilk"), note(3, 0, "Work")], picked: None, last_line: 3, open: Vec::new(), asking: None }
+        Notes { notes: vec![note(1, 0, "Home"), note(2, 1, "Shopping\nMilk"), note(3, 0, "Work")], picked: None, last_line: 3, open: Vec::new(), asking: None, side: 200 }
     }
 
     #[total]
     fn update(&mut self, event: Event) {
         match event {
             Event::Pick { id: NOTES, line, .. } => self.picked = line,
+            // The divider goes where the user drags it. The kit keeps room for both sides.
+            Event::Divide { id: SIDE, at, .. } => self.side = at,
             Event::Edit { id: BODY | OWN_BODY, item, text } => {
                 for note in self.notes.iter_mut() {
                     if note.line == item {
@@ -133,6 +152,9 @@ impl App for Notes {
                     self.last_line = last.line;
                     self.notes = notes;
                 }
+                if let Some(side) = read_side(&text) {
+                    self.side = side;
+                }
             }
             Event::Click { id: NEW, .. } => {
                 if self.last_line < u32::MAX {
@@ -159,7 +181,7 @@ impl App for Notes {
             }
         }
         let choices = vec![item(OPEN, "Open in Window", "", true), item(DELETE, "Delete…", "", is_note)];
-        row(vec![outline(NOTES, lines).called("Notes").context_menu(choices), body])
+        split(SIDE, self.side, outline(NOTES, lines).called("Notes").context_menu(choices), body)
     }
 
     #[total]
@@ -195,7 +217,7 @@ impl App for Notes {
 
     #[total]
     fn save(&self) -> Option<String> {
-        Some(write(&self.notes))
+        Some(write(&self.notes, self.side))
     }
 
     #[total]
@@ -215,6 +237,15 @@ impl App for Notes {
             Step::Answer { title: "Cancel".to_string() },
             Step::Hides { text: "Choose a note.".to_string() },
             Step::Holds { id: BODY, item: 2, text: "Shopping\nMilk".to_string() },
+            Step::Apart { id: NOTES, item: 0, other: BODY, other_item: 2 },
+            // The divider goes where it's dragged, as far as the outline and the note keep the room they need.
+            Step::Divided { id: SIDE, item: 0, at: 200 },
+            Step::Divide { id: SIDE, item: 0, at: 5000 },
+            Step::Divided { id: SIDE, item: 0, at: 472 },
+            Step::Divide { id: SIDE, item: 0, at: 0 },
+            Step::Divided { id: SIDE, item: 0, at: 120 },
+            Step::Divide { id: SIDE, item: 0, at: 260 },
+            Step::Divided { id: SIDE, item: 0, at: 260 },
             Step::Apart { id: NOTES, item: 0, other: BODY, other_item: 2 },
             // Typing goes to the note, and keeps its place while the outline grows.
             Step::Focus { id: BODY, item: 2 },
@@ -255,6 +286,7 @@ impl App for Notes {
             // All of them are there in the next run, also the empty one.
             Step::Reopen,
             Step::Windows { titles: vec!["Notes".to_string()] },
+            Step::Divided { id: SIDE, item: 0, at: 260 },
             Step::Rows { id: NOTES, item: 0, rows: 4 },
             Step::PickLine { id: NOTES, item: 0, line: 4 },
             Step::Holds { id: BODY, item: 4, text: String::new() },

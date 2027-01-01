@@ -21,6 +21,7 @@ pub fn fits(old: &Node, new: &Node) -> bool {
             (Show::Column { .. }, Show::Column { .. }) => true,
             (Show::Row { .. }, Show::Row { .. }) => true,
             (Show::Scroll, Show::Scroll) => true,
+            (Show::Split { down: a, .. }, Show::Split { down: b, .. }) => *a == *b,
             (Show::Space, Show::Space) => true,
             (Show::Text { .. }, Show::Text { .. }) => true,
             (Show::Grip, Show::Grip) => true,

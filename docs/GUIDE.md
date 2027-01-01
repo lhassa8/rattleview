@@ -60,6 +60,7 @@ pub struct Spending {
 | `outline(id, lines)`, lines that expand and collapse | `Pick` |
 | `grip(id)`, a handle for dragging a row | `Move` |
 | `row(views)`, `column(views)`, `scroll(id, view)`, `space()` | |
+| `split(id, at, first, second)`, two views with a divider to drag | `Divide` |
 
 Give every control its own `id`. When a control repeats, once per item in a list, also say which item it belongs to: `row(...).of(task.key)`. `examples/todo` does this.
 
@@ -208,6 +209,20 @@ The row for `item` takes the place of the row for `to`. The event arrives during
 ```
 
 This event arrives once, when the user lets go. Remove the row, insert it again so it ends up at `to`, and change `version`. The moved row becomes the selected one, and a `Select` for it follows. VoiceOver users get Move Up and Move Down on each cell.
+
+### A divider
+
+`split` puts two views side by side with a divider between them, and `split_down` puts the first above the second. Your app says how wide the first one is, and the user's drag only asks for a new width. This is how `examples/notes` shows its outline beside the note:
+
+```rattle
+        split(SIDE, self.side, outline(NOTES, lines).called("Notes").context_menu(choices), body)
+```
+
+```rattle
+            Event::Divide { id: SIDE, at, .. } => self.side = at,
+```
+
+You don't have to check `at`. Whatever it is, the kit gives both sides the room their views need, so the divider stops at the edge of what fits. `notes` also writes the width into what it saves, so the window looks the same the next time. VoiceOver users get Move Left and Move Right on the divider.
 
 ## Timers
 

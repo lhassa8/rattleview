@@ -128,6 +128,16 @@ fn needs(view: &View, sizes: &[Size]) -> Vec<Need>
         let need = match &nodes[i].show {
             Show::Column { count } => stacked(false, *count, &mut open),
             Show::Row { count } => stacked(true, *count, &mut open),
+            Show::Split { down, .. } => {
+                // It takes what room there is, along its two parts, since the second fills it.
+                let mut both = stacked(!*down, 2, &mut open);
+                if *down {
+                    both.taller = true;
+                } else {
+                    both.wider = true;
+                }
+                both
+            }
             Show::Scroll => match open.pop() {
                 Some(child) => scrolled(child),
                 None => control(&nodes[i].show, size(0, 0)),
@@ -154,6 +164,7 @@ pub fn place(view: &View, sizes: &[Size], window: Size) -> Layout {
         match &nodes[i].show {
             Show::Column { count } => share(false, i, *count, &needs, &mut places),
             Show::Row { count } => share(true, i, *count, &needs, &mut places),
+            Show::Split { down, at } => halve(!*down, i, *at, &needs, &mut places),
             Show::Scroll if i + 1 < nodes.len() => {
                 let (outer, child) = (places[i], needs[i + 1]);
                 places[i + 1] = Place {
@@ -214,15 +225,50 @@ fn share(is_row: bool, at: usize, count: usize, needs: &[Need], places: &mut [Pl
         };
         spare = spare.saturating_sub(more);
         let length = (if enough { usual } else { small }).saturating_add(more);
-        places[child] = if is_row {
-            let height = if need.taller && !need.space { outer.height } else { need.natural.height.min(outer.height) };
-            Place { x: along, y: outer.y.saturating_add((outer.height - height) / 2), width: length, height, inside: outer.inside }
-        } else {
-            let width = if need.wider && !need.space { outer.width } else { need.natural.width.min(outer.width) };
-            Place { x: outer.x, y: along, width, height: length, inside: outer.inside }
-        };
+        places[child] = across(is_row, outer, need, along, length);
         along = along.saturating_add(length).saturating_add(GAP);
         child = child.saturating_add(need.span);
         left -= 1;
+    }
+}
+
+/// The place of one view in a row or a column that has the place `outer`: from `along` on, and this long.
+#[total]
+fn across(is_row: bool, outer: Place, need: Need, along: u32, length: u32) -> Place {
+    if is_row {
+        let height = if need.taller && !need.space { outer.height } else { need.natural.height.min(outer.height) };
+        Place { x: along, y: outer.y.saturating_add((outer.height - height) / 2), width: length, height, inside: outer.inside }
+    } else {
+        let width = if need.wider && !need.space { outer.width } else { need.natural.width.min(outer.width) };
+        Place { x: outer.x, y: along, width, height: length, inside: outer.inside }
+    }
+}
+
+/// Places the two views that the split at `at` holds. The first is as long as `first` says, but the second keeps
+/// the least that it needs, and then the first keeps its own. The divider has the gap between them.
+#[total]
+fn halve(is_row: bool, at: usize, first: u32, needs: &[Need], places: &mut [Place])
+    requires { (at < length needs.now) × (length places.old ≡ length needs.now) }
+{
+    let outer = places[at];
+    let one = at + 1;
+    if one >= needs.len() {
+        return;
+    }
+    let need = needs[one];
+    let two = one.saturating_add(need.span);
+    let room = (if is_row { outer.width } else { outer.height }).saturating_sub(GAP);
+    let least = if is_row { need.least.width } else { need.least.height };
+    let other = if two < needs.len() {
+        if is_row { needs[two].least.width } else { needs[two].least.height }
+    } else {
+        0
+    };
+    let length = first.min(room.saturating_sub(other)).max(least).min(room);
+    let start = if is_row { outer.x } else { outer.y };
+    places[one] = across(is_row, outer, need, start, length);
+    if two < needs.len() {
+        let after = start.saturating_add(length).saturating_add(GAP);
+        places[two] = across(is_row, outer, needs[two], after, room - length);
     }
 }

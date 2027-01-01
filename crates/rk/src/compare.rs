@@ -85,7 +85,7 @@ impl Random {
     /// Any event at all, also one that no view would send.
     fn any(&mut self) -> Event {
         let (id, item) = (self.number(), self.number());
-        match self.below(30) {
+        match self.below(31) {
             0 => Event::Click { id, item },
             1 => Event::Toggle { id, item, on: self.one_in(2) },
             2 => Event::Edit { id, item, text: self.text() },
@@ -114,6 +114,7 @@ impl Random {
             25 => Event::SortBy { id, item, column: self.place() },
             26 => Event::Undo,
             27 => Event::Redo,
+            29 => Event::Divide { id, item, at: self.number() },
             28 => Event::SelectRows { id, item, rows: (0..self.below(4)).map(|_| self.place()).collect() },
             _ => Event::Failed { id, message: self.text() },
         }
@@ -212,6 +213,7 @@ impl Random {
                 })
             }
             Show::Grip => Some(Event::Move { id, item, to: self.number() }),
+            Show::Split { .. } => Some(Event::Divide { id, item, at: self.below(1200) as u32 }),
             Show::Field { .. } if self.one_in(3) => Some(Event::Submit { id, item }),
             // As a user types, or something else altogether.
             Show::Field { text, .. } | Show::Editor { text } => {
@@ -461,6 +463,10 @@ impl Out {
                     self.number(*row as u64);
                 }
             }
+            Event::Divide { id, item, at } => {
+                self.both("divide", *id, *item);
+                self.number(*at as u64);
+            }
             Event::Pick { id, item, line } => {
                 self.both("pick", *id, *item);
                 if let Some(line) = line {
@@ -551,6 +557,11 @@ impl Out {
                 self.number(*count as u64);
             }
             Show::Scroll => self.word("scroll"),
+            Show::Split { down, at } => {
+                self.word("split");
+                self.yes(*down);
+                self.number(*at as u64);
+            }
             Show::Space => self.word("space"),
             Show::Grip => self.word("grip"),
             Show::Text { text, font, color } => {
@@ -1048,6 +1059,14 @@ impl Out {
                 for row in rows.iter() {
                     self.number(*row as u64);
                 }
+            }
+            Step::Divide { id, item, at } => {
+                self.both("divide", *id, *item);
+                self.number(*at as u64);
+            }
+            Step::Divided { id, item, at } => {
+                self.both("divided", *id, *item);
+                self.number(*at as u64);
             }
             Step::OpenRow { id, item, row } => {
                 self.both("open row", *id, *item);

@@ -166,6 +166,8 @@ impl Pane {
                     }
                     let size = natives[at].size();
                     moved |= std::mem::replace(&mut self.sizes.borrow_mut()[at], size) != size;
+                    // Its divider is elsewhere now.
+                    moved |= matches!(node.show, Show::Split { .. });
                 }
                 if moved {
                     self.lay_out();
@@ -297,10 +299,16 @@ impl Pane {
             layout = find();
         }
 
-        for (native, at) in natives.iter().zip(&layout.places) {
+        let frame = |at: &rattleview::Place| {
             let edge = if at.inside.is_some() { 0.0 } else { EDGE };
-            let frame = NSRect::new(NSPoint::new(f64::from(at.x) + edge, f64::from(at.y) + edge), NSSize::new(f64::from(at.width), f64::from(at.height)));
-            native.place(frame);
+            NSRect::new(NSPoint::new(f64::from(at.x) + edge, f64::from(at.y) + edge), NSSize::new(f64::from(at.width), f64::from(at.height)))
+        };
+        for (place, (native, at)) in natives.iter().zip(&layout.places).enumerate() {
+            match (native, layout.places.get(place + 1)) {
+                // A split's place is all of it, and its first part comes next.
+                (Native::Divider(divider), Some(first)) => divider.put(frame(at), frame(first)),
+                _ => native.place(frame(at)),
+            }
         }
         // What scrolls is as large as the view in it.
         for (at, native) in natives.iter().enumerate() {
