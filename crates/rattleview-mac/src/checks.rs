@@ -95,6 +95,7 @@ fn work_time() -> Duration {
 /// What each of a run of frames took of the main thread. A budget is on
 /// this, and not on the time that passed: frames made back to back wait for
 /// the display, so that time is at least its refresh however little they do.
+#[derive(Default)]
 pub struct Times {
     work: Vec<Duration>,
     passed: Vec<Duration>,
@@ -107,6 +108,12 @@ fn percentile(times: &[Duration], percent: usize) -> Duration {
 }
 
 impl Times {
+    /// Counts another run's frames in.
+    pub fn add(&mut self, mut more: Times) {
+        self.work.append(&mut more.work);
+        self.passed.append(&mut more.passed);
+    }
+
     /// The work that `percent` of the frames don't go over.
     pub fn percentile(&self, percent: usize) -> Duration {
         percentile(&self.work, percent)

@@ -79,13 +79,13 @@ The app does the sorting itself when `Event::SortBy` arrives. It also remembers 
 
 ## Right-click menus
 
-`.context_menu` gives a view a menu. In `examples/todo`, a right click on a row's grip offers to delete that row:
+`.context_menu` gives a view a menu. In `examples/todo`, a right click on a row's grip offers to mark that row as done, or to delete it:
 
 ```rattle
-                    grip(GRIP).called(&format!("Move {}", task.title)).context_menu(vec![item(DELETE, "Delete", "", true)]),
+                    grip(GRIP).called(&format!("Move {}", task.title)).context_menu(vec![item(MARK, mark, "", true), item(DELETE, "Delete", "", true)]),
 ```
 
-Choosing it sends the same `Event::Click` as the row's Delete button, with the row's `item`, so there's nothing else to write. Tables and outlines select the row under the mouse first, and always offer Copy. Don't make a right click the only way to do something, because many people never try it.
+Choosing Delete sends the same `Event::Click` as the row's Delete button, with the row's `item`, so there's nothing else to write for it. Tables and outlines select the row under the mouse first, and always offer Copy. Don't make a right click the only way to do something, because many people never try it.
 
 ## Events
 
@@ -123,6 +123,19 @@ The `words` argument describes the picture for VoiceOver and for `Step::Picture`
 - `Dialog::Open` and `Dialog::Save` let the user choose a file, and send `Opened`, `Saved`, `Canceled` or `Failed`.
 
 Apart from files dropped on a window, this is the only way an app can read or write files.
+
+## Copying text and opening links
+
+An app can put text on the clipboard, or open a web page in the user's browser, when the user clicks a button or chooses a menu item. The kit asks `copies` and `opens` just before it sends the `Event::Click`, with the same `id` and `item`. This is Copy All in `examples/spending`:
+
+```rattle
+    fn copies(&self, id: u32, _item: u32) -> Option<String> {
+        if id != COPY_ALL {
+            return None;
+        }
+```
+
+After that it returns the text. `opens` works the same way and returns an address. `examples/books` uses it to look up a book, with `encoded` for the title. An address can start with `https://`, `http://` or `mailto:`, and the kit refuses anything else. Neither can happen without a click, so an app can't change the clipboard on its own.
 
 ## Dragging
 

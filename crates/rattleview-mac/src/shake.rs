@@ -7,11 +7,11 @@ use std::time::Instant;
 
 use objc2::MainThreadOnly;
 use objc2::rc::autoreleasepool;
-use objc2_app_kit::{NSControlStateValueOn, NSTextField, NSUserInterfaceItemIdentification};
-use rattleview::{Dialog, Key, Point, Show, Step, Time, View};
+use objc2_app_kit::{NSAccessibility, NSControlStateValueOn, NSTextField, NSUserInterfaceItemIdentification};
+use rattleview::{Dialog, Key, Node, Point, Show, Step, Time, View};
 
 use crate::checks::Driver;
-use crate::views::{Native, arrow, place_in, popup_titles, tab_titles};
+use crate::views::{Native, arrow, color_of, font_of, place_in, popup_titles, tab_titles};
 
 /// SplitMix64: the same steps for the same seed.
 struct Random(u64);
@@ -176,12 +176,16 @@ impl Driver {
         let nodes = shown.nodes();
         // The first that can be used, from some place on.
         let from = random.below(nodes.len());
-        for node in nodes.iter().cycle().skip(from).take(nodes.len()) {
+        for (at, node) in nodes.iter().enumerate().cycle().skip(from).take(nodes.len()) {
             let (id, item) = (node.id, node.item);
+            let native = pane.natives.borrow().get(at).cloned();
             let rows = match &node.show {
                 Show::Table { rows, .. } => Some(*rows),
-                // Those that are in no other always show, and so does the first of them.
-                Show::Outline { lines } => Some(lines.len().min(1)),
+                // As many as show now: the lines in one that the user closed don't.
+                Show::Outline { .. } => match &native {
+                    Some(Native::Outline(outline, ..)) => usize::try_from(outline.numberOfRows()).ok(),
+                    _ => None,
+                },
                 _ => None,
             };
             if rows.is_some_and(|rows| rows > 0) && random.below(6) == 0 {
@@ -220,9 +224,10 @@ impl Driver {
                 Show::Table { rows, .. } if *rows > 0 && random.below(3) == 0 => Step::OpenRow { id, item, row: random.below(*rows) },
                 Show::Table { rows, .. } if *rows > 0 => Step::SelectRow { id, item, row: random.below(*rows) },
                 Show::Outline { lines } if !lines.is_empty() => {
-                    // One that is in no other always shows.
-                    let tops: Vec<u32> = lines.iter().filter(|l| l.level == 0).map(|l| l.line).collect();
-                    let Some(line) = random.pick(&tops) else { continue };
+                    // One that shows: a line in one that the user closed can't be clicked.
+                    let Some(Native::Outline(outline, target, _)) = &native else { continue };
+                    let showing: Vec<u32> = lines.iter().filter(|l| target.row(outline, l.line).is_some()).map(|l| l.line).collect();
+                    let Some(line) = random.pick(&showing) else { continue };
                     Step::PickLine { id, item, line: *line }
                 }
                 Show::Grip => {
@@ -283,8 +288,18 @@ impl Driver {
             if native.outer().is_some_and(|view| unsafe { view.superview() }.is_none()) {
                 return Some(format!("{node:?} isn't in its window"));
             }
+            if let Some(wrong) = menu_differs(native, node) {
+                return Some(format!("{node:?} offers {wrong:?} on a right click"));
+            }
+            let said = native.element().and_then(|view| view.accessibilityLabel()).map(|label| label.to_string());
+            if !node.called.is_empty() && said.as_ref() != Some(&node.called) {
+                return Some(format!("{node:?} is called {said:?}"));
+            }
             let seen = match (native, &node.show) {
                 (Native::Text(label), Show::Text { text, .. }) if label.stringValue().to_string() != *text => label.stringValue().to_string(),
+                (Native::Text(label), Show::Text { font, color, .. }) if label.font().as_deref() != Some(&*font_of(*font)) || label.textColor().as_deref() != Some(&*color_of(*color)) => {
+                    "another font or color".to_string()
+                }
                 (Native::Button(b), Show::Button { title, enabled }) if b.title().to_string() != *title || b.isEnabled() != *enabled => {
                     format!("{} {}", b.title(), b.isEnabled())
                 }
@@ -316,6 +331,10 @@ impl Driver {
                     Some(wrong) => wrong,
                     None => continue,
                 },
+                (Native::Outline(outline, ..), Show::Outline { lines }) => match outline_differs(outline, lines) {
+                    Some(wrong) => wrong,
+                    None => continue,
+                },
                 _ => continue,
             };
             return Some(format!("{node:?} shows {seen:?}"));
@@ -340,6 +359,39 @@ impl Driver {
         }
         None
     }
+}
+
+/// What a right click on the control offers, if that isn't what the app says: each item's title, and whether it can
+/// be chosen.
+fn menu_differs(native: &Native, node: &Node) -> Option<Vec<(String, bool)>> {
+    let (menu, copies) = match native {
+        Native::Table(table, ..) => (table.menu(), true),
+        Native::Outline(outline, ..) => (outline.menu(), true),
+        // These have none of the app's.
+        Native::Nothing | Native::Scroll(..) | Native::Popup(_) | Native::Field(..) | Native::Editor(..) => return None,
+        other => (other.outer().and_then(|view| view.menu()), false),
+    };
+    let offered: Vec<(String, bool)> = menu.iter().flat_map(|menu| menu.itemArray()).filter(|item| !item.isSeparatorItem()).map(|item| (item.title().to_string(), item.isEnabled())).collect();
+    let mut wanted: Vec<(String, bool)> = node.menu.iter().filter(|item| !item.title.is_empty()).map(|item| (item.title.clone(), item.enabled)).collect();
+    // The kit's own, at the end of a table's and an outline's.
+    if copies && wanted.iter().all(|(title, _)| title != "Copy") {
+        wanted.push(("Copy".into(), true));
+    }
+    (offered != wanted).then_some(offered)
+}
+
+/// The first row of an outline that doesn't show its line's title.
+fn outline_differs(outline: &objc2_app_kit::NSOutlineView, lines: &[rattleview::Line]) -> Option<String> {
+    for row in 0..outline.numberOfRows() {
+        let label = outline.viewAtColumn_row_makeIfNecessary(0, row, false).and_then(|view| view.downcast::<NSTextField>().ok());
+        let Some((label, line)) = label.zip(crate::outline::line_at(outline, row)) else { continue };
+        // A line that is there twice shows as its first.
+        let should = lines.iter().find(|l| l.line == line).map(|l| l.title.as_str());
+        if should != Some(label.stringValue().to_string().as_str()) {
+            return Some(format!("{} at row {row}, for {should:?}", label.stringValue()));
+        }
+    }
+    None
 }
 
 /// "STEPS SEED", as `rk shake` gives them.

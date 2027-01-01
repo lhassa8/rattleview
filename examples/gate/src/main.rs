@@ -29,8 +29,13 @@ fn main() {
 
         // Each label is a real NSTextField, so AppKit's own time is the floor.
         // What is ours to keep small is what the app and the toolkit add.
-        let bare = d.time(300, |d, _| d.count_labels_in_appkit(100));
-        let ticked = d.time(300, |d, _| assert!(d.act("Tick")));
+        // The two take turns, so that both get whatever else the Mac is doing just then. One after the other, the
+        // difference came out anywhere from 0.6 to 1.5 ms on a busy evening.
+        let (mut bare, mut ticked) = (checks::Times::default(), checks::Times::default());
+        for _ in 0..6 {
+            bare.add(d.time(50, |d, _| d.count_labels_in_appkit(100)));
+            ticked.add(d.time(50, |d, _| assert!(d.act("Tick"))));
+        }
         let added = ticked.percentile(50).saturating_sub(bare.percentile(50));
         d.check("the toolkit adds under 1 ms to changing 200 labels", added < ms(1), format!("{added:.2?}"));
         println!("        with it: {ticked}");

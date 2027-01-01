@@ -18,6 +18,7 @@ pub const DELETE: u32 = 9;
 pub const LIST: u32 = 10;
 pub const GRIP: u32 = 11;
 const DROPPED: u32 = 12;
+pub const MARK: u32 = 13;
 
 #[derive(Clone, PartialEq, Drop)]
 pub struct Task {
@@ -83,6 +84,13 @@ impl Todo {
             OPEN => self.asking = Asking::Open,
             SAVE => self.asking = Asking::Save,
             DELETE => self.tasks.retain(|task| task.key != item),
+            MARK => {
+                for task in self.tasks.iter_mut() {
+                    if task.key == item {
+                        task.done = !task.done;
+                    }
+                }
+            }
             _ => {}
         }
     }
@@ -186,9 +194,10 @@ impl App for Todo {
         let done = self.done();
         let mut tasks = Vec::new();
         for task in self.tasks.iter() {
+            let mark = if task.done { "Mark as Not Done" } else { "Mark as Done" };
             tasks.push(
                 row(vec![
-                    grip(GRIP).called(&format!("Move {}", task.title)).context_menu(vec![item(DELETE, "Delete", "", true)]),
+                    grip(GRIP).called(&format!("Move {}", task.title)).context_menu(vec![item(MARK, mark, "", true), item(DELETE, "Delete", "", true)]),
                     toggle(DONE, "", task.done).called(&format!("{}, done", task.title)),
                     field(TITLE, &task.title, "What is it?").called("To-do"),
                     button(DELETE, "Delete", true).called(&format!("Delete {}", task.title)),

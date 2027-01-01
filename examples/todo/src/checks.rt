@@ -62,7 +62,11 @@ pub fn steps() -> Vec<Step> {
         // And one above it goes.
         // The grip's menu is about its own row.
         Step::RightClick { id: GRIP, item: 1, row: None },
-        Step::Offers { titles: vec!["Delete".to_string()] },
+        Step::Offers { titles: vec!["Mark as Done".to_string(), "Delete".to_string()] },
+        choose("Mark as Done"),
+        Step::On { id: DONE, item: 1, on: true },
+        Step::RightClick { id: GRIP, item: 1, row: None },
+        Step::Offers { titles: vec!["Mark as Not Done".to_string(), "Delete".to_string()] },
         choose("Delete"),
         Step::Gone { id: TITLE, item: 1 },
         Step::Caret { id: TITLE, item: 2, after: 13 },

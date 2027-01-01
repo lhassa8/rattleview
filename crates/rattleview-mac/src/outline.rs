@@ -125,6 +125,11 @@ define_class!(
     }
 );
 
+/// The line that a row shows.
+pub(crate) fn line_at(outline: &NSOutlineView, row: NSInteger) -> Option<u32> {
+    number(outline.itemAtRow(row).as_deref())
+}
+
 fn selected(outline: &NSOutlineView) -> Option<u32> {
     number(outline.itemAtRow(outline.selectedRow()).as_deref())
 }

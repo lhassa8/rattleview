@@ -38,6 +38,10 @@ for module, several, one in exported:
                     bad.append(f"docs/REFERENCE.md has {name}::{variant} without its fields: {whole}")
 for method in re.findall(r"^    pub fn (\w+)\(", (kit / "json.rt").read_text(), re.M):
     need(method, "Json")
+for module, of in (("view", "View"), ("web", "Fetch")):
+    for method in re.findall(r"^    pub fn (\w+)\(", (kit / f"{module}.rt").read_text(), re.M):
+        if method != "nodes":        # For the shell.
+            need(f".{method}", of, f"the method `{method}`")
 for method in re.findall(r"^    fn (\w+)\(", re.search(r"^pub trait App.*?^\}", (kit / "app.rt").read_text(), re.M | re.S).group(0), re.M):
     need(f"fn {method}", "App")
 
