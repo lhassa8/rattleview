@@ -345,6 +345,14 @@ Since then, two coding agents have each built an app of over 2,000 lines from th
 
 **Check:** `scripts/checks/form` presses both keys from a field, an editor and a table, with the default button enabled and not. `rk shake` presses Escape anywhere, and Return where nothing is being typed.
 
+### Sounds. Done January 1, 2027
+
+- A sound is an answer like the others: the app says which one goes with the state it's in, and the shell plays it when that answer changes. There is no command to play one, so `update` still only changes data, and both builds can be compared on what they would play.
+- It plays once per change, as a fetch is sent once. An alarm can then simply ask for its sound for as long as it rings.
+- Only the Mac's own sounds, by name. A sound file of the app's would need the `pictures` folder's rules for another kind of file, and nobody has asked.
+
+**Check:** `countdown` rings when it's over, once, in its steps. A test finds each sound that the docs name on this Mac and plays one at no volume. Checks themselves are silent.
+
 ## License and name
 
 The license is Apache 2.0, the same as Rattle's. It doesn't cover the video or its music (see `NOTICE`). No code from Rattle or Ferrokit is copied here.

@@ -238,14 +238,14 @@ There are eleven, each between 90 and 560 lines, and all of them are proved. `rk
 
 | Works today | Not yet |
 |---|---|
-| text, buttons, checkboxes, sliders, pop-up menus, tabs, fields, text editors, spinners, progress bars | sound, video |
+| text, buttons, checkboxes, sliders, pop-up menus, tabs, fields, text editors, spinners, progress bars | video, music |
 | tables with a million rows, sorting and several selected rows at once, outlines, lists with draggable rows | dragging things out of an app |
 | custom drawing with mouse and keyboard input: charts, boards, games | automatic updates |
 | pictures, SF Symbols, clickable pictures | the App Store, Intel Macs |
 | multiple windows, dividers to drag between parts of a window, menus with shortcuts, right-click menus, dialogs, default and Cancel buttons, opening and saving files | |
 | menu bar apps | |
 | HTTPS requests, and a proved JSON reader | |
-| copying text, opening web pages in the browser | |
+| copying text, opening web pages in the browser, the Mac's alert sounds | |
 | undo and redo, for typing and for what your app does | |
 | dropping files and pictures on a window | |
 | timers, dates and times | |

@@ -2,6 +2,7 @@
 
 use crate::check::Step;
 use crate::draw::Key;
+use crate::sound::Sound;
 use crate::time::Time;
 use crate::view::View;
 use crate::web::Fetch;
@@ -219,6 +220,13 @@ pub trait App: Drop {
     /// none. The timer goes on as long as this stays the same, and starts anew when it changes.
     #[total]
     fn timer(&self) -> Option<u32> {
+        None
+    }
+
+    /// A sound to play now. It plays once, when this first asks for it. To play it again, ask for another or for
+    /// none after some event in between. So a timer that is over can ask for its sound as long as it's over.
+    #[total]
+    fn sound(&self) -> Option<Sound> {
         None
     }
 

@@ -253,6 +253,16 @@ An app has one timer. If you need several, count them all from the same ticks. W
 
 If a dialog appears while the user is in another app, the kit plays the alert sound and bounces the Dock icon.
 
+For a sound of your own, write `sound`. `countdown` rings when the time is up:
+
+```rattle
+    fn sound(&self) -> Option<Sound> {
+        if self.over { Some(sound("Glass")) } else { None }
+    }
+```
+
+The sound plays once, when `sound` first returns it, however long it keeps returning it. It plays again after `sound` has returned `None` or a different sound in between. The Mac's sounds are Basso, Blow, Bottle, Frog, Funk, Glass, Hero, Morse, Ping, Pop, Purr, Sosumi, Submarine and Tink, and `Sound::Alert` is whichever one the user chose for alerts.
+
 Time stands still in checks. `Step::Tick { ms }` moves it forward.
 
 ## Dates and times

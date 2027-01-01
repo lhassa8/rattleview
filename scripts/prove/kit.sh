@@ -57,6 +57,7 @@ if [[ " ${apps[*]} " = *" spending "* ]]; then
 fi
 if [[ " ${apps[*]} " = *" countdown "* ]]; then
   start refused countdown long_sleep 'overflow_sub' 's/self.left.saturating_sub(ms)/self.left - ms/'
+  start refused countdown partial_sound '`Countdown::sound` lets it run forever or panic' '/fn sound/{x;s/.*//;x;}; /#\[total\]/{N;/fn sound/s/ *#\[total\]\n//;}'
 fi
 if [[ " ${apps[*]} " = *" vale "* ]]; then
   start refused vale full_barn 'invariant_of' 's/saturating_add(coins).min(MOST_COINS)/saturating_add(coins)/'

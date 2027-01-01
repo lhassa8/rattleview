@@ -2,6 +2,7 @@
 //! to show. The shell does each step on the real controls, in order.
 
 use crate::draw::{Key, Point};
+use crate::sound::Sound;
 use crate::time::Time;
 use crate::view::{Color, Font};
 
@@ -125,6 +126,8 @@ pub enum Step {
     /// The app put this on the clipboard, since the last `Copied`. Checks have a clipboard of their own, and leave
     /// the user's alone.
     Copied { text: String },
+    /// The app played this, since the last `Sounded`, or nothing. Checks make no sound.
+    Sounded { sound: Option<Sound> },
     /// The app opened this address, since the last `Visited`. Checks don't really open it.
     Visited { url: String },
     /// What Edit > Undo takes back now, as `App::undoes` names it, or `None` if it can't be chosen. It's "Typing"

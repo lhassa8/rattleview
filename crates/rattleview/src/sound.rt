@@ -1,0 +1,16 @@
+//! A sound for something that happened.
+
+#[derive(Clone, PartialEq, Debug, Drop)]
+pub enum Sound {
+    /// The one that the user chose for alerts, in System Settings.
+    Alert,
+    /// One of the Mac's own: Basso, Blow, Bottle, Frog, Funk, Glass, Hero, Morse, Ping, Pop, Purr, Sosumi,
+    /// Submarine or Tink. For a name that the Mac doesn't have, the alert sound plays.
+    Named { name: String },
+}
+
+/// One of the Mac's own sounds, by its name, such as "Glass".
+#[total]
+pub fn sound(name: &str) -> Sound {
+    Sound::Named { name: name.to_string() }
+}

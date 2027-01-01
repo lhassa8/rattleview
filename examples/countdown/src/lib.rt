@@ -1,6 +1,6 @@
 //! Counts down some minutes, and says when they are over.
 
-use rattleview::{App, Color, Dialog, Event, Font, Step, View, Window, button, column, progress, row, space, styled};
+use rattleview::{App, Color, Dialog, Event, Font, Sound, Step, Time, View, Window, button, column, progress, row, sound, space, styled};
 
 const LESS: u32 = 1;
 const MORE: u32 = 2;
@@ -114,6 +114,13 @@ impl App for Countdown {
         if self.running { Some(100) } else { None }
     }
 
+    /// Rings once, when the time is over. It asks for as long as the question shows, and the Mac plays it the
+    /// first time.
+    #[total]
+    fn sound(&self) -> Option<Sound> {
+        if self.over { Some(sound("Glass")) } else { None }
+    }
+
     #[total]
     fn dialog(&self) -> Option<Dialog> {
         if self.over {
@@ -164,9 +171,15 @@ impl App for Countdown {
             looks("0:10", Color::Red),
             Step::Progress { done: 110, of: 120 },
             // The Mac slept for an hour.
+            Step::Sounded { sound: None },
             Step::Tick { ms: 3_600_000 },
             shows("0:00"),
+            // It rings once, though the app asks for the sound until the question is answered.
+            Step::Sounded { sound: Some(sound("Glass")) },
+            Step::Time { now: Time { day: 20_000, hour: 9, minute: 0, second: 0 } },
+            Step::Sounded { sound: None },
             Step::Answer { title: "OK".to_string() },
+            Step::Sounded { sound: None },
             shows("2:00"),
             shows("Start"),
             Step::Reopen,

@@ -22,6 +22,7 @@ fn main() {
     let _opens = app.opens(1, 0);
     let _undoes = app.undoes();
     let _redoes = app.redoes();
+    let _sound = app.sound();
     let _saved = app.save();
     let _timer = app.timer();
     let _checks = Main::checks();

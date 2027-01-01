@@ -13,7 +13,7 @@ use objc2::runtime::ProtocolObject;
 use objc2::{MainThreadMarker, MainThreadOnly, define_class, msg_send};
 use objc2_app_kit::{NSApplication, NSApplicationActivationPolicy, NSApplicationDelegate};
 use objc2_foundation::{NSNotification, NSObject, NSObjectProtocol, NSPoint};
-use rattleview::{App, Dialog, Drops, Event, Extra, Fetch, Menu, Status, Time, View};
+use rattleview::{App, Dialog, Drops, Event, Extra, Fetch, Menu, Sound, Status, Time, View};
 
 mod canvas;
 pub mod checks;
@@ -28,6 +28,7 @@ mod outline;
 mod pane;
 mod pictures;
 mod shake;
+mod sounds;
 mod split;
 mod status;
 mod steps;
@@ -56,6 +57,7 @@ trait Core {
     fn opens(&self, id: u32, item: u32) -> Option<String>;
     fn undoes(&self) -> Option<String>;
     fn redoes(&self) -> Option<String>;
+    fn sound(&self) -> Option<Sound>;
 }
 
 impl<A: App> Core for A {
@@ -117,6 +119,10 @@ impl<A: App> Core for A {
 
     fn redoes(&self) -> Option<String> {
         App::redoes(self)
+    }
+
+    fn sound(&self) -> Option<Sound> {
+        App::sound(self)
     }
 }
 
@@ -214,6 +220,8 @@ impl Shell {
         self.web.show(fetches, self.clock.is_stopped());
         let timer = self.core.borrow().timer();
         self.clock.set(timer);
+        let sound = self.core.borrow().sound();
+        sounds::hold(sound, self.is_checking());
     }
 
     /// Opens, changes and closes the other windows, as the app has them now.
@@ -343,6 +351,7 @@ impl Shell {
             self.save();
         }
         self.core.replace((self.make)());
+        sounds::forget();
         self.core.borrow_mut().update(Event::Time { now: self.time.get() });
         if let Some(text) = self.store.restore() {
             self.core.borrow_mut().update(Event::Restored { text });

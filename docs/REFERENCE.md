@@ -28,6 +28,7 @@ Import everything on this page from `rattleview` by name. `src/lib.rt` starts wi
 | `fn undoes(&self) -> Option<String>` | what Edit > Undo takes back now, such as `"Delete"`, shown as "Undo Delete". `None` disables it | nothing to undo |
 | `fn redoes(&self) -> Option<String>` | the same for Edit > Redo | nothing to redo |
 | `fn timer(&self) -> Option<u32>` | milliseconds between ticks | no timer |
+| `fn sound(&self) -> Option<Sound>` | a sound to play: `Sound::Alert` for the user's alert sound, or `sound("Glass")` for one of the Mac's. It plays once, when this first returns it | no sound |
 | `fn save(&self) -> Option<String>` | the text to keep for the next run | nothing is saved |
 | `fn checks() -> Vec<Step>` | the steps `rk check` runs | `rk check` fails |
 
@@ -244,6 +245,7 @@ Each `Step` either does something or checks what's on screen. `rk check` runs th
 | `Undoes { what }`, `Redoes { what }` | what Edit > Undo or Redo would act on now: `Some(name)` as `undoes` gives it, `Some("Typing")` while typing can be taken back, or `None` if it's disabled |
 | `Copied { text }` | the app copied this since the last `Copied` step. Checks never touch the user's clipboard |
 | `Visited { url }` | the app opened this address since the last `Visited` step. Checks don't really open it |
+| `Sounded { sound }` | the sound the app played since the last `Sounded` step, as an `Option<Sound>`. Checks are silent |
 | `Gone { id, item }` | the view isn't there |
 | `Caret { id, item, after }` | the caret is in this control, after this many characters |
 | `Asks { window }`, `Windows { titles }` | which window has a dialog on it, or which windows are open |

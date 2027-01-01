@@ -6,7 +6,7 @@
 //! library's way to show a string matters.
 
 use myapp::Main;
-use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Menu, Node, Point, Shape, Shortcut, Show, Size, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
+use rattleview::{Align, App, Color, Dialog, Difference, Drops, Event, Extra, Fetch, Font, Item, Key, Menu, Node, Point, Shape, Shortcut, Show, Size, Sound, Status, Step, Time, View, apply, date, day_of, difference, iso, place};
 
 const SEED: u64 = SEED_HERE;
 const EVENTS: u64 = EVENTS_HERE;
@@ -377,6 +377,14 @@ impl Out {
 
     fn end(&mut self) {
         self.0.push('\n');
+    }
+
+    fn sound(&mut self, sound: &Option<Sound>) {
+        match sound {
+            None => self.word("none"),
+            Some(Sound::Alert) => self.word("alert"),
+            Some(Sound::Named { name }) => self.text(name),
+        }
     }
 
     fn both(&mut self, name: &str, id: u32, item: u32) {
@@ -1117,6 +1125,10 @@ impl Out {
                 self.word("visited");
                 self.text(url);
             }
+            Step::Sounded { sound } => {
+                self.word("sounded");
+                self.sound(sound);
+            }
             Step::Selected { id, item, row } => {
                 self.both("selected", *id, *item);
                 if let Some(row) = row {
@@ -1269,6 +1281,9 @@ fn main() {
             }
             out.end();
         }
+        out.word("sound");
+        out.sound(&app.sound());
+        out.end();
         out.drops(app.drops(None));
         for extra in windows.iter() {
             out.drops(app.drops(Some(extra.id)));

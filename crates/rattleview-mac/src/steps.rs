@@ -128,6 +128,10 @@ impl Driver {
                 let now = crate::tables::copied();
                 (now.as_ref() == Some(text), format!("{now:?}"))
             }
+            Step::Sounded { sound } => {
+                let now = crate::sounds::played();
+                (now == *sound, format!("{now:?}"))
+            }
             Step::Visited { url } => {
                 let now = crate::links::opened();
                 (now.as_ref() == Some(url), format!("{now:?}"))

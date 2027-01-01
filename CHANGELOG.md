@@ -3,6 +3,7 @@
 ## Next
 
 - A divider the user can drag: `split(id, at, first, second)` puts two views side by side, and `split_down` one above the other. Handle `Event::Divide` by storing its `at`. `rk example notes` has one between its outline and the note. In checks, use `Step::Divide` and `Divided`.
+- Sounds: write `sound` to return `Sound::Alert` or one of the Mac's sounds, such as `sound("Glass")`. It plays once each time the answer changes. `rk example countdown` rings when the time is up. `Step::Sounded` checks it.
 - `.on_return()` makes a button its window's default button, which Return clicks, and `.on_escape()` has Escape click one. In checks, `Step::Return` reaches the default button when nothing has the caret, and `Step::Escape` is new.
 - `spinner()` shows that something is going on, and `progress(done, of)` shows how far it is. `rk example weather` and `rk example countdown` use them. In checks, use `Step::Spins` and `Progress`.
 - Labels are faster to change. The kit remembers how large a label is with a text, which took up to half of its share of the time for a long list.
